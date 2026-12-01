@@ -763,7 +763,7 @@ textarea { font: 500 15px Manrope, sans-serif; color: var(--bordeaux); backgroun
   .top { justify-content: space-between; padding-block: 8px; }
   :root { --haut-entete: 50px; }
   body { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
-  .barre-bas { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  .barre-bas { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid var(--bord); box-shadow: 0 -4px 16px rgba(2, 34, 80, .08); }
   .bb-i { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; text-decoration: none; color: var(--mu); font: 700 11.5px Manrope, sans-serif; }
@@ -1333,3 +1333,4 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 .vt-pro .an-ag { margin: 0; }
 .vt-st { color: var(--or-fonce); font-weight: 700 !important; }
 #f-vente .btn[type=submit] { margin-top: 4px; }
+#annonces { margin-top: 34px; }

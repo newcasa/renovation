@@ -52,13 +52,13 @@ function entete(actif) {
   const bas = (h, ico, t, on) => `<a class="bb-i ${on ? "on" : ""}" href="${h}"${on ? ' aria-current="page"' : ""}><span class="bb-ico" aria-hidden="true">${ico}</span><span>${t}</span></a>`;
   return `<header class="top">
     <a href="#/" class="marque" aria-label="Valou, accueil"><img src="${img("logo-valou.png")}" alt="Valou"></a>
-    <nav class="nav-haut" aria-label="Menu">${lien("#/annonces", "Annonces", "annonces")}${lien("#/", "Mes maisons", "maisons")}${lien("#/comparer", "Comparer", "comparer")}${lien("#/contacts", `Contacter${nbDevis ? ` <span class="pastille">${nbDevis}</span>` : ""}`, "contacts")}${essai
+    <nav class="nav-haut" aria-label="Menu">${lien("#/", "Mes maisons", "maisons")}${lien("#/comparer", "Comparer", "comparer")}${lien("#/contacts", `Contacter${nbDevis ? ` <span class="pastille">${nbDevis}</span>` : ""}`, "contacts")}${essai
       ? lien("#/avis", "💬 Mon avis", "avis")
       : `${lien("#/pro", "Professionnels", "pro")}`}</nav>
     <span class="top-d">${essai ? `<span class="badge-essai">Version d'essai</span>` : ""}<button class="aide-btn" data-action="tuto" title="Voir le didacticiel pour cette page" aria-label="Voir le didacticiel pour cette page">❔<span> Didacticiel</span></button></span>
   </header>
   <nav class="barre-bas" aria-label="Menu principal">
-    ${bas("#/annonces", "🔎", "Annonces", actif === "annonces")}${bas("#/", "🏠", "Maisons", actif === "maisons")}${bas("#/comparer", "⚖️", "Comparer", actif === "comparer")}${bas("#/contacts", `📨${nbDevis ? `<span class="pastille bb-p">${nbDevis}</span>` : ""}`, "Contacter", actif === "contacts")}${essai
+    ${bas("#/", "🏠", "Maisons", actif === "maisons")}${bas("#/comparer", "⚖️", "Comparer", actif === "comparer")}${bas("#/contacts", `📨${nbDevis ? `<span class="pastille bb-p">${nbDevis}</span>` : ""}`, "Contacter", actif === "contacts")}${essai
       ? bas("#/avis", "💬", "Mon avis", actif === "avis")
       : bas("#/plus", "☰", "Plus", plusActif)}
   </nav>`;
@@ -80,7 +80,7 @@ function ecranPlus() {
 /* ---------- écran : annonces des agences ---------- */
 let filtreA = "tout";
 const maisonDeAnnonce = id => maisons.find(m => m.annonceId === id);
-function ecranAnnonces() {
+function blocAnnonces() {
   const L = ANNONCES.filter(a => filtreA === "tout" || (filtreA === "renov" ? ETATS[a.e].k >= 2 : filtreA === "petit" ? a.p < 230000 : filtreA === "maison" ? a.ty !== "appart" : true))
     .sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
   const carte = a => {
@@ -98,14 +98,11 @@ function ecranAnnonces() {
         <span class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)} · 📞 ${esc(g.tel)}</span>
       </div></article>`;
   };
-  return `${entete("annonces")}
-  <main>
-    <section class="hero an-hero"><h1>Les maisons à vendre, avec leur <em>vrai coût</em></h1>
-      <p class="mu">Choisissez une annonce : Valou calcule ce qu'elle va vraiment vous coûter, prix, frais d'achat et travaux compris. Vous complétez ensuite les travaux pièce par pièce.</p></section>
+  return `<h2 id="annonces">Les maisons à vendre près de chez vous</h2>
+    <p class="mu petit-t">Choisissez une annonce : Valou calcule ce qu'elle va vraiment vous coûter, prix, frais d'achat et travaux compris.</p>
     <div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
     <div class="an-grille">${L.map(carte).join("")}</div>
-    <p class="mu petit-t an-note">Annonces, agences et professionnels fictifs.</p>
-  </main>`;
+    <p class="mu petit-t an-note">Annonces, agences et professionnels fictifs.</p>`;
 }
 function ouvrirAnnonce(id) {
   const a = ANNONCES.find(x => x.id === id); if (!a) return;
@@ -194,8 +191,9 @@ function ecranAccueil() {
     ${essai ? `<section class="carte essai-info"><b>Version d'essai</b>
       <p>Vos maisons restent <b>sur ce téléphone</b> : pas de compte, rien n'est envoyé. L'envoi aux artisans et à la banque est simulé, et les artisans et négociants affichés sont fictifs.</p>
       <a class="btn sec petit-btn" href="#/avis">💬 Donner mon avis</a></section>` : ""}
-    ${parcours === "vente" ? venteCorps() : L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
-      : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>`}
+    ${parcours === "vente" ? venteCorps() : (L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
+      : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>`)}
+    ${parcours === "achat" ? blocAnnonces() : ""}
   </main>`;
 }
 
@@ -2087,7 +2085,8 @@ function afficher() {
   /* liens du présentateur : ils quittent la version d'essai sur ce téléphone (#/demo = démo complète, sans remise à zéro) */
   if (brut === "demo" || brut === "/demo" || brut === "/demo-artisan" || brut === "/demo-negociant") changerMode(false);
   if (brut === "demo" || brut === "/demo") brut = "/bienvenue";
-  let h = brut === "" ? "/annonces" : brut; // première ouverture : la page d'intro (ou l'accueil de l'essai)
+  let h = brut === "" ? "/" : brut;
+  if (h === "/annonces") { choisirParcours("achat"); h = "/"; allerA = "annonces"; } // première ouverture : la page d'intro (ou l'accueil de l'essai)
   /* version d'essai : les pages pour les professionnels et l'intro de la présentation ramènent à l'accueil de l'essai */
   if (essai && /^\/(pro|moteur|feuille-de-route|demo-|bienvenue|plus)/.test(h)) h = "/essai";
   if (h === "/presentation" && R) { preparerPresentation(true); return; }
@@ -2096,8 +2095,7 @@ function afficher() {
   const y = window.scrollY, meme = afficher.dernier === h;
   let html;
   const mm = h.match(/^\/maison\/(\w+)/), md = h.match(/^\/dossier\/(\w+)/), mp = h.match(/^\/maison\/(\w+)\/piece\/(\w+)/), mph = h.match(/^\/maison\/(\w+)\/photos/), mqp = h.match(/^\/maison\/(\w+)\/questionnaire/);
-  if (h === "/annonces") html = ecranAnnonces();
-  else if (h === "/bienvenue") html = ecranIntro();
+  if (h === "/bienvenue") html = ecranIntro();
   else if (h === "/essai") html = ecranEssai();
   else if (h === "/plus") html = ecranPlus();
   else if (h.startsWith("/artisan/")) html = ecranArtisan(h.split("/")[2]);
