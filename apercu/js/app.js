@@ -7,7 +7,7 @@ import { euros, euros2, nombre, esc } from "./format.js?v=202611270256";
 import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202611270256";
 import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202611270256";
 import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202611270256";
-import { AGENCES, ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=1";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=2";
 import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202611270256";
 
 let R = null;
@@ -88,21 +88,21 @@ function blocAnnonces() {
     let vrai = "";
     if (m && R) { const c = coutTotal(m, calculerBudget(R, m)); vrai = `<div class="an-vrai"><span><small>Vrai coût Valou</small><b>${euros(c.total[1], 100)}</b></span><span class="an-pct">+${Math.round((c.total[1] - c.prix) / c.prix * 100)} %</span></div>`; }
     return `<article class="an-carte ${a.boost ? "an-boost" : ""}">
-      <div class="an-ph">${house(a)}${a.boost ? `<span class="an-tag or">★ Mise en avant</span>` : `<span class="an-tag">${esc(ETATS[a.e].t)}</span>`}</div>
+      <div class="an-ph">${a.photo ? `<img src="${a.photo}" alt="${esc(a.t)}" loading="lazy">` : house(a)}${a.boost ? `<span class="an-tag or">★ Mise en avant</span>` : `<span class="an-tag">${esc(ETATS[a.e].t)}</span>`}</div>
       <div class="an-bd">
         <div class="an-l1"><b class="an-prix">${euros(a.p)}</b>${pebBadge(a.peb)}</div>
         <b>${esc(a.t)}</b><span class="mu petit-t">${esc(a.co)} · ${esc(a.q)}</span>
         <span class="an-faits">🛏 ${a.ch} ch. · 📐 ${a.m2} m²${a.te ? ` · 🌳 ${nombre(a.te)} m²` : ""} · 🗓 ${a.an}</span>
         ${vrai}
         <button class="btn ${m ? "sec" : ""}" data-action="annonce-calc" data-annonce="${a.id}">${m ? "Ouvrir mon calcul" : "Calculer le vrai coût"}</button>
-        <span class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)} · 📞 ${esc(g.tel)}</span>
+        <span class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)}${a.fiche ? ` · <a href="${a.fiche}" target="_blank" rel="noopener">Voir la fiche</a>` : ` · 📞 ${esc(g.tel)}`}</span>
       </div></article>`;
   };
   return `<h2 id="annonces">Les maisons à vendre près de chez vous</h2>
     <p class="mu petit-t">Choisissez une annonce : Valou calcule ce qu'elle va vraiment vous coûter, prix, frais d'achat et travaux compris.</p>
     <div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
     <div class="an-grille">${L.map(carte).join("")}</div>
-    <p class="mu petit-t an-note">Annonces, agences et professionnels fictifs.</p>`;
+    <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
 }
 function ouvrirAnnonce(id) {
   const a = ANNONCES.find(x => x.id === id); if (!a) return;
@@ -110,6 +110,7 @@ function ouvrirAnnonce(id) {
   if (!m) {
     choisirParcours("achat");
     const fac = { mitoyenne: 2, beletage: 2, semi: 3, pierre: 3, villa: 4, fermette: 4 }[a.ty] || null;
+    /* photo de l'annonce gardée avec la maison */
     m = creerMaison({ ...brouillonVide(), projet: "achat", nom: a.t, commune: a.co, prix: a.p, annee: a.an, surface: a.m2, facades: fac, etages: a.ty === "appart" ? 0 : 1,
       etat: a.e === "bon" ? "bon" : a.e === "rafraichir" ? "rafraichir" : "renover", peb: a.peb, uniqueHabitation: true });
     m.annonceId = a.id; m.agence = AGENCES[a.ag].n; sauver();

@@ -70,3 +70,17 @@ export function house(a, v = 0) {
   <rect width="400" height="300" fill="url(#s${g})"/><circle cx="${v === 1 ? 330 : 70}" cy="54" r="22" fill="#FFF6D6" opacity=".85"/>
   <path d="M0 230 Q100 205 200 226 T400 222 V300 H0Z" fill="#9CC48B"/>${b}<rect y="250" width="400" height="50" fill="#8DB97C"/><path d="M0 268 H400" stroke="#7DA86D" stroke-width="3" opacity=".5"/></svg>`;
 }
+
+/* annonces chargées par Thomas (photos dans le dossier racine du site) */
+AGENCES.immorenos = { n: "Immo-Renos", v: "Liège", c: "#3B4A5E", i: "IR", tel: "contact@immo-renos.be", web: "www.immo-renos.be" };
+export const ANNONCES_PHOTOS = [
+ { id: 101, t: "Maison villageoise", co: "Dinant", q: "Cadre rural, proche de la Meuse", p: 235000, m2: 190, ch: 3, sdb: 1, te: 650, an: 1900, ty: "pierre", e: "renover", ag: "immorenos", boost: true },
+ { id: 102, t: "Maison mitoyenne des années 70", co: "Liège", q: "Proche commerces et transports", p: 215000, m2: 135, ch: 3, sdb: 1, te: 320, an: 1972, ty: "mitoyenne", e: "renover", ag: "immorenos" },
+ { id: 103, t: "Maison mitoyenne avec garage", co: "Seraing", q: "Proche écoles et transports", p: 195000, m2: 140, ch: 3, sdb: 1, te: 280, an: 1955, ty: "semi", e: "renover", ag: "immorenos" },
+ { id: 104, t: "Charmante maison mitoyenne au Val Saint-Lambert", co: "Seraing", q: "Val Saint-Lambert", p: 175000, m2: 130, ch: 3, sdb: 1, te: 210, an: 1955, ty: "mitoyenne", e: "renover", ag: "immorenos" },
+ { id: 105, t: "Charmante maison mitoyenne avec garage à rénover", co: "Seraing", q: "Quartier calme et résidentiel", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1955, ty: "mitoyenne", e: "renover", ag: "immorenos" },
+ { id: 106, t: "Maison de maître à rénover", co: "Seraing", q: "Vue sur la vallée", p: 120000, m2: 310, ch: 4, sdb: 3, te: 1500, an: 1900, ty: "mitoyenne", e: "lourde", ag: "immorenos", boost: true },
+ { id: 107, t: "Maison de campagne à rénover", co: "Awans", q: "Campagne, vue sur la vallée mosane", p: 195000, m2: 280, ch: 4, sdb: 2, te: 2200, an: 1880, ty: "fermette", e: "lourde", ag: "immorenos" },
+ { id: 108, t: "Maison mitoyenne avec garage à moderniser", co: "Seraing", q: "Emplacement calme et central", p: 175000, m2: 120, ch: 3, sdb: 1, te: 210, an: 1955, ty: "semi", e: "renover", ag: "immorenos" },
+ { id: 109, t: "Maison seraingienne de style Art déco", co: "Seraing", q: "Situation calme et centrale", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1925, ty: "semi", e: "renover", ag: "immorenos" },
+].map((a, i) => ({ ...a, photo: `../annonce-banniere-0${i + 1}.jpg`, fiche: `../annonce-fiche-0${i + 1}.jpg`, peb: null }));

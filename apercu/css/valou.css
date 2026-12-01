@@ -1334,3 +1334,4 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 .vt-st { color: var(--or-fonce); font-weight: 700 !important; }
 #f-vente .btn[type=submit] { margin-top: 4px; }
 #annonces { margin-top: 34px; }
+.an-ph img{display:block;width:100%;height:100%;object-fit:cover}.an-ag a{color:var(--bordeaux);font-weight:700}
