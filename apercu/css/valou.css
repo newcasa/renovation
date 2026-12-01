@@ -1390,3 +1390,9 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 @media (max-width: 520px) { .an-modes { grid-template-columns: 1fr; } }
 .an-mode { border: 1.5px solid var(--bord); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--creme); }
 .an-mode p { margin: 0; }
+/* chauffage par pièce (technique) */
+.hp-bloc{margin-top:14px;padding-top:10px;border-top:1px solid rgba(0,0,0,.08)}
+.hp-bloc h3{font-size:1rem;margin:0 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hp-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;flex-wrap:wrap}
+.hp-ligne .hp-nb{display:flex;align-items:center;gap:6px;margin:0}
+.hp-ligne .hp-nb input{width:70px}

@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011722";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011722";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011722";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011722";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011722";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011722";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011722";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011722";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011722";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011722";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612011733";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011733";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011733";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011733";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612011733";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011733";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011733";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011733";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011733";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011733";
 
 let R = null;
 let maisons = lireMaisons();
@@ -323,6 +323,31 @@ function creerMaison(b, exemple = false) {
   maisons.unshift(m);
   sauver();
   return m;
+}
+
+/* radiateurs / chauffage au sol : choix des pièces dans « La technique » */
+function blocEmetteursPieces(m, chf) {
+  const P = (m.pieces || []).filter(pc => pc.type !== "garage");
+  if (!P.length) return "";
+  const ra = P.filter(pc => pc.hc === "ra" && pc.hr), so = P.filter(pc => pc.hc === "sol" && pc.hr);
+  const nbRad = ra.reduce((t, pc) => t + (+pc.hn || 0), 0), m2Sol = so.reduce((t, pc) => t + (+pc.sol || 0), 0);
+  const ligne = (pc, mode) => {
+    const on = pc.hc === mode && pc.hr;
+    return `<div class="hp-ligne${on ? " on" : ""}"><label class="cb"><input type="checkbox" data-hpc="${pc.id}:${mode}" ${on ? "checked" : ""}> ${esc(pc.nom)}${!on && pc.hr && pc.hc && pc.hc !== mode ? ` <small class="mu">(${pc.hc === "ra" ? "radiateurs" : "au sol"})</small>` : ""}</label>
+      ${on && mode === "ra" ? `<label class="hp-nb">Nombre<input type="number" min="0" step="1" inputmode="numeric" data-hpn="${pc.id}" value="${esc(pc.hn ?? "")}" placeholder="ex. 1"></label>` : ""}
+      ${on && mode === "sol" ? `<small class="mu hp-nb">${String(+pc.sol || 0).replace(".", ",")} m²</small>` : ""}</div>`;
+  };
+  return `<div class="hp-bloc">
+    <h3>♨️ Radiateurs <small class="mu">${ra.length ? `${nombre(nbRad)} radiateur${nbRad > 1 ? "s" : ""} · ${ra.length} pièce${ra.length > 1 ? "s" : ""}` : "aucune pièce"}</small></h3>
+    <p class="mu petit-t">Cochez les pièces où il faut remplacer ou poser des radiateurs.</p>
+    ${P.map(pc => ligne(pc, "ra")).join("")}
+  </div>
+  <div class="hp-bloc">
+    <h3>🔥 Chauffage au sol <small class="mu">${so.length ? `${String(m2Sol).replace(".", ",")} m² · ${so.length} pièce${so.length > 1 ? "s" : ""}` : "aucune pièce"}</small></h3>
+    <p class="mu petit-t">Cochez les pièces où poser un chauffage au sol (surface = sol de la pièce).</p>
+    ${P.map(pc => ligne(pc, "sol")).join("")}
+  </div>
+  ${chf.rad === "nouv" ? `<p class="mu petit-t">Comptés en nouveau raccordement (pas de chauffage existant).</p>` : ""}`;
 }
 
 /* (re)génère les lignes du chauffage à partir des choix */
@@ -695,7 +720,7 @@ function ecranMaison(m) {
     ${blocApresVisite(m)}
     <section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
-      <p class="mu">Les pièces remplies par le questionnaire. Ouvrez-les pour compléter le sol, les murs, le plafond, les châssis et le chauffage. Les murs sont calculés automatiquement (sol × ${String(RATIO_MURS).replace(".", ",")}) et le plafond = sol.</p>
+      <p class="mu">Les pièces remplies par le questionnaire. Ouvrez-les pour compléter le sol, les murs, le plafond et les châssis. Radiateurs et chauffage au sol : dans « La technique ». Les murs sont calculés automatiquement (sol × ${String(RATIO_MURS).replace(".", ",")}) et le plafond = sol.</p>
       <div class="grille-pieces">${cartesPieces}</div>
       ${!m.questLu && !(m.pieces || []).length ? `<p class="consigne">Ajoutez les pièces une par une ci-dessous, ou utilisez la photo du questionnaire en haut de cet onglet.</p>` : ""}${false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
@@ -720,7 +745,7 @@ function ecranMaison(m) {
       ${blocChauffage(m.chauffage, "data-mchf", (m.pieces || []).length > 0)}
       ${chf.notes.map(t => `<p class="mu petit-t">• ${esc(t)}</p>`).join("")}
       ${b.lignes.filter(l => l.src === "chauffage").map(l => `<div class="ligne"><span>${esc(R.postes[l.k].n)} ${l.q > 1 ? `× ${nombre(l.q)}` : ""}</span><b>${l.fiab ? euros(l.total[1], 10) : ""}</b></div>`).join("")}
-      ${(m.pieces || []).length ? `<p class="mu petit-t">Radiateurs et chauffage au sol : à remplir dans chaque pièce.${chf.rad === "nouv" ? " Ils sont comptés en nouveau raccordement (pas de chauffage existant)." : ""}</p>` : ""}
+      ${(m.pieces || []).length ? blocEmetteursPieces(m, chf) : ""}
     </section>
 
     <section class="carte">
@@ -955,11 +980,6 @@ function corpsPiece(m, pc) {
     </div>${cb("pMe", "Je le fais moi-même")}` : ""}`)}
 
     ${pc.type !== "wc" && pc.type !== "garage" ? rub("🪟", "Châssis", "chassis", `${cb("chOn", "Châssis à remplacer")}${pc.chOn ? `<div class="champs">${num("chN", "Nombre de châssis", "ex. 2")}<label>Type de châssis${sel("chT", CHASSIS)}</label></div>` : ""}`) : ""}
-
-    ${pc.type !== "garage" ? rub("🔥", "Chauffage", "chauffage", `<div class="champs"><label>Dans cette pièce${sel("hc", [["", "Aucun"], ["ra", "Radiateurs"], ["sol", "Chauffage au sol"]])}</label></div>
-      ${pc.hc ? cb("hr", pc.hc === "ra" ? "Radiateurs à remplacer ou à poser" : "Chauffage au sol à poser") : ""}
-      ${pc.hc === "ra" && pc.hr ? `<div class="champs">${num("hn", "Nombre de radiateurs", "ex. 1")}</div>` : ""}
-      ${pc.hc === "sol" && pc.hr ? `<div class="ligne-q"><span>Surface chauffée</span><b>${String(sol).replace(".", ",")} m²</b><small class="mu">= sol de la pièce</small></div>` : ""}`) : ""}
 
     ${pc.type === "cuisine" ? rub("🍳", "Cuisine équipée", "equipe", cb("meu", "Remplacer la cuisine équipée")) : ""}
     ${pc.type === "sdb" ? rub("🛁", "Salle de bain équipée", "equipe", cb("meu", "Remplacer la salle de bain équipée")) : ""}
@@ -2008,7 +2028,7 @@ const TUTOS = {
   piece: [
     [".titre-piece", "La pièce et son budget, qui se met à jour à chaque case cochée."],
     ['[data-pc="sol"]', "Tapez la surface au sol : les murs (sol × 2,7) et le plafond sont calculés tout seuls."],
-    [".poste, .carte-piece", "Cochez ce qui est à refaire : sol, murs, plafond, châssis, chauffage. « Moi-même » enlève la main-d'œuvre."],
+    [".poste, .carte-piece", "Cochez ce qui est à refaire : sol, murs, plafond, châssis. « Moi-même » enlève la main-d'œuvre."],
     [".piece-ecran .btn[href]", "Quand c'est fini, revenez à la maison."],
   ],
   technique: [
@@ -2559,6 +2579,14 @@ document.addEventListener("change", e => {
     if (!pc) return;
     if (t.dataset.pcwi) { const w = new Set(pc.wi || []); t.checked ? w.add(t.dataset.pcwi) : w.delete(t.dataset.pcwi); pc.wi = [...w]; }
     else { const f = t.dataset.pc; pc[f] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? null : +t.value) : t.value; }
+  } else if (t.dataset.hpc) {
+    const [id, mode] = t.dataset.hpc.split(":"), pc = (m.pieces || []).find(x => x.id === id);
+    if (!pc) return;
+    if (t.checked) { pc.hc = mode; pc.hr = true; } else if (pc.hc === mode) { pc.hr = false; pc.hc = ""; }
+  } else if (t.dataset.hpn) {
+    const pc = (m.pieces || []).find(x => x.id === t.dataset.hpn);
+    if (!pc) return;
+    pc.hn = t.value === "" ? null : +t.value;
   } else if (t.dataset.mchf) {
     m.chauffage = { ...(m.chauffage || {}), [t.dataset.mchf]: t.value, ...(t.dataset.mchf === "souhaite" ? { souhaiteOk: true } : {}) };
     appliquerChauffage(m);
