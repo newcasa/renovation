@@ -1326,7 +1326,30 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 
 /* ---------- aperçu commercial : 3 parcours (achat, rénovation, vente) ---------- */
 .parcours { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 860px) { .parcours { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .parcours { grid-template-columns: repeat(3, 1fr); }
+  .pc-choix { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 2px; padding: 8px 4px; }
+  .pc-choix b { font-size: 13.5px; }
+  .pc-long { display: none; }
+}
+@media (min-width: 641px) { .pc-court { display: none; } }
+/* fiche d'une annonce : les étapes de l'achat */
+.an-fiche { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .an-fiche { grid-template-columns: 1fr; } }
+.an-fiche-ph img { width: 100%; border-radius: 18px; display: block; box-shadow: var(--ombre); }
+.an-faits2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 12px 0; }
+.an-faits2 div { background: #fff; border: 1px solid var(--bord); border-radius: 12px; padding: 8px 10px; }
+.an-faits2 small { display: block; color: var(--mu); font-weight: 700; font-size: 12px; }
+.an-etape { border: 1.5px solid var(--bord); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; background: #fff; }
+.an-etape.fait { border-color: #BFDCCB; background: #F3FAF6; }
+.an-etape.actif { border-color: var(--or); box-shadow: 0 0 0 3px rgba(236, 130, 36, .12); }
+.an-etape h3 { margin: 0 0 4px; display: flex; gap: 10px; align-items: center; font-size: 17px; }
+.an-etape .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bordeaux); color: #fff; font: 800 14px Outfit, sans-serif; flex: none; }
+.an-etape.fait .num { background: #2E7D5B; }
+.an-etape .quand { font-size: 12.5px; font-weight: 800; color: var(--or-fonce); text-transform: uppercase; letter-spacing: .03em; }
+.an-etape .champs { margin-top: 8px; }
+.an-badge-v { display: inline-block; background: #E6F5EE; color: #2E7D5B; border-radius: 999px; padding: 2px 9px; font-weight: 800; font-size: 12px; }
+
 .vt-pro { border: 1.5px solid var(--bord); border-radius: 14px; padding: 10px 12px; background: #fff; align-items: center; }
 .vt-pro input { width: 20px; height: 20px; accent-color: var(--or); flex: none; }
 .vt-pro small { display: block; font-weight: 500; }
@@ -1335,3 +1358,4 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 #f-vente .btn[type=submit] { margin-top: 4px; }
 #annonces { margin-top: 34px; }
 .an-ph img{display:block;width:100%;height:100%;object-fit:cover}.an-ag a{color:var(--bordeaux);font-weight:700}
+.hero-achat { margin-top: 30px; padding-top: 0; } .hero-achat h2 { margin-bottom: 4px; }

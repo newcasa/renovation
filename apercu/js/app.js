@@ -94,15 +94,46 @@ function blocAnnonces() {
         <b>${esc(a.t)}</b><span class="mu petit-t">${esc(a.co)} · ${esc(a.q)}</span>
         <span class="an-faits">🛏 ${a.ch} ch. · 📐 ${a.m2} m²${a.te ? ` · 🌳 ${nombre(a.te)} m²` : ""} · 🗓 ${a.an}</span>
         ${vrai}
-        <button class="btn ${m ? "sec" : ""}" data-action="annonce-calc" data-annonce="${a.id}">${m ? "Ouvrir mon calcul" : "Calculer le vrai coût"}</button>
+        ${VIS[a.id] ? `<span class="an-badge-v">✓ Visite demandée</span>` : ""}
+        <a class="btn ${m ? "sec" : ""}" href="#/annonce/${a.id}">${m ? "Suivre mon achat" : "Voir et demander une visite"}</a>
         <span class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)}${a.fiche ? ` · <a href="${a.fiche}" target="_blank" rel="noopener">Voir la fiche</a>` : ` · 📞 ${esc(g.tel)}`}</span>
       </div></article>`;
   };
-  return `<h2 id="annonces">Les maisons à vendre près de chez vous</h2>
-    <p class="mu petit-t">Choisissez une annonce : Valou calcule ce qu'elle va vraiment vous coûter, prix, frais d'achat et travaux compris.</p>
+  return `<h2 id="annonces">Choisissez une maison à visiter</h2>
+    <p class="mu petit-t">Les annonces près de chez vous. Choisissez-en une : demandez une visite, préparez-la avec le questionnaire, puis remplissez les pièces pendant la visite.</p>
     <div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
     <div class="an-grille">${L.map(carte).join("")}</div>
     <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
+}
+let VIS = null; // demandes de visite, par annonce
+function ecranAnnonce(a) {
+  const m = maisonDeAnnonce(a.id), g = AGENCES[a.ag], v = VIS[a.id];
+  let vrai = "";
+  if (m && R) { const c = coutTotal(m, calculerBudget(R, m)); vrai = `<div class="an-vrai"><span><small>Vrai coût Valou${(m.pieces || []).length ? "" : " (sans les travaux)"}</small><b>${euros(c.total[1], 100)}</b></span><a class="btn sec petit-btn" href="#/maison/${m.id}">Ouvrir</a></div>`; }
+  const etape = (n, quand, titre, etat, corps) => `<section class="an-etape ${etat}"><span class="quand">${quand}</span><h3><span class="num">${etat === "fait" ? "✓" : n}</span>${titre}</h3>${corps}</section>`;
+  return `${entete("maisons")}<main>
+    <a href="#/" class="retour">← Les annonces</a>
+    <div class="an-fiche"><div>
+      <div class="an-fiche-ph">${a.photo ? `<img src="${a.photo}" alt="${esc(a.t)}">` : house(a)}</div>
+      <h1 style="margin-top:14px">${esc(a.t)}</h1>
+      <p class="mu">${esc(a.co)} · ${esc(a.q)}</p>
+      <div class="an-faits2"><div><small>Prix</small><b>${euros(a.p)}</b></div><div><small>Surface</small><b>${a.m2} m²</b></div><div><small>Chambres</small><b>${a.ch}</b></div><div><small>Salles de bain</small><b>${a.sdb || 1}</b></div>${a.te ? `<div><small>Jardin</small><b>${nombre(a.te)} m²</b></div>` : ""}<div><small>État</small><b>${esc(ETATS[a.e].t)}</b></div></div>
+      <p class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)}${a.fiche ? ` · <a href="${a.fiche}" target="_blank" rel="noopener">Voir la fiche complète</a>` : ""}</p>
+      ${vrai}
+    </div><div>
+      ${etape(1, "Maintenant", "Demander une visite", v ? "fait" : "actif", v
+        ? `<p>Demande envoyée à <b>${esc(g.n)}</b> le ${esc(new Date(v.date).toLocaleDateString("fr-BE"))} · ${esc(v.creneau)}.</p><p class="mu petit-t">L'agence vous recontacte pour fixer le rendez-vous.</p><button class="btn lien" data-action="visite-annuler" data-annonce="${a.id}">Modifier ma demande</button>`
+        : `<form id="f-visite-an" data-annonce="${a.id}"><div class="champs">
+            <label>Quand êtes-vous disponible ?<select name="creneau"><option>En semaine, en journée</option><option>En semaine, après 17 h</option><option>Le samedi</option><option>Peu importe</option></select></label>
+            <label>Votre téléphone<input name="tel" type="tel" inputmode="tel" placeholder="04 … ou 04xx …" required></label>
+            <label class="large">Un message pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je viendrai avec un artisan."></textarea></label>
+          </div><button class="btn" type="submit">📅 Demander une visite</button></form>`)}
+      ${etape(2, "Avant la visite", "Imprimer le questionnaire", v ? "actif" : "", `<p class="mu petit-t">Une feuille à remplir au stylo pendant la visite, pièce par pièce : vous n'oublierez rien.</p>
+        <p class="actions-g"><a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">📝 Télécharger le questionnaire</a>${boutonPartagerQ("btn lien")}</p>`)}
+      ${etape(3, "Pendant la visite", "Remplir les pièces", m ? "fait" : "", `<p class="mu petit-t">Sur place, photographiez chaque pièce et notez son état : Valou calcule les travaux et le vrai coût.</p>
+        <button class="btn ${m ? "sec" : ""}" data-action="annonce-visite" data-annonce="${a.id}">📷 ${m ? "Continuer la visite" : "Commencer la visite"}</button>`)}
+    </div></div>
+  </main>`;
 }
 function ouvrirAnnonce(id) {
   const a = ANNONCES.find(x => x.id === id); if (!a) return;
@@ -115,6 +146,7 @@ function ouvrirAnnonce(id) {
       etat: a.e === "bon" ? "bon" : a.e === "rafraichir" ? "rafraichir" : "renover", peb: a.peb, uniqueHabitation: true });
     m.annonceId = a.id; m.agence = AGENCES[a.ag].n; sauver();
   }
+  ongletsM[m.id] = "pieces";
   location.hash = `#/maison/${m.id}`;
 }
 
@@ -183,10 +215,11 @@ function ecranAccueil() {
   return `${entete("maisons")}
   <main>
     <div class="parcours" role="tablist" aria-label="Votre projet">${["achat", "renovation", "vente"].map(k => `<button class="pc-choix ${parcours === k ? "on" : ""}" data-action="parcours" data-p="${k}" role="tab" aria-selected="${parcours === k}">
-      <span class="pc-c-ico">${PARCOURS[k].ico}</span><span><b>${PARCOURS[k].t}</b><small>${PARCOURS[k].d}</small></span>${nb(k) ? `<span class="pc-nb">${nb(k)}</span>` : ""}</button>`).join("")}</div>
-    <section class="hero">
-      <h1>${P.h}</h1>
-      <p>${esc(P.p)}</p>
+      <span class="pc-c-ico">${PARCOURS[k].ico}</span><span><b><span class="pc-long">${PARCOURS[k].t}</span><span class="pc-court">${{ achat: "J'achète", renovation: "Je rénove", vente: "Je vends" }[k]}</span></b><small>${PARCOURS[k].d}</small></span>${nb(k) ? `<span class="pc-nb">${nb(k)}</span>` : ""}</button>`).join("")}</div>
+    ${parcours === "achat" ? blocAnnonces() : ""}
+    <section class="hero ${parcours === "achat" ? "hero-achat" : ""}">
+      ${parcours === "achat" ? `<h2>Une autre maison ?</h2><p>Une maison vue ailleurs que dans ces annonces : ajoutez son adresse.</p>` : `<h1>${P.h}</h1>`}
+      ${parcours === "achat" ? "" : `<p>${esc(P.p)}</p>`}
       ${parcours === "vente" ? "" : `<span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
     </section>
     ${essai ? `<section class="carte essai-info"><b>Version d'essai</b>
@@ -194,7 +227,6 @@ function ecranAccueil() {
       <a class="btn sec petit-btn" href="#/avis">💬 Donner mon avis</a></section>` : ""}
     ${parcours === "vente" ? venteCorps() : (L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
       : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>`)}
-    ${parcours === "achat" ? blocAnnonces() : ""}
   </main>`;
 }
 
@@ -2096,7 +2128,10 @@ function afficher() {
   const y = window.scrollY, meme = afficher.dernier === h;
   let html;
   const mm = h.match(/^\/maison\/(\w+)/), md = h.match(/^\/dossier\/(\w+)/), mp = h.match(/^\/maison\/(\w+)\/piece\/(\w+)/), mph = h.match(/^\/maison\/(\w+)\/photos/), mqp = h.match(/^\/maison\/(\w+)\/questionnaire/);
-  if (h === "/bienvenue") html = ecranIntro();
+  const ma = h.match(/^\/annonce\/(\d+)/), an = ma && ANNONCES.find(x => x.id === +ma[1]);
+  if (!VIS) VIS = lire("valou_visites", {});
+  if (an) html = ecranAnnonce(an);
+  else if (h === "/bienvenue") html = ecranIntro();
   else if (h === "/essai") html = ecranEssai();
   else if (h === "/plus") html = ecranPlus();
   else if (h.startsWith("/artisan/")) html = ecranArtisan(h.split("/")[2]);
@@ -2231,7 +2266,8 @@ document.addEventListener("click", e => {
     const nm = creerMaison({ ...brouillonVide(), projet: "achat", nom: v.nom, commune: v.commune, prix: +v.prix || 0, annee: +v.annee || null, surface: +v.surface || 0, etages: v.type === "appartement" ? 0 : 1, etat: v.etat, peb: v.peb || null, uniqueHabitation: true });
     nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
   }
-  if (a === "annonce-calc") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "visite-annuler") { delete VIS[+el.dataset.annonce]; ecrire("valou_visites", VIS); afficher(); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }
   if (a === "essai-reno") { choisirParcours("renovation"); brouillon = null; location.hash = "#/ajouter"; }
   if (a === "gros" && m) { basculerGros(m, el.dataset.g); sauver(); afficher(); }
@@ -2486,6 +2522,12 @@ document.addEventListener("submit", e => {
     const nom = document.getElementById("visite-nom").value.trim();
     if (nom) { visite.nom = nom; visite.saisie = false; afficher(); }
     return;
+  }
+  if (e.target.id === "f-visite-an") {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    VIS[+e.target.dataset.annonce] = { date: Date.now(), creneau: fd.get("creneau"), tel: fd.get("tel"), msg: fd.get("msg") };
+    ecrire("valou_visites", VIS); afficher(); return;
   }
   if (e.target.id === "f-vente") {
     e.preventDefault();
