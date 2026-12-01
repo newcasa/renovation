@@ -30,8 +30,8 @@ const visibles = () => maisons; // les maisons d'exemple sont aussi montrées da
 /* deux parcours : « J'achète une maison » (prix, droits, notaire, travaux) et « Je rénove ma maison » (travaux seuls) */
 const projetDe = m => (m && m.projet === "renovation" ? "renovation" : "achat");
 let parcours = "achat";
-try { parcours = localStorage.getItem(cle("valou_parcours")) === "renovation" ? "renovation" : "achat"; } catch (e) {}
-const choisirParcours = p => { parcours = p === "renovation" ? "renovation" : "achat"; try { localStorage.setItem(cle("valou_parcours"), parcours); } catch (e) {} };
+try { const pv = localStorage.getItem(cle("valou_parcours")); parcours = pv === "renovation" || pv === "vente" ? pv : "achat"; } catch (e) {}
+const choisirParcours = p => { parcours = p === "renovation" || p === "vente" ? p : "achat"; try { localStorage.setItem(cle("valou_parcours"), parcours); } catch (e) {} };
 const achats = () => visibles().filter(m => projetDe(m) === "achat");
 
 /* ---------- regroupement des postes pour l'affichage ---------- */
@@ -141,24 +141,61 @@ const PARCOURS = {
     ajout: "＋ Ajouter ma maison à rénover",
     av: ["Le budget de vos travaux, pièce par pièce", "Les travaux qui améliorent votre PEB", "Les aides à la rénovation et le prêt travaux", "Un dossier pour la banque", "Votre projet envoyé aux artisans de votre choix, métier par métier"] },
 };
+PARCOURS.vente = { ico: "🏷️", t: "Je vends ma maison", d: "Faites-la estimer par les pros de votre choix.",
+  h: `Vendez au <em>bon prix</em>, avec les pros de votre choix`, p: "Décrivez votre maison : seuls les agences et investisseurs que vous choisissez vous contactent pour l'estimer. Personne d'autre ne reçoit vos coordonnées." };
+const INVESTISSEURS = [{ k: "inv1", n: "Invest Pierre Wallonie", d: "Investisseur professionnel · achat rapide, sans visites multiples", c: "#022250", i: "IP" }, { k: "inv2", n: "Meuse Patrimoine", d: "Investisseur professionnel · rachète des maisons à rénover", c: "#5A606B", i: "MP" }];
+let vente = null;
+const venteVide = () => ({ nom: "", commune: "", type: "maison", surface: "", chambres: "", annee: "", etat: "rafraichir", peb: "", prix: "", message: "", pros: [], envoi: null });
+function venteCorps() {
+  if (!vente) vente = lire("valou_vente", venteVide());
+  const v = vente, pros = [...Object.entries(AGENCES).map(([k, g]) => ({ k, n: g.n, d: `Agence immobilière · ${g.v}`, c: g.c, i: g.i })), ...INVESTISSEURS];
+  if (v.envoi) {
+    const choisis = pros.filter(p => v.envoi.pros.includes(p.k));
+    return `<section class="carte"><h2>✓ Demande d'estimation envoyée</h2>
+      <p>${esc(v.nom)}${v.commune ? `, ${esc(v.commune)}` : ""} · ${v.surface ? `${nombre(v.surface)} m²` : ""}${v.prix ? ` · prix souhaité ${euros(+v.prix)}` : ""}</p>
+      <p class="mu">Envoyée le ${esc(new Date(v.envoi.date).toLocaleDateString("fr-BE"))} à ${choisis.length} professionnel${choisis.length > 1 ? "s" : ""}. Ils vous contactent en général sous 48 heures.</p>
+      <div class="choix-liste">${choisis.map(p => `<div class="cb vt-pro"><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small><small class="vt-st">⏳ Va vous contacter</small></span></div>`).join("")}</div>
+      <p class="actions-g"><button class="btn" data-action="vente-vrai-cout">Voir le vrai coût pour un acheteur</button><button class="btn sec" data-action="vente-modifier">Modifier ma demande</button></p></section>
+      <section class="carte"><h2>Pourquoi le vrai coût aide à vendre</h2><p class="mu">Sur Valou, les acheteurs voient le prix, les frais d'achat et les travaux de votre maison. Un acheteur qui connaît son budget fait une offre plus sûre, et la banque suit plus facilement.</p></section>`;
+  }
+  const champ = (id, t, type = "text", extra = "") => `<label>${t}<input name="${id}" type="${type}" value="${esc(v[id])}" ${extra}></label>`;
+  return `<form id="f-vente" class="carte">
+    <h2>Étape 1 · Votre maison</h2>
+    <div class="champs">
+      ${champ("nom", "Adresse", "text", 'placeholder="Ex. : rue des Tilleuls 12" required')}
+      ${champ("commune", "Commune", "text", 'placeholder="Ex. : Seraing" required')}
+      <label>Type de bien<select name="type">${[["maison", "Maison"], ["appartement", "Appartement"], ["terrain", "Terrain"]].map(([k, t]) => `<option value="${k}" ${v.type === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      ${champ("surface", "Surface habitable (m²)", "number", 'min="10" inputmode="numeric"')}
+      ${champ("chambres", "Chambres", "number", 'min="0" inputmode="numeric"')}
+      ${champ("annee", "Année de construction", "number", 'min="1800" max="2030" inputmode="numeric"')}
+      <label>État général<select name="etat">${[["bon", "Bon état"], ["rafraichir", "À rafraîchir"], ["renover", "À rénover"]].map(([k, t]) => `<option value="${k}" ${v.etat === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Label PEB<select name="peb"><option value="">Je ne sais pas</option>${LABELS_PEB.map(l => `<option ${v.peb === l ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${champ("prix", "Prix souhaité (€, facultatif)", "number", 'min="0" inputmode="numeric"')}
+      <label class="large">Un mot pour les professionnels <small class="mu">(facultatif)</small><textarea name="message" rows="2" placeholder="Ex. : je souhaite vendre dans les 6 mois.">${esc(v.message)}</textarea></label>
+    </div>
+    <h2>Étape 2 · Qui peut vous contacter ?</h2>
+    <p class="mu petit-t">Cochez les agences et investisseurs à qui vous voulez demander une estimation. Seuls eux recevront vos coordonnées.</p>
+    <div class="choix-liste">${pros.map(p => `<label class="cb vt-pro"><input type="checkbox" name="pro" value="${p.k}" ${v.pros.includes(p.k) ? "checked" : ""}><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small></span></label>`).join("")}</div>
+    <button class="btn" type="submit">📨 Envoyer ma demande d'estimation</button>
+  </form>`;
+}
 function ecranAccueil() {
   const P = PARCOURS[parcours], L = visibles().filter(m => projetDe(m) === parcours);
-  const nb = p => visibles().filter(m => projetDe(m) === p).length;
+  const nb = p => (p === "vente" ? ((vente || lire("valou_vente", venteVide())).envoi ? 1 : 0) : visibles().filter(m => projetDe(m) === p).length);
   return `${entete("maisons")}
   <main>
-    <div class="parcours" role="tablist" aria-label="Votre projet">${["achat", "renovation"].map(k => `<button class="pc-choix ${parcours === k ? "on" : ""}" data-action="parcours" data-p="${k}" role="tab" aria-selected="${parcours === k}">
+    <div class="parcours" role="tablist" aria-label="Votre projet">${["achat", "renovation", "vente"].map(k => `<button class="pc-choix ${parcours === k ? "on" : ""}" data-action="parcours" data-p="${k}" role="tab" aria-selected="${parcours === k}">
       <span class="pc-c-ico">${PARCOURS[k].ico}</span><span><b>${PARCOURS[k].t}</b><small>${PARCOURS[k].d}</small></span>${nb(k) ? `<span class="pc-nb">${nb(k)}</span>` : ""}</button>`).join("")}</div>
     <section class="hero">
       <h1>${P.h}</h1>
       <p>${esc(P.p)}</p>
-      <span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>
+      ${parcours === "vente" ? "" : `<span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
     </section>
     ${essai ? `<section class="carte essai-info"><b>Version d'essai</b>
       <p>Vos maisons restent <b>sur ce téléphone</b> : pas de compte, rien n'est envoyé. L'envoi aux artisans et à la banque est simulé, et les artisans et négociants affichés sont fictifs.</p>
       <a class="btn sec petit-btn" href="#/avis">💬 Donner mon avis</a></section>` : ""}
-    ${L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
+    ${parcours === "vente" ? venteCorps() : L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
       : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>`}
-    ${DEMO && !essai ? `<p class="reinit"><button class="btn lien" data-action="presentation">🎬 Préparer une présentation (tout remettre à zéro)</button></p>` : ""}
   </main>`;
 }
 
@@ -2187,6 +2224,14 @@ document.addEventListener("click", e => {
   if (a === "infos-ok" && m) { m.infosOk = el.dataset.v === "1"; if (m.infosOk) ouverts.delete("infos-" + m.id); else ouverts.add("infos-" + m.id); sauver(); afficher(); }
   if (a === "etape-infos" && m) { ouverts.add("infos-" + m.id); ongletsM[m.id] = "pieces"; afficher(); document.getElementById("pv-2")?.scrollIntoView({ block: "start" }); }
   if (a === "quest-papier" && m) { m.questImprime = true; sauver(); }
+  if (a === "vente-modifier") { vente.envoi = null; ecrire("valou_vente", vente); afficher(); return; }
+  if (a === "vente-vrai-cout") {
+    const v = vente, exist = maisons.find(x => x.venteId === "vente");
+    if (exist) { choisirParcours("achat"); location.hash = `#/maison/${exist.id}`; return; }
+    choisirParcours("achat");
+    const nm = creerMaison({ ...brouillonVide(), projet: "achat", nom: v.nom, commune: v.commune, prix: +v.prix || 0, annee: +v.annee || null, surface: +v.surface || 0, etages: v.type === "appartement" ? 0 : 1, etat: v.etat, peb: v.peb || null, uniqueHabitation: true });
+    nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
+  }
   if (a === "annonce-calc") { ouvrirAnnonce(+el.dataset.annonce); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }
   if (a === "essai-reno") { choisirParcours("renovation"); brouillon = null; location.hash = "#/ajouter"; }
@@ -2442,6 +2487,13 @@ document.addEventListener("submit", e => {
     const nom = document.getElementById("visite-nom").value.trim();
     if (nom) { visite.nom = nom; visite.saisie = false; afficher(); }
     return;
+  }
+  if (e.target.id === "f-vente") {
+    e.preventDefault();
+    const fd = new FormData(e.target), pros = fd.getAll("pro");
+    if (!pros.length) { alert("Cochez au moins un professionnel."); return; }
+    vente = { ...venteVide(), ...Object.fromEntries([...fd.entries()].filter(([k]) => k !== "pro")), pros, envoi: { date: Date.now(), pros } };
+    ecrire("valou_vente", vente); afficher(); window.scrollTo(0, 0); return;
   }
   if (e.target.id !== "f-ajout") return;
   e.preventDefault();
