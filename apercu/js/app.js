@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011733";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011733";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011733";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011733";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011733";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011733";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011733";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011733";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011733";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011733";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612011842";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011842";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011842";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011842";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612011842";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011842";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011842";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011842";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011842";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011842";
 
 let R = null;
 let maisons = lireMaisons();
@@ -141,16 +141,16 @@ function ecranAnnonce(a) {
       ${vrai}
     </div><div>
       ${etape(1, "Maintenant", "Demander une visite", v ? "fait" : "actif", v
-        ? `<p>Demande envoyée à <b>${esc(g.n)}</b> le ${esc(new Date(v.date).toLocaleDateString("fr-BE"))} · ${esc(v.creneau)}.</p><p class="mu petit-t">L'agence vous recontacte pour fixer le rendez-vous.</p><button class="btn lien" data-action="visite-annuler" data-annonce="${a.id}">Modifier ma demande</button>`
+        ? `<p>Demande envoyée à <b>${esc(g.n)}</b> le ${esc(new Date(v.date).toLocaleDateString("fr-BE"))} · ${esc(v.creneau)}.</p><button class="btn lien" data-action="visite-annuler" data-annonce="${a.id}">Modifier ma demande</button>`
         : `<form id="f-visite-an" data-annonce="${a.id}"><div class="champs">
             <label>Quand êtes-vous disponible ?<select name="creneau"><option>En semaine, en journée</option><option>En semaine, après 17 h</option><option>Le samedi</option><option>Peu importe</option></select></label>
             <label>Votre téléphone<input name="tel" type="tel" inputmode="tel" placeholder="04 … ou 04xx …" required></label>
             <label class="large">Un message pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je viendrai avec un artisan."></textarea></label>
           </div><button class="btn" type="submit">📅 Demander une visite</button></form>`)}
       ${etape(2, "Avant et pendant la visite", "Remplir la maison : à vous de choisir", m ? "fait" : v ? "actif" : "", `<div class="an-modes">
-        <div class="an-mode"><b>📱 Directement dans l'appli</b><p class="mu petit-t">Pendant la visite, ajoutez chaque pièce et son état sur votre téléphone. Valou calcule au fur et à mesure.</p>
+        <div class="an-mode"><b>📱 Directement dans l'appli</b>
           <button class="btn" data-action="annonce-remplir" data-mode="appli" data-annonce="${a.id}">Remplir dans l'appli</button></div>
-        <div class="an-mode"><b>📝 Avec le questionnaire papier</b><p class="mu petit-t">Imprimez-le avant la visite, remplissez-le au stylo sur place, puis photographiez la feuille : Valou remplit la maison.</p>
+        <div class="an-mode"><b>📝 Avec le questionnaire papier</b>
           <a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le questionnaire</a>
           <button class="btn" data-action="annonce-remplir" data-mode="papier" data-annonce="${a.id}">📷 Photographier la feuille remplie</button>
           ${boutonPartagerQ("btn lien")}</div>
@@ -210,7 +210,7 @@ function venteCorps() {
       <p class="mu">Envoyée le ${esc(new Date(v.envoi.date).toLocaleDateString("fr-BE"))} à ${choisis.length} professionnel${choisis.length > 1 ? "s" : ""}. Ils vous contactent en général sous 48 heures.</p>
       <div class="choix-liste">${choisis.map(p => `<div class="cb vt-pro"><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small><small class="vt-st">⏳ Va vous contacter</small></span></div>`).join("")}</div>
       <p class="actions-g"><button class="btn" data-action="vente-vrai-cout">Voir le vrai coût pour un acheteur</button><button class="btn sec" data-action="vente-modifier">Modifier ma demande</button></p></section>
-      <section class="carte"><h2>Pourquoi le vrai coût aide à vendre</h2><p class="mu">Sur Valou, les acheteurs voient le prix, les frais d'achat et les travaux de votre maison. Un acheteur qui connaît son budget fait une offre plus sûre, et la banque suit plus facilement.</p></section>`;
+      <section class="carte"><h2>Pourquoi le vrai coût aide à vendre</h2></section>`;
   }
   const champ = (id, t, type = "text", extra = "") => `<label>${t}<input name="${id}" type="${type}" value="${esc(v[id])}" ${extra}></label>`;
   return `<form id="f-vente" class="carte">
@@ -228,7 +228,7 @@ function venteCorps() {
       <label class="large">Un mot pour les professionnels <small class="mu">(facultatif)</small><textarea name="message" rows="2" placeholder="Ex. : je souhaite vendre dans les 6 mois.">${esc(v.message)}</textarea></label>
     </div>
     <h2>Étape 2 · Qui peut vous contacter ?</h2>
-    <p class="mu petit-t">Cochez les agences et investisseurs à qui vous voulez demander une estimation. Seuls eux recevront vos coordonnées.</p>
+    
     <div class="choix-liste">${pros.map(p => `<label class="cb vt-pro"><input type="checkbox" name="pro" value="${p.k}" ${v.pros.includes(p.k) ? "checked" : ""}><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small></span></label>`).join("")}</div>
     <button class="btn" type="submit">📨 Envoyer ma demande d'estimation</button>
   </form>`;
@@ -242,7 +242,7 @@ function ecranAccueil() {
       <span class="pc-c-ico">${PARCOURS[k].ico}</span><span><b><span class="pc-long">${PARCOURS[k].t}</span><span class="pc-court">${{ achat: "J'achète", renovation: "Je rénove", vente: "Je vends" }[k]}</span></b><small>${PARCOURS[k].d}</small></span>${nb(k) ? `<span class="pc-nb">${nb(k)}</span>` : ""}</button>`).join("")}</div>
     ${parcours === "achat" ? blocAnnonces() : ""}
     <section class="hero ${parcours === "achat" ? "hero-achat" : ""}">
-      ${parcours === "achat" ? `<h2>Une autre maison ?</h2><p>Une maison vue ailleurs que dans ces annonces : ajoutez son adresse, puis remplissez-la directement dans l'appli ou avec le questionnaire papier.</p>` : `<h1>${P.h}</h1>`}
+      ${parcours === "achat" ? `<h2>Une autre maison ?</h2>` : `<h1>${P.h}</h1>`}
       ${parcours === "achat" ? "" : `<p>${esc(P.p)}</p>`}
       ${parcours === "vente" ? "" : `<span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
     </section>
@@ -339,12 +339,12 @@ function blocEmetteursPieces(m, chf) {
   };
   return `<div class="hp-bloc">
     <h3>♨️ Radiateurs <small class="mu">${ra.length ? `${nombre(nbRad)} radiateur${nbRad > 1 ? "s" : ""} · ${ra.length} pièce${ra.length > 1 ? "s" : ""}` : "aucune pièce"}</small></h3>
-    <p class="mu petit-t">Cochez les pièces où il faut remplacer ou poser des radiateurs.</p>
+    
     ${P.map(pc => ligne(pc, "ra")).join("")}
   </div>
   <div class="hp-bloc">
     <h3>🔥 Chauffage au sol <small class="mu">${so.length ? `${String(m2Sol).replace(".", ",")} m² · ${so.length} pièce${so.length > 1 ? "s" : ""}` : "aucune pièce"}</small></h3>
-    <p class="mu petit-t">Cochez les pièces où poser un chauffage au sol (surface = sol de la pièce).</p>
+    
     ${P.map(pc => ligne(pc, "sol")).join("")}
   </div>
   ${chf.rad === "nouv" ? `<p class="mu petit-t">Comptés en nouveau raccordement (pas de chauffage existant).</p>` : ""}`;
@@ -479,7 +479,7 @@ function basculerGros(m, g) {
 function blocGrosTravaux(m) {
   return `<section class="carte gros-t">
       <h2>Qu'est-ce qui est à refaire ?${icQ((m.depuisPhoto || {}).gros)}</h2>
-      <p class="mu petit-t">Touchez ce qui est à prévoir : Valou remplit les postes avec les mesures de la maison. Le détail reste modifiable plus bas.</p>
+      
       ${(m.aCompleter || []).filter(k => !ligneFixe(m, k)).length ? `<p class="alerte-mini">📝 Coché sur le questionnaire, quantité à compléter plus bas : ${m.aCompleter.filter(k => !ligneFixe(m, k)).map(k => esc(R.postes[k] ? R.postes[k].n : k)).join(", ")}.</p>` : ""}
       <div class="gt-liste">${grosTravaux(m).map(([g, ico, t, P, manque]) => {
         const actifs = P ? P.filter(([, q]) => q > 0) : [], oui = actifs.length && actifs.every(([k]) => ligneFixe(m, k));
@@ -491,7 +491,7 @@ function blocGrosTravaux(m) {
 function blocToiture(m) {
   return `<section class="carte">
       <h2>La toiture</h2>
-      <p class="mu petit-t">Touchez le schéma qui ressemble au toit de la maison.</p>
+      
       <div class="toits">${TOITS.map(([k, t, f]) => `<button type="button" class="toit-c ${m.toiture === k ? "on" : ""}" data-action="toit" data-t="${k}" aria-pressed="${m.toiture === k}">${schemaToit(f)}<span>${t}</span></button>`).join("")}</div>
       ${m.toiture ? (() => {
         const D = m.toitDim || {}, r = calcToiture(m);
@@ -557,7 +557,7 @@ function blocTravauxPret(m, tp) {
   const grps = [...new Set(tp.groupes.map(x => x.grp))];
   return `<details class="pret-trav" data-ouvert="${id}" ${ouverts.has(id) ? "open" : ""}>
     <summary class="pt-tete"><span><b>Travaux inclus dans le prêt</b><small class="mu">${n} sur ${tp.groupes.length}${tp.hors ? ` · ${euros(tp.hors, 100)} payés vous-même` : " · touchez pour choisir"}</small></span></summary>
-    <p class="mu petit-t">Poste par poste : décochez ce que vous payez vous-même (épargne, plus tard…), ça sort du montant à emprunter.</p>
+    
     ${grps.map(g => `<h4 class="pt-sous">${esc(g)}</h4>${tp.groupes.filter(x => x.grp === g).map(ligne).join("")}`).join("")}
   </details>`;
 }
@@ -597,7 +597,7 @@ function panneauEnvoi(m, b) {
     <button class="btn" data-action="envoi-ouvrir" ${metiers.length ? "" : "disabled"}>📨 Envoyer le projet aux artisans</button></div></section>`;
   return `<section class="carte envoi"><b>À quels artisans envoyer le projet ?</b>
     <div class="choix-liste">${metiers.map(x => `<label class="cb"><input type="checkbox" data-envoi-metier="${x.id}" checked> ${esc(x.t)} <small class="mu">(${b.postes.filter(p => x.f(p.k) && p.QL > 0).length} poste${b.postes.filter(p => x.f(p.k) && p.QL > 0).length > 1 ? "s" : ""})</small></label>`).join("")}</div>
-    <p class="mu petit-t">Chaque artisan reçoit les travaux de son métier, le budget estimé et les photos des pièces concernées. Vos coordonnées ne sont transmises que si vous acceptez son devis.</p>
+    
     <span class="actions-g"><button class="btn" data-action="envoi-ok">Envoyer</button><button class="btn lien" data-action="envoi-annuler">Annuler</button></span></section>`;
 }
 
@@ -620,7 +620,7 @@ function carteEnergie(m, b) {
       <div class="tot-en"><span>Total des travaux énergétiques (moyen)</span><b>${euros(e.total[1], 100)}</b></div></div>`
       : `<p class="mu">Aucun pour l'instant : isolation (toiture, façades), châssis, porte d'entrée, chauffage.${oblig ? " Avec ce label, ils seront sans doute nécessaires." : ""}</p>`}
     ${["F", "G"].includes(m.peb) ? `<p class="mu petit-t">Logement à faible label PEB : les aides wallonnes à la rénovation (Rénopack) visent ces logements. Conditions à vérifier.</p>` : ""}
-    <p class="mu petit-t">Valou ne calcule pas le label obtenu après travaux : seul un auditeur agréé peut le faire (audit logement). Il dira aussi quels travaux faire en premier.</p>
+    
   </section>`;
 }
 
@@ -672,7 +672,7 @@ function ecranMaison(m) {
     return `<div class="carte-piece" style="${stylePiece(m, pc)}"><a href="#/maison/${m.id}/piece/${pc.id}">
         <span class="pc-ico">${iconePiece(pc)}</span><b>${esc(pc.nom)}${icQ(pc.depuisPhoto)}</b>
         <small class="mu">${pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "surface à remplir"}</small>
-        <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché : touchez pour choisir les travaux"}</small>${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
+        <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché"}</small>${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
         <span class="pc-bud">${t ? euros(t, 10) : "–"}</span>${(n => (n ? `<small class="pc-photos">📷 ${n}</small>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</a>
       <button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button></div>`;
   }).join("");
@@ -720,9 +720,9 @@ function ecranMaison(m) {
     ${blocApresVisite(m)}
     <section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
-      <p class="mu">Les pièces remplies par le questionnaire. Ouvrez-les pour compléter le sol, les murs, le plafond et les châssis. Radiateurs et chauffage au sol : dans « La technique ». Les murs sont calculés automatiquement (sol × ${String(RATIO_MURS).replace(".", ",")}) et le plafond = sol.</p>
+      
       <div class="grille-pieces">${cartesPieces}</div>
-      ${!m.questLu && !(m.pieces || []).length ? `<p class="consigne">Ajoutez les pièces une par une ci-dessous, ou utilisez la photo du questionnaire en haut de cet onglet.</p>` : ""}${false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
+      ${!m.questLu && !(m.pieces || []).length ? `` : ""}${false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
         <select id="np-type" aria-label="Type de pièce">${TYPES_PIECE.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
         <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce oubliée</button>
@@ -730,7 +730,7 @@ function ecranMaison(m) {
     </section>
 
     <details class="carte ap-sec" data-ouvert="tech-${m.id}" ${ouverts.has(`tech-${m.id}`) ? "open" : ""}>
-      <summary><h2 class="titre-tech">🏗️ La technique</h2><small class="mu">Dimensions, toiture, gros travaux, chauffage, réglages${manques.length ? ` · ⚠️ ${manques.length} à compléter` : ""}</small></summary>
+      <summary><h2 class="titre-tech">🏗️ La technique</h2><small class="mu">${manques.length ? `⚠️ ${manques.length} à compléter` : ""}</small></summary>
     ${manques.length ? `<section class="alerte"><b>${manques.length} poste${manques.length > 1 ? "s" : ""} incomplet${manques.length > 1 ? "s" : ""} : un prix manque, il n'est pas compté.</b>
       <ul>${manques.map(p => `<li>${esc(p.n)} : ${p.manques.map(esc).join(" ; ")}</li>`).join("")}</ul></section>` : ""}
 
@@ -750,7 +750,7 @@ function ecranMaison(m) {
 
     <section class="carte">
       <h2>Structure, toiture et équipements</h2>
-      <p class="mu">Toiture, façade, isolation, électricité, menuiseries, gros œuvre, extérieurs et escalier : les travaux qui ne se rattachent pas à une pièce. Remplissez seulement les quantités des postes à prévoir ; un poste vide n'est pas compté.</p>
+      
       ${grpFixes}
     </section>
 
@@ -766,12 +766,12 @@ function ecranMaison(m) {
       ${suivant("artisans", "Suivant : Les artisans")}`;
       if (o === "artisans") return `
     <section class="carte choisir-art"><h2>Choisir vos artisans</h2>
-      <p class="mu">Pour chaque métier : le projet propre à ce métier (les pièces et les postes à envoyer, le matériau souhaité), puis jusqu'à 3 artisans à qui l'envoyer.</p>
+      
       <span class="actions-g"><a class="btn" href="#/contacts/${m.id}">👷 Choisir les artisans →</a><a class="btn sec" href="#/contacts/${m.id}#devis">📩 Devis reçus${devisRecus(m).length ? ` <span class="pastille">${devisRecus(m).length}</span>` : " (0)"}</a></span></section>
     ${blocCourtier(m, cO)}
 
     <section class="carte negs"><h2>Négociants de votre région</h2>
-      <p class="mu">Pour vos matériaux : touchez un négociant pour voir ce qu'il vend, ses coordonnées et ses horaires.</p>
+      
       ${listeNegociants(m, b)}</section>
 
     ${panneauEnvoi(m, b)}`;
@@ -840,7 +840,7 @@ function ecranMaison(m) {
                 ${L("Travaux (TVA et imprévus)", euros(c.travaux[1], 100), euros(cO.travaux[1], 100))}
                 ${L("Total", `<b>${euros(c.total[1], 100)}</b>`, `<b>${euros(cO.total[1], 100)}</b>`, "sim-tot")}
               </tbody></table></div>
-              ${o ? `<p class="sim-ecart">Avec votre offre : <b>${euros(Math.abs(ec), 100)} de ${ec < 0 ? "moins" : "plus"}</b> qu'au prix demandé (droits et notaire recalculés).</p>` : `<p class="mu petit-t">Tapez une offre : elle s'affiche à côté du prix demandé pour comparer.</p>`}
+              ${o ? `<p class="sim-ecart">Avec votre offre : <b>${euros(Math.abs(ec), 100)} de ${ec < 0 ? "moins" : "plus"}</b> qu'au prix demandé (droits et notaire recalculés).</p>` : ``}
               ${cO.notaireCalcul ? `<details class="notaire"><summary><span>Détail des frais de notaire${o ? " (avec votre offre)" : ""}</span><b>${euros(cO.notaireCalcul.total)}</b></summary>
               <div class="ligne"><span>Honoraires</span><span>${euros2(cO.notaireCalcul.honoraires)}</span></div>
               <div class="ligne"><span>Frais administratifs</span><span>${euros2(cO.notaireCalcul.detail.administratifs)}</span></div>
@@ -1005,7 +1005,7 @@ function ecranPiece(m, pc) {
   <main class="etroit piece-ecran" style="${stylePiece(m, pc)}">
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
     <div class="titre-piece"><span class="pc-ico grand">${iconePiece(pc)}</span><div><h1>${esc(pc.nom)}${icQ(pc.depuisPhoto)}</h1>${pc.note ? `<p class="pc-note">Remarque du questionnaire : « ${esc(pc.note)} »</p>` : ""}<p class="mu">Budget de la pièce : <b>${euros(total, 10)}</b> (TVA comprise, hors imprévus)</p></div></div>
-    ${total ? "" : `<p class="consigne">👇 Tapez la surface au sol, puis <b>cochez ce qui est à refaire</b> (sol, murs, plafond, châssis…) : le budget de la pièce se calcule tout de suite.</p>`}
+    ${total ? "" : ``}
     ${corpsPiece(m, pc)}
     <p><a class="btn" href="#/maison/${m.id}">✓ Pièce terminée</a></p>
   </main>`;
@@ -1148,7 +1148,7 @@ function ecranComparer() {
   return `${entete("comparer")}
   <main>
     <h1>Comparer</h1>
-    <p class="mu">Le prix affiché ne dit pas tout : comparez le vrai coût, travaux compris.</p>
+    
     <div class="puces">${choix}</div>
     <section class="carte verdict"><p>${phrase}</p>${barres}
       <ul class="legende sombre"><li><i class="p1"></i>Prix d'achat</li><li><i class="p2"></i>Droits et notaire</li><li><i class="p4"></i>Travaux</li></ul></section>
@@ -1172,7 +1172,7 @@ function blocDevisRecus(m, b) {
   if (!D.length) return /#devis$/.test(location.hash) ? `<section class="carte devis-recus"><h2>📩 Devis reçus</h2><p class="mu">Aucun devis reçu pour l'instant. Envoyez votre projet aux artisans ci-dessous : leurs devis arriveront ici.</p></section>` : "";
   return `<section class="carte devis-recus">
     <h2>📩 Devis reçus <span class="pastille">${D.length}</span></h2>
-    <p class="mu">Les artisans à qui vous avez envoyé le projet vous répondent ici. Utilisez un devis dans le dossier pour la banque : il remplace l'estimation Valou de son métier.</p>
+    
     ${D.map(r => {
       const x = METIERS.find(y => y.id === r.metier) || { t: r.metier, f: () => false }, lots = b.postes.filter(p => x.f(p.k) && p.QL > 0), est = lots.reduce((s, p) => s + p.total[1], 0);
       const a = artisansDuMetier(r.metier).find(y => y.id === r.artisanId) || ARTISANS_EXEMPLE[r.metier] || { nom: "Artisan" }, A = ARTISANS_EXEMPLE[r.metier] || ARTISANS_EXEMPLE.general;
@@ -1225,7 +1225,7 @@ function blocDevisDossier(m, b, dv) {
       <tr class="tot"><td colspan="3">Total des devis retenus (TVA comprise)</td><td class="r">${euros(dv.dev)}</td></tr>
     </table>` : `<p class="mu">Aucun devis retenu pour l'instant : les montants des travaux sont des estimations Valou.</p>`;
   return `<h2>4. Les devis des artisans</h2>
-    <div class="no-print dd-ecran"><p class="mu petit-t">Pour chaque métier : tapez le montant du devis reçu (TVA comprise) et choisissez celui que vous retenez. Il remplace l'estimation Valou de ce métier dans le coût total et le montant à emprunter.</p>${ecran || `<p class="mu">Aucun travail encodé pour l'instant.</p>`}</div>
+    <div class="no-print dd-ecran">${ecran || `<p class="mu">Aucun travail encodé pour l'instant.</p>`}</div>
     ${papier}`;
 }
 
@@ -1456,7 +1456,7 @@ function ecranPhotos(m) {
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
     <h1>📷 Photos de la visite</h1>
     ${carteVisite}
-    <p class="fin-visite"><button class="btn" data-action="visite-fin">✓ Terminer la visite</button><small class="mu">Ensuite : la photo du questionnaire, dans « Après la visite ».</small></p>
+    <p class="fin-visite"><button class="btn" data-action="visite-fin">✓ Terminer la visite</button></p>
     ${P.length ? `<h2 class="sous-titre">Pièces photographiées</h2>` + groupes.map(g => {
       const L = P.filter(p => p.nomPiece === g), pc = pieceDePhoto(m, L[0]);
       return `<section class="carte groupe-photos" ${pc ? `style="${stylePiece(m, pc)}"` : ""}>
@@ -1528,7 +1528,7 @@ function ecranContacts(id) {
   if (!m) {
     return `${entete("contacts")}<main>
       <h1>Contacter un professionnel</h1>
-      <p class="intro mu">Choisissez une maison : vous verrez le résumé du projet et les contacts des artisans et des négociants.</p>
+      
       ${visibles().length ? `<div class="grille">${visibles().map(x => {
         const b = calculerBudget(R, x), c = coutTotal(x, b), rep = (x.reponses || []).filter(r => r.type !== "non").length;
         return `<a class="carte maison" href="#/contacts/${x.id}">
@@ -1557,7 +1557,7 @@ function ecranContacts(id) {
       : r.type === "non" ? `<span class="badge b-fourchette">Artisan pas disponible</span>`
       : `<span class="badge b-reference">${r.type === "visite" ? "Visite proposée" : "Devis envoyé"}</span>`;
     const ouvert = ctOuvert[m.id + ":" + x.id];
-    const projet = `<div class="ct-panneau"><p class="mu petit-t">Cochez les parties à envoyer. Exemple : vous carrelez vous-même la salle de bain, mais pas le séjour → ne cochez que le séjour.</p>
+    const projet = `<div class="ct-panneau">
       <div class="ct-projet-boite"><table class="ct-projet"><thead><tr><th></th><th>Pièce</th><th>Poste</th><th class="ct-mat">Matériau souhaité <small>(facultatif)</small></th><th class="r">Quantité</th><th class="r">Budget</th></tr></thead><tbody>
       ${parts.map(q => { const mat = (m.materiaux || {})[q.cle] || "", sug = suggestionsMateriau(q.k);
         const champ = `<input class="ct-mat-in" data-mat="${esc(q.cle)}" value="${esc(mat)}" ${sug.length ? `list="sug-${esc(q.k)}"` : ""} placeholder="${esc(sug[0] ? `ex. ${sug[0]}` : "ex. marque, couleur, format")}" ${envoye ? "readonly" : ""} aria-label="Matériau souhaité : ${esc(q.piece)}, ${esc(q.n)}">`;
@@ -1567,7 +1567,7 @@ function ecranContacts(id) {
       ${[...new Set(parts.map(q => q.k))].map(k => suggestionsMateriau(k).length ? `<datalist id="sug-${esc(k)}">${suggestionsMateriau(k).map(v => `<option value="${esc(v)}">`).join("")}</datalist>` : "").join("")}
       <label class="ct-note">Remarque pour l'artisan <small class="mu">(facultatif)</small>
         <textarea data-note-metier="${x.id}" rows="2" ${envoye ? "readonly" : ""} placeholder="ex. Carrelage déjà acheté, à poser seulement. Joints gris anthracite.">${esc((m.notesMetier || {})[x.id] || "")}</textarea></label>
-      <p class="mu petit-t">C'est exactement ce que reçoivent les artisans choisis : les parties cochées, le matériau souhaité, votre remarque et les photos des pièces concernées. Le budget reste une estimation : le matériau choisi peut le faire varier.</p></div>`;
+      </div>`;
     const choix = `<div class="ct-panneau ct-choix" data-metier-choix="${x.id}">
       <p class="mu petit-t">Cochez jusqu'à <b>3 artisans</b>, puis envoyez.</p>
       ${liste.map(a => { const on = choisis.includes(a.id); return `<label class="cb ct-art"><input type="checkbox" data-art="${a.id}" ${on ? "checked" : ""} ${envoye || (!on && choisis.length >= 3) ? "disabled" : ""}>
@@ -1605,9 +1605,9 @@ function ecranContacts(id) {
     <section class="carte">
       <div class="gp-tete"><h2>Artisans</h2><small class="mu">Pour chaque métier : consultez le projet, cochez jusqu'à 3 artisans, envoyez.</small></div>
       ${metiers.length ? metiers.map(ligneMetier).join("") : `<p class="mu">Aucun travail encodé pour l'instant.</p>`}
-      <p class="mu petit-t">Les coordonnées d'un artisan apparaissent quand il répond à votre projet (visite ou devis).</p>
+      
     </section>
-    <section class="carte negs"><h2>Négociants de votre région</h2><p class="mu petit-t">Touchez un négociant pour voir ce qu'il vend, ses coordonnées et ses horaires.</p>${listeNegociants(m, b)}</section>
+    <section class="carte negs"><h2>Négociants de votre région</h2>${listeNegociants(m, b)}</section>
   </main>`;
 }
 
@@ -1686,7 +1686,7 @@ function ecranAvis() {
         : `<fieldset class="avis-q"><legend>${esc(q)}</legend><div class="avis-choix">${t.map(v => `<label class="${avis[k] === v ? "on" : ""}"><input type="radio" name="avis-${k}" data-avis="${k}" value="${esc(v)}" ${avis[k] === v ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div></fieldset>`).join("")}
       <span class="actions-g"><button class="btn" data-action="avis-envoyer">📤 Envoyer mon avis</button></span>
       ${avisMessage ? `<p class="envoye">${esc(avisMessage)}</p>` : ""}
-      <p class="mu petit-t">« Envoyer mon avis » ouvre le partage de votre téléphone (message, WhatsApp, e-mail…) : envoyez-le à la personne qui vous a proposé l'essai.</p>
+      
     </section>
   </main>`;
 }
@@ -1811,7 +1811,7 @@ function ecranQuestionnairePhoto(m) {
   if (qPhoto.maisonId !== m.id) qPhoto = { maisonId: m.id, photos: [], fichiers: [], etape: "photos", lu: null, exemple: false, raison: "" };
   const Q = qPhoto;
   let corps;
-  if (Q.etape === "lecture") corps = `<section class="carte q-lecture"><div class="q-roue" aria-hidden="true"></div><b>Lecture du questionnaire…</b><p class="mu">Valou repère les pièces, les cases cochées et les quantités.</p></section>`;
+  if (Q.etape === "lecture") corps = `<section class="carte q-lecture"><div class="q-roue" aria-hidden="true"></div><b>Lecture du questionnaire…</b></section>`;
   else if (Q.etape === "resultat" && Q.lu) {
     const L = Q.lu, M = L;
     corps = `<section class="carte q-resultat">
@@ -1834,12 +1834,12 @@ function ecranQuestionnairePhoto(m) {
       <ul class="q-pieces">${L.travaux.map(t => `<li><b>${esc(R.postes[t.k] ? R.postes[t.k].n : t.k)}</b> <span class="mu">${nombre(t.q ?? t.marches)} ${esc(R.postes[t.k] ? unitePoste(R.postes[t.k].u, t.k) : "")}</span></li>`).join("")}</ul>` : ""}
       ${(L.gros || []).length ? `<h3>Gros travaux cochés</h3><ul class="q-pieces">${L.gros.map(k => `<li><b>${esc(R.postes[k] ? R.postes[k].n : k)}</b> <span class="mu">quantité à compléter dans Technique</span></li>`).join("")}</ul>` : ""}
       ${L.description ? `<h3>Remarques</h3><p class="mu" style="white-space:pre-line">${esc(L.description)}</p>` : ""}
-      <p class="mu petit-t">Les pièces portant le même nom qu'une pièce déjà encodée sont mises à jour ; les autres sont ajoutées. Vous pourrez tout corriger ensuite, pièce par pièce.</p>
+      
       <span class="actions-g"><button class="btn" data-action="q-appliquer">${nouvelle ? "✓ Créer la maison avec ces réponses" : "✓ Remplir la maison avec ces réponses"}</button><button class="btn lien" data-action="q-recommencer">Reprendre les photos</button></span>
     </section>`;
   } else corps = `<section class="carte q-photos">
       <h2>Photographiez la feuille</h2>
-      <p class="mu">Posez le questionnaire bien à plat, avec de la lumière, et prenez-le en photo (une seule feuille). Valou lit votre écriture et remplit la maison : l'adresse, les pièces, le sol, les murs, les châssis, le chauffage, les gros travaux et vos remarques.</p>
+      <p class="mu">Feuille bien à plat et éclairée, une seule photo.</p>
       <div class="q-choix">
         <label class="btn ${Q.photos.length ? "sec" : ""} q-prendre">📷 ${Q.photos.length ? "Reprendre une photo" : "Prendre une photo"}<input type="file" accept="image/*" capture="environment" data-qphoto="camera" hidden></label>
         <label class="btn sec q-prendre">🖼️ Choisir dans la galerie<input type="file" accept="image/*" multiple data-qphoto="galerie" hidden></label>
@@ -1852,7 +1852,7 @@ function ecranQuestionnairePhoto(m) {
   return `${entete("maisons")}<main class="etroit">
     ${nouvelle ? `<a href="#/" class="retour">← Mes maisons</a>` : `<a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>`}
     <h1>📝 ${nouvelle ? "Nouvelle maison depuis le questionnaire" : "Photo du questionnaire"}</h1>
-    ${nouvelle && Q.etape === "photos" ? `<p class="mu">Vous avez rempli le questionnaire imprimé pendant la visite ? Photographiez-le : Valou crée la maison avec l'adresse, les pièces et les travaux.</p>` : ""}
+    ${nouvelle && Q.etape === "photos" ? `` : ""}
     ${corps}
   </main>`;
 }
@@ -2008,7 +2008,7 @@ function blocApresVisite(m) {
   const DM = donneesManquantes(m);
   return `<section class="carte parcours-v apres-v ${DM.length ? "" : "ok"}">
     <h2>${DM.length ? `À compléter (${DM.length})` : "✓ Tout est complet"}</h2>
-    ${DM.length ? `<ul class="pv-manque">${DM.map(([t, attr, puces]) => puces ? `<li><span class="pv-lien pv-sans">${esc(t)} :</span><span class="pv-puces">${puces}</span></li>` : `<li><${/^href/.test(attr) ? "a" : "button"} class="pv-lien" ${attr}>${esc(t)} ›</${/^href/.test(attr) ? "a" : "button"}></li>`).join("")}</ul>` : `<p class="mu">Voyez le vrai coût dans l'onglet Projet.</p><button class="btn" data-action="onglet-m" data-o="projet">Voir le Projet →</button>`}
+    ${DM.length ? `<ul class="pv-manque">${DM.map(([t, attr, puces]) => puces ? `<li><span class="pv-lien pv-sans">${esc(t)} :</span><span class="pv-puces">${puces}</span></li>` : `<li><${/^href/.test(attr) ? "a" : "button"} class="pv-lien" ${attr}>${esc(t)} ›</${/^href/.test(attr) ? "a" : "button"}></li>`).join("")}</ul>` : `<button class="btn" data-action="onglet-m" data-o="projet">Voir le Projet →</button>`}
   </section>`;
 }
 /* ---------- didacticiel bulle par bulle : à la première ouverture de chaque page, et avec le bouton « ❔ » ---------- */
