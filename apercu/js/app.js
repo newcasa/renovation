@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011714";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011714";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011714";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011714";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011714";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011714";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011714";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011714";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011714";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011714";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612011718";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011718";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011718";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011718";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612011718";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011718";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011718";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011718";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011718";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011718";
 
 let R = null;
 let maisons = lireMaisons();
@@ -692,12 +692,13 @@ function ecranMaison(m) {
       const o = ongletMaison(m);
       const suivant = (id, t) => `<p class="suite-m"><button class="btn sec" data-action="onglet-m" data-o="${id}">${t} →</button></p>`;
       if (o === "travaux") return `
+    ${blocParcoursVisite(m, "apres")}
     ${blocApresVisite(m)}
     <section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
       <p class="mu">Les pièces remplies par le questionnaire. Ouvrez-les pour compléter le sol, les murs, le plafond, les châssis et le chauffage. Les murs sont calculés automatiquement (sol × ${String(RATIO_MURS).replace(".", ",")}) et le plafond = sol.</p>
       <div class="grille-pieces">${cartesPieces}</div>
-      ${!m.questLu && !(m.pieces || []).length ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
+      ${!m.questLu && !(m.pieces || []).length ? `<p class="consigne">Ajoutez les pièces une par une ci-dessous, ou utilisez la photo du questionnaire en haut de cet onglet.</p>` : ""}${false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
         <select id="np-type" aria-label="Type de pièce">${TYPES_PIECE.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
         <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce oubliée</button>
@@ -786,7 +787,7 @@ function ecranMaison(m) {
         </div>
         ${lignesG || `<p class="mu">Aucun travail encodé.</p>`}
         ${lignesG ? `<details class="legende-d"><summary>Que veulent dire les étiquettes ?</summary><p class="legende-f">${Object.keys(FIABILITE).map(f => `${badge(f)} <small class="mu">${esc(FIABILITE[f].d)}</small>`).join("<br>")}</p></details>` : ""}
-      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés. Commencez par la photo du questionnaire de visite (onglet <button class="lien-o" data-action="onglet-m" data-o="pieces">Pendant la visite</button>), puis complétez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">Après la visite</button>).</p></section>`}
+      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés. Commencez par la photo du questionnaire de visite (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">Après la visite</button>), puis complétez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">Après la visite</button>).</p></section>`}
     </details>
     <details class="pj-plus" data-ouvert="pje-${m.id}" ${ouverts.has(`pje-${m.id}`) ? "open" : ""}><summary><span>⚡ Énergie (PEB)</span><b>${m.peb ? `PEB ${esc(m.peb)}` : "à compléter"}</b></summary>
     ${carteEnergie(m, b)}
@@ -1436,7 +1437,7 @@ function ecranPhotos(m) {
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
     <h1>📷 Photos de la visite</h1>
     ${carteVisite}
-    <p class="fin-visite"><button class="btn" data-action="visite-fin">✓ Terminer la visite</button><small class="mu">Ensuite : la photo du questionnaire (étape 2 de « Pendant la visite »).</small></p>
+    <p class="fin-visite"><button class="btn" data-action="visite-fin">✓ Terminer la visite</button><small class="mu">Ensuite : la photo du questionnaire, dans « Après la visite ».</small></p>
     ${P.length ? `<h2 class="sous-titre">Pièces photographiées</h2>` + groupes.map(g => {
       const L = P.filter(p => p.nomPiece === g), pc = pieceDePhoto(m, L[0]);
       return `<section class="carte groupe-photos" ${pc ? `style="${stylePiece(m, pc)}"` : ""}>
@@ -1943,15 +1944,15 @@ function donneesManquantes(m) {
   if (!(m.chauffage || {}).souhaiteOk && ((m.chauffage || {}).souhaite || "garder") === "garder") L.push(["Futur chauffage (garder l'actuel, gaz ou pompe à chaleur)", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}"`]);
   return L;
 }
-function blocParcoursVisite(m) {
+function blocParcoursVisite(m, partie = "pendant") {
   /* onglet « Pendant la visite » : 1. les photos de la visite ; 2. la photo du questionnaire, qui devient « les infos connues à valider » */
   const im = infosManquantes(m), nPh = photosDe(m).length;
   const fait = [nPh > 0 && !!m.visiteFinie, !!m.questLu && !!m.infosOk];
-  const courant = fait.findIndex(x => !x);
+  const courant = partie === "apres" ? (fait[1] ? -1 : 1) : (fait[0] ? -1 : 0);
   const idI = `infos-${m.id}`;
   const champ = (f, t, ph, txt) => `<label>${t}<input ${txt ? `data-ft="${f}" type="text"` : `data-f="${f}" type="number" inputmode="decimal" min="0"`} value="${esc(m[f] ?? "")}" placeholder="${ph}"></label>`;
   const etape = (i, titre, sous, corps) => `<li class="pv-e ${fait[i] ? "ok" : ""} ${i === courant ? "en-cours" : ""}" id="pv-${i + 1}">
-      <div class="pv-tete"><span class="pv-n">${fait[i] ? "✓" : i + 1}</span><div><b>${titre}</b><small class="mu">${sous}</small></div></div>
+      <div class="pv-tete"><span class="pv-n">${fait[i] ? "✓" : partie === "apres" ? 1 : i + 1}</span><div><b>${titre}</b><small class="mu">${sous}</small></div></div>
       <div class="pv-corps">${corps}</div></li>`;
   const infos = `<details class="pv-infos" data-ouvert="${idI}" ${ouverts.has(idI) || !m.infosOk ? "open" : ""}><summary>${m.infosOk ? "Voir ou modifier" : "Vérifier les infos lues sur la feuille"}</summary>
         <div class="champs pv-grille">
@@ -1968,13 +1969,18 @@ function blocParcoursVisite(m) {
         <p class="pv-refaire"><a class="btn lien" href="#/maison/${m.id}/questionnaire">📝 Reprendre la photo du questionnaire</a></p>`;
   const photoQ = `${nPh ? `<p class="pv-rappel">📷 ${nPh} photo${nPh > 1 ? "s" : ""} prise${nPh > 1 ? "s" : ""} : il reste la photo de la feuille du questionnaire.</p>` : ""}
         <p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a> ${boutonPartagerQ("btn lien")}</p>`;
+  if (partie === "apres") return `<section class="carte parcours-v">
+    <h2>${m.questLu ? "Le questionnaire" : "La photo du questionnaire"}</h2>
+    <ol class="pv-liste">
+      ${m.questLu
+        ? etape(1, `Les infos connues à valider${icQ((m.depuisPhoto || {}).infos)}`, m.infosOk ? `Validé${im.length ? ` · à compléter plus tard : ${esc(im.join(", "))}` : ""}` : `Lues sur la photo du questionnaire${im.length ? ` · à compléter : ${esc(im.join(", "))}` : ""}`, infos)
+        : etape(1, "Photographiez la feuille remplie", "Valou lit les infos, les pièces et les travaux. Vous avez tout rempli dans l'appli ? Passez directement aux espaces ci-dessous.", photoQ)}
+    </ol>
+  </section>`;
   return `<section class="carte parcours-v">
     <h2>Pendant la visite</h2>
     <ol class="pv-liste">
-      ${etape(0, "Les photos de la visite", nPh ? `${nPh} photo${nPh > 1 ? "s" : ""}, rangées par pièce${m.visiteFinie ? " · visite terminée" : ""}` : "Pièce par pièce, en remplissant le questionnaire au stylo", `<p>${boutonPhotosMaison(m)}</p>`)}
-      ${m.questLu
-        ? etape(1, `Les infos connues à valider${icQ((m.depuisPhoto || {}).infos)}`, m.infosOk ? `Validé${im.length ? ` · à compléter plus tard : ${esc(im.join(", "))}` : ""}` : `Lues sur la photo du questionnaire${im.length ? ` · à compléter : ${esc(im.join(", "))}` : " : vérifiez et validez"}`, infos)
-        : etape(1, "La photo du questionnaire", "Photographiez la feuille remplie : Valou lit les infos, les pièces et les travaux", photoQ)}
+      ${etape(0, "Les photos de la visite", nPh ? `${nPh} photo${nPh > 1 ? "s" : ""}, rangées par pièce${m.visiteFinie ? " · visite terminée" : ""}` : "Pièce par pièce, avec le questionnaire au stylo ou directement dans l'appli", `<p>${boutonPhotosMaison(m)}</p>`)}
     </ol>
   </section>`;
 }
