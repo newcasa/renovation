@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011706";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011706";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011706";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011706";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011706";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011706";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011706";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011706";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011706";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011706";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612011714";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011714";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011714";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011714";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612011714";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011714";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011714";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011714";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011714";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011714";
 
 let R = null;
 let maisons = lireMaisons();
@@ -148,14 +148,18 @@ function ecranAnnonce(a) {
             <label>Votre téléphone<input name="tel" type="tel" inputmode="tel" placeholder="04 … ou 04xx …" required></label>
             <label class="large">Un message pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je viendrai avec un artisan."></textarea></label>
           </div><button class="btn" type="submit">📅 Demander une visite</button></form>`)}
-      ${etape(2, "Avant la visite", "Imprimer le questionnaire", v ? "actif" : "", `<p class="mu petit-t">Une feuille à remplir au stylo pendant la visite, pièce par pièce : vous n'oublierez rien.</p>
-        <p class="actions-g"><a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">📝 Télécharger le questionnaire</a>${boutonPartagerQ("btn lien")}</p>`)}
-      ${etape(3, "Pendant la visite", "Remplir les pièces", m ? "fait" : "", `<p class="mu petit-t">Sur place, photographiez chaque pièce et notez son état : Valou calcule les travaux et le vrai coût.</p>
-        <button class="btn ${m ? "sec" : ""}" data-action="annonce-visite" data-annonce="${a.id}">📷 ${m ? "Continuer la visite" : "Commencer la visite"}</button>`)}
+      ${etape(2, "Avant et pendant la visite", "Remplir la maison : à vous de choisir", m ? "fait" : v ? "actif" : "", `<div class="an-modes">
+        <div class="an-mode"><b>📱 Directement dans l'appli</b><p class="mu petit-t">Pendant la visite, ajoutez chaque pièce et son état sur votre téléphone. Valou calcule au fur et à mesure.</p>
+          <button class="btn" data-action="annonce-remplir" data-mode="appli" data-annonce="${a.id}">Remplir dans l'appli</button></div>
+        <div class="an-mode"><b>📝 Avec le questionnaire papier</b><p class="mu petit-t">Imprimez-le avant la visite, remplissez-le au stylo sur place, puis photographiez la feuille : Valou remplit la maison.</p>
+          <a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le questionnaire</a>
+          <button class="btn" data-action="annonce-remplir" data-mode="papier" data-annonce="${a.id}">📷 Photographier la feuille remplie</button>
+          ${boutonPartagerQ("btn lien")}</div>
+      </div>`)}
     </div></div>
   </main>`;
 }
-function ouvrirAnnonce(id) {
+function ouvrirAnnonce(id, mode) {
   const a = ANNONCES.find(x => x.id === id); if (!a) return;
   let m = maisonDeAnnonce(id);
   if (!m) {
@@ -166,7 +170,8 @@ function ouvrirAnnonce(id) {
       etat: a.e === "bon" ? "bon" : a.e === "rafraichir" ? "rafraichir" : "renover", peb: a.peb, uniqueHabitation: true });
     m.annonceId = a.id; m.agence = AGENCES[a.ag].n; sauver();
   }
-  ongletsM[m.id] = "pieces";
+  if (mode === "papier") { location.hash = `#/maison/${m.id}/questionnaire`; return; }
+  ongletsM[m.id] = mode === "appli" ? "travaux" : "pieces";
   location.hash = `#/maison/${m.id}`;
 }
 
@@ -238,7 +243,7 @@ function ecranAccueil() {
       <span class="pc-c-ico">${PARCOURS[k].ico}</span><span><b><span class="pc-long">${PARCOURS[k].t}</span><span class="pc-court">${{ achat: "J'achète", renovation: "Je rénove", vente: "Je vends" }[k]}</span></b><small>${PARCOURS[k].d}</small></span>${nb(k) ? `<span class="pc-nb">${nb(k)}</span>` : ""}</button>`).join("")}</div>
     ${parcours === "achat" ? blocAnnonces() : ""}
     <section class="hero ${parcours === "achat" ? "hero-achat" : ""}">
-      ${parcours === "achat" ? `<h2>Une autre maison ?</h2><p>Une maison vue ailleurs que dans ces annonces : ajoutez son adresse.</p>` : `<h1>${P.h}</h1>`}
+      ${parcours === "achat" ? `<h2>Une autre maison ?</h2><p>Une maison vue ailleurs que dans ces annonces : ajoutez son adresse, puis remplissez-la directement dans l'appli ou avec le questionnaire papier.</p>` : `<h1>${P.h}</h1>`}
       ${parcours === "achat" ? "" : `<p>${esc(P.p)}</p>`}
       ${parcours === "vente" ? "" : `<span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
     </section>
@@ -2320,6 +2325,7 @@ document.addEventListener("click", e => {
     nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "annonce-remplir") { ouvrirAnnonce(+el.dataset.annonce, el.dataset.mode); return; }
   if (a === "visite-annuler") { delete VIS[+el.dataset.annonce]; ecrire("valou_visites", VIS); afficher(); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }
   if (a === "vue-annonces") { vueA = el.dataset.v; try { localStorage.setItem(cle("valou_vue_annonces"), vueA); } catch (e) {} afficher(); return; }
