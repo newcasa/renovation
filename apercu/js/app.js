@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011718";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011718";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011718";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011718";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011718";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011718";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011718";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011718";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011718";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011718";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612011722";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011722";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011722";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011722";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612011722";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011722";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011722";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011722";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011722";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011722";
 
 let R = null;
 let maisons = lireMaisons();
@@ -78,7 +78,7 @@ function ecranPlus() {
 }
 
 /* ---------- écran : annonces des agences ---------- */
-let filtreA = "tout";
+let filtreA = "tout"; // filtres rapides retirés : on garde commune, prix maximum, chambres
 const maisonDeAnnonce = id => maisons.find(m => m.annonceId === id);
 let vueA = null; try { vueA = localStorage.getItem(cle("valou_vue_annonces")); } catch (e) {}
 const FA = { co: "", prix: "", ch: "" };
@@ -119,8 +119,7 @@ function blocAnnonces() {
       <button class="an-vue ${vueA === "liste" ? "on" : ""}" data-action="vue-annonces" data-v="liste" role="tab" aria-selected="${vueA === "liste"}"><span>📋</span><b>En liste</b><small>Avec les filtres de recherche</small></button>
     </div>
     ${vueA === "carte" ? `<div class="an-map" id="an-map"><p class="mu">Chargement de la carte…</p></div><p class="mu petit-t">Positions approximatives : l'adresse exacte est donnée par l'agence.</p>` : ""}
-    ${vueA === "liste" ? `<div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
-      <div class="an-sels">${sel("co", "Commune", communes.map(c => [c, c]))}${sel("prix", "Prix maximum", [150000, 200000, 250000].map(v => [v, euros(v)]))}${sel("ch", "Chambres", [[3, "3 ou plus"], [4, "4 ou plus"]])}</div>
+    ${vueA === "liste" ? `<div class="an-sels">${sel("co", "Commune", communes.map(c => [c, c]))}${sel("prix", "Prix maximum", [150000, 200000, 250000].map(v => [v, euros(v)]))}${sel("ch", "Chambres", [[3, "3 ou plus"], [4, "4 ou plus"]])}</div>
       <p class="mu petit-t">${L.length} annonce${L.length > 1 ? "s" : ""}</p>
       <div class="an-grille">${L.map(carte).join("") || `<div class="vide carte"><p>Aucune annonce avec ces critères.</p></div>`}</div>` : ""}
     <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
