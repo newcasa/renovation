@@ -84,3 +84,7 @@ export const ANNONCES_PHOTOS = [
  { id: 108, t: "Maison mitoyenne avec garage à moderniser", co: "Seraing", q: "Emplacement calme et central", p: 175000, m2: 120, ch: 3, sdb: 1, te: 210, an: 1955, ty: "semi", e: "renover", ag: "immorenos" },
  { id: 109, t: "Maison seraingienne de style Art déco", co: "Seraing", q: "Situation calme et centrale", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1925, ty: "semi", e: "renover", ag: "immorenos" },
 ].map((a, i) => ({ ...a, photo: `../annonce-banniere-0${i + 1}.jpg`, fiche: `../annonce-fiche-0${i + 1}.jpg`, peb: null }));
+
+/* position approximative de chaque annonce (centre du quartier, l'adresse exacte n'est pas publiée) */
+const POS = { 101: [50.262, 4.912], 102: [50.640, 5.585], 103: [50.605, 5.505], 104: [50.588, 5.489], 105: [50.598, 5.517], 106: [50.611, 5.499], 107: [50.668, 5.463], 108: [50.602, 5.530], 109: [50.594, 5.508] };
+ANNONCES_PHOTOS.forEach(a => { a.pos = POS[a.id]; });

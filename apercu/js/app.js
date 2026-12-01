@@ -80,9 +80,13 @@ function ecranPlus() {
 /* ---------- écran : annonces des agences ---------- */
 let filtreA = "tout";
 const maisonDeAnnonce = id => maisons.find(m => m.annonceId === id);
+let vueA = null; try { vueA = localStorage.getItem(cle("valou_vue_annonces")); } catch (e) {}
+const FA = { co: "", prix: "", ch: "" };
 function blocAnnonces() {
-  const L = ANNONCES.filter(a => filtreA === "tout" || (filtreA === "renov" ? ETATS[a.e].k >= 2 : filtreA === "petit" ? a.p < 230000 : filtreA === "maison" ? a.ty !== "appart" : true))
+  const L = ANNONCES.filter(a => (filtreA === "tout" || (filtreA === "renov" ? ETATS[a.e].k >= 2 : filtreA === "petit" ? a.p < 230000 : filtreA === "maison" ? a.ty !== "appart" : true))
+      && (!FA.co || a.co === FA.co) && (!FA.prix || a.p <= +FA.prix) && (!FA.ch || a.ch >= +FA.ch))
     .sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
+  const tous = ANNONCES.slice().sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
   const carte = a => {
     const m = maisonDeAnnonce(a.id), g = AGENCES[a.ag];
     let vrai = "";
@@ -99,10 +103,26 @@ function blocAnnonces() {
         <span class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)}${a.fiche ? ` · <a href="${a.fiche}" target="_blank" rel="noopener">Voir la fiche</a>` : ` · 📞 ${esc(g.tel)}`}</span>
       </div></article>`;
   };
+  const communes = [...new Set(ANNONCES.map(a => a.co))].sort();
+  const sel = (k, t, opts) => `<label class="an-sel">${t}<select data-af="${k}"><option value="">Toutes</option>${opts.map(([v, l]) => `<option value="${v}" ${String(FA[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   return `<h2 id="annonces">Choisissez une maison à visiter</h2>
-    <p class="mu petit-t">Les annonces près de chez vous. Choisissez-en une : demandez une visite, préparez-la avec le questionnaire, puis remplissez les pièces pendant la visite.</p>
-    <div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
-    <div class="an-grille">${L.map(carte).join("")}</div>
+    <div class="an-car-box">
+      <div class="an-car" id="an-car">${tous.map((a, i) => `<a class="an-slide" href="#/annonce/${a.id}" aria-label="${esc(a.t)}">
+        <img src="${a.photo}" alt="" loading="${i < 2 ? "eager" : "lazy"}">
+        ${a.boost ? `<span class="an-tag or">★ Mise en avant</span>` : `<span class="an-tag">${esc(ETATS[a.e].t)}</span>`}
+        <span class="an-slide-t"><b>${euros(a.p)}</b><span>${esc(a.t)}</span><small>${esc(a.co)} · ${a.m2} m² · ${a.ch} ch.</small></span></a>`).join("")}</div>
+      <button class="an-car-fl g" data-action="car" data-d="-1" aria-label="Annonce précédente">‹</button><button class="an-car-fl d" data-action="car" data-d="1" aria-label="Annonce suivante">›</button>
+      <span class="an-car-nb">${tous.length} annonces</span>
+    </div>
+    <div class="an-vues" role="tablist" aria-label="Rechercher">
+      <button class="an-vue ${vueA === "carte" ? "on" : ""}" data-action="vue-annonces" data-v="carte" role="tab" aria-selected="${vueA === "carte"}"><span>🗺️</span><b>Sur la carte</b><small>Les prix affichés à l'adresse</small></button>
+      <button class="an-vue ${vueA === "liste" ? "on" : ""}" data-action="vue-annonces" data-v="liste" role="tab" aria-selected="${vueA === "liste"}"><span>📋</span><b>En liste</b><small>Avec les filtres de recherche</small></button>
+    </div>
+    ${vueA === "carte" ? `<div class="an-map" id="an-map"><p class="mu">Chargement de la carte…</p></div><p class="mu petit-t">Positions approximatives : l'adresse exacte est donnée par l'agence.</p>` : ""}
+    ${vueA === "liste" ? `<div class="an-filtres">${[["tout", "Toutes"], ["maison", "Maisons"], ["renov", "À rénover"], ["petit", "Moins de 230 000 €"]].map(([k, t]) => `<button class="an-chip ${filtreA === k ? "on" : ""}" data-action="annonce-filtre" data-f="${k}">${t}</button>`).join("")}</div>
+      <div class="an-sels">${sel("co", "Commune", communes.map(c => [c, c]))}${sel("prix", "Prix maximum", [150000, 200000, 250000].map(v => [v, euros(v)]))}${sel("ch", "Chambres", [[3, "3 ou plus"], [4, "4 ou plus"]])}</div>
+      <p class="mu petit-t">${L.length} annonce${L.length > 1 ? "s" : ""}</p>
+      <div class="an-grille">${L.map(carte).join("") || `<div class="vide carte"><p>Aucune annonce avec ces critères.</p></div>`}</div>` : ""}
     <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
 }
 let VIS = null; // demandes de visite, par annonce
@@ -2063,7 +2083,40 @@ document.addEventListener("click", e => {
 }, true);
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-offre-saisie]")) { e.preventDefault(); document.querySelector('[data-action="offre-ok"]')?.click(); } });
 /* après chaque écran : première visite de la page → didacticiel (pas pendant les tests automatiques) */
+function chargerLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (chargerLeaflet.p) return chargerLeaflet.p;
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(css);
+  return (chargerLeaflet.p = new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; sc.onload = () => ok(window.L); sc.onerror = ko; document.head.append(sc); }));
+}
+function initCarte() {
+  const el = document.getElementById("an-map"); if (!el || el.dataset.ok) return;
+  el.dataset.ok = "1";
+  chargerLeaflet().then(L => {
+    if (!document.body.contains(el)) return;
+    el.innerHTML = "";
+    const map = L.map(el, { scrollWheelZoom: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+    const pts = [];
+    ANNONCES.filter(a => a.pos).forEach(a => {
+      const ic = L.divIcon({ className: "", html: `<span class="an-pin ${a.boost ? "or" : ""}">${nombre(Math.round(a.p / 1000))} k€</span>`, iconSize: null });
+      L.marker(a.pos, { icon: ic }).addTo(map).bindPopup(`<a class="an-pop" href="#/annonce/${a.id}"><img src="${a.photo}" alt=""><b>${euros(a.p)}</b><span>${esc(a.t)}</span><small>${esc(a.co)} · ${a.m2} m² · ${a.ch} ch.</small><u>Voir l'annonce</u></a>`);
+      pts.push(a.pos);
+    });
+    map.fitBounds(pts, { padding: [30, 30] });
+  }).catch(() => { el.innerHTML = `<p class="mu">La carte n'a pas pu se charger. Vérifiez votre connexion, ou choisissez « En liste ».</p>`; });
+}
+let carT = null;
+function initCarrousel() {
+  const c = document.getElementById("an-car"); clearInterval(carT);
+  if (!c) return;
+  let pause = false;
+  ["pointerenter", "pointerdown", "focusin"].forEach(ev => c.addEventListener(ev, () => (pause = true)));
+  c.addEventListener("pointerleave", () => (pause = false));
+  carT = setInterval(() => { if (pause || document.hidden || !document.body.contains(c)) return; const fin = c.scrollLeft + c.clientWidth >= c.scrollWidth - 5; c.scrollTo({ left: fin ? 0 : c.scrollLeft + c.clientWidth, behavior: "smooth" }); }, 4500);
+}
 function apresAffichage() {
+  initCarte(); initCarrousel();
   const p = pageTuto();
   if (tuto && tuto.page !== p) fermerTuto();
   else if (tuto) dessinerTuto(false);
@@ -2269,6 +2322,8 @@ document.addEventListener("click", e => {
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
   if (a === "visite-annuler") { delete VIS[+el.dataset.annonce]; ecrire("valou_visites", VIS); afficher(); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }
+  if (a === "vue-annonces") { vueA = el.dataset.v; try { localStorage.setItem(cle("valou_vue_annonces"), vueA); } catch (e) {} afficher(); return; }
+  if (a === "car") { const c = document.getElementById("an-car"); if (c) c.scrollBy({ left: +el.dataset.d * c.clientWidth, behavior: "smooth" }); return; }
   if (a === "essai-reno") { choisirParcours("renovation"); brouillon = null; location.hash = "#/ajouter"; }
   if (a === "gros" && m) { basculerGros(m, el.dataset.g); sauver(); afficher(); }
   if (a === "toit" && m) { m.toiture = m.toiture === el.dataset.t ? null : el.dataset.t; sauver(); afficher(); }
@@ -2560,3 +2615,5 @@ Promise.all([chargerReferences(), fetch(DEMO_DIR + "maison-demo.json", { cache: 
     afficher();
   })
   .catch(() => { $app.innerHTML = `<main><div class="alerte">Impossible de charger les prix de référence. Vérifiez la connexion et rechargez la page.</div></main>`; });
+
+document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.af; if (!k) return; FA[k] = e.target.value; afficher(); });
