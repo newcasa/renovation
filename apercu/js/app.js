@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031436";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031436";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031436";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031436";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031436";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031436";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031436";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031436";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031436";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031436";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031445";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031445";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031445";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031445";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031445";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031445";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031445";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031445";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031445";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031445";
 
 let R = null;
 let maisons = lireMaisons();
@@ -629,6 +629,16 @@ function camembert(parts, finance, total, propre, compact) {
       ${propre ? `<li class="cb-propre"><i></i><span>Payé par vous (apport${parts.some(p => p[3]) ? " et travaux hors prêt" : ""}) : hors du contour</span><b>${euros(propre, 100)}</b></li>` : ""}</ul>
   </div>`;
 }
+/* la banque finance au maximum 80 % du prix d'achat et des travaux mis dans le prêt ; le reste (droits, notaire, 20 %) vient de l'apport */
+const QUOTITE_MAX = 80;
+const plafondBanque = (X, hors) => Math.round((QUOTITE_MAX / 100) * Math.max(0, (X.prix || 0) + X.travaux[1] - (hors || 0)));
+const empruntBanque = (X, hors, apport) => Math.max(0, Math.min(X.total[1] - (hors || 0) - (apport || 0), plafondBanque(X, hors)));
+const apportMinimum = (X, hors) => Math.max(0, X.total[1] - (hors || 0) - plafondBanque(X, hors));
+function alerteQuotite(X, hors, apport) {
+  const min = apportMinimum(X, hors);
+  return `<div class="ligne"><span>Maximum de la banque (${QUOTITE_MAX} %)</span><b>${euros(plafondBanque(X, hors), 100)}</b></div>
+    ${apport < min ? `<p class="alerte-mini">⚠️ La banque finance au maximum ${QUOTITE_MAX} %${X.prix ? " du prix et des travaux" : " des travaux"} : il faut au moins <b>${euros(min, 100)}</b> d'apport${apport ? ` (vous avez ${euros(apport)}, il manque ${euros(min - apport, 100)})` : ""}.</p>` : ""}`;
+}
 function travauxPret(m, b, travauxMoy) {
   /* travaux à inclure ou non dans le prêt : poste par poste (TVA et imprévus au prorata) ; « Devis » si un devis est reçu pour son métier */
   const H = new Set((m.fin || {}).horsPret || []), recus = devisRecus(m);
@@ -654,7 +664,7 @@ function blocTravauxPret(m, tp) {
 }
 function blocFinancerRenovation(m, b, c, sansActions = false) {
   const tp = travauxPret(m, b, c.travaux[1]);
-  const f = m.fin || {}, apport = +f.apport || 0, emprunt = Math.max(0, c.total[1] - tp.hors - apport), mens = mensualite(emprunt, f.taux, f.duree);
+  const f = m.fin || {}, apport = +f.apport || 0, emprunt = empruntBanque(c, tp.hors, apport), mens = mensualite(emprunt, f.taux, f.duree);
   const ch = (k, t, suf, ph) => `<label>${t}<span class="saisie"><input type="number" min="0" step="any" inputmode="decimal" data-fin="${k}" value="${esc(f[k] ?? "")}" placeholder="${ph}"><i>${suf}</i></span></label>`;
   return `<div class="fin-page">
     <section class="carte">
@@ -664,6 +674,7 @@ function blocFinancerRenovation(m, b, c, sansActions = false) {
         ${blocTravauxPret(m, tp)}
         ${ch("apport", "Épargne que vous y mettez", "€", "ex. 10000")}
         <div class="ligne"><span>Montant à emprunter (prêt travaux)</span><b>${euros(emprunt, 100)}</b></div>
+        ${alerteQuotite(c, tp.hors, apport)}
         ${ch("taux", "Taux annuel du prêt (si vous l'avez)", "%", "taux de la banque")}
         ${ch("duree", "Durée du prêt", "ans", "ex. 10")}
         ${mens ? `<div class="ligne"><span>Mensualité estimée (hors assurance)</span><b>${euros(mens)} / mois</b></div>` : ""}
@@ -874,7 +885,7 @@ function ecranMaison(m) {
       if (o === "projet") return (() => {
       /* Projet : 1. simulation d'offre → 2. financement (travaux pièce par pièce) → 3. le vrai coût en camembert, contour rouge = part financée par la banque */
       const ok = m.projetOk || {};
-      const tpP = travauxPret(m, b, cO.travaux[1]), fP = m.fin || {}, empruntP = Math.max(0, (reno ? c : cO).total[1] - (reno ? 0 : tpP.hors) - (+fP.apport || 0)), mensP = mensualite(empruntP, fP.taux, fP.duree);
+      const tpP = travauxPret(m, b, cO.travaux[1]), fP = m.fin || {}, empruntP = empruntBanque(reno ? c : cO, reno ? 0 : tpP.hors, +fP.apport || 0), mensP = mensualite(empruntP, fP.taux, fP.duree);
       const blocs = reno ? ["fin"] : ["offre", "fin"];
       const bloc = (id, titre, sous, resume, contenu, sansValider) => { const n = blocs.indexOf(id) + 1, v = !sansValider && !!ok[id];
         return `<section class="carte pj-bloc ${v ? "ok" : ""}" id="pj-${id}">
@@ -886,7 +897,7 @@ function ecranMaison(m) {
       <h2>En bref</h2>
       <div class="pj-chiffres">
         ${(() => { /* En bref : toujours au prix de l'annonce (l'offre est dans la conclusion) */
-          const empA = Math.max(0, c.total[1] - (reno ? 0 : tpP.hors) - (+fP.apport || 0)), mensA = mensualite(empA, fP.taux, fP.duree);
+          const empA = empruntBanque(c, reno ? 0 : tpP.hors, +fP.apport || 0), mensA = mensualite(empA, fP.taux, fP.duree);
           const nc = nonChiffres(m).length ? "au moins " : "";
           return `<div><small>${reno ? "Budget de la rénovation" : "Vrai coût au prix annoncé"}</small><b>${nc}${euros(c.total[1], 100)}</b></div>
         ${reno ? "" : `<div><small>dont travaux</small><b>${nc}${euros(c.travaux[1], 100)}</b>${c.travaux[0] !== c.travaux[2] ? `<i class="pj-f">entre ${euros(c.travaux[0], 100)} et ${euros(c.travaux[2], 100)}</i>` : ""}</div>`}
@@ -954,18 +965,15 @@ function ecranMaison(m) {
         ${(() => {
           /* le financement : mêmes valeurs que le dossier pour la banque */
           const tp = travauxPret(m, b, cO.travaux[1]);
-          const f = m.fin || {}, apport = +f.apport || 0, emprunt = Math.max(0, cO.total[1] - tp.hors - apport), mens = mensualite(emprunt, f.taux, f.duree);
+          const f = m.fin || {}, apport = +f.apport || 0, emprunt = empruntBanque(cO, tp.hors, apport), mens = mensualite(emprunt, f.taux, f.duree);
           const ch = (k, t, suf, ph) => `<label>${t}<span class="saisie"><input type="number" min="0" step="any" inputmode="decimal" data-fin="${k}" value="${esc(f[k] ?? "")}" placeholder="${ph}"><i>${suf}</i></span></label>`;
           return `<section class="carte">
           <h2>Simulation de financement</h2>
           <div class="champs">
             ${blocTravauxPret(m, tp)}
             ${ch("apport", `${lx("Apport")} personnel`, "€", "ex. 40000")}
-            ${(() => { const mini = (cO.droits || 0) + (cO.notaire || 0);
-              if (!mini) return "";
-              if (!(+f.apport > 0)) return `<small class="mu">Conseil : les banques demandent souvent un apport qui couvre au moins les droits et le notaire, ici ${euros(mini, 100)}.</small>`;
-              return apport < mini ? `<p class="alerte-mini">⚠️ Votre apport (${euros(apport)}) ne couvre pas les droits et le notaire (${euros(mini, 100)}) : beaucoup de banques le demandent. À vérifier avec elle.</p>` : ""; })()}
             <div class="ligne"><span>Montant à emprunter</span><b>${euros(emprunt, 100)}</b></div>
+            ${alerteQuotite(cO, tp.hors, apport)}
             <small class="mu">Coût total ${m.offre ? "avec votre offre" : "au prix demandé"} ${euros(cO.total[1], 100)}${tp.hors ? ` − travaux hors prêt ${euros(tp.hors, 100)}` : ""} − apport${apport ? "" : " (à compléter)"}.</small>
             ${ch("taux", "Taux annuel du crédit (si vous l'avez)", "%", "taux de la banque")}
             ${ch("duree", "Durée du crédit", "ans", "ex. 25")}
@@ -983,7 +991,7 @@ function ecranMaison(m) {
         const partsDe = (x, nomPrix) => reno
           ? [["Matériaux", b.MAT[1], "#C9D3E2"], ["Main-d'œuvre", b.MO[1], "#EC8224"], ["TVA", b.TVA[1], "#F5B57A"], ["Imprévus et container", b.IM[1] + b.ANN[1], "#5B7BB0"]]
           : [["Travaux payés vous-même", tpP.hors, "#B9C9E4", "hachure"], ["Droits d'enregistrement", x.droits, "#EC8224"], ["Notaire", x.notaire || 0, "#F5B57A"], [nomPrix, x.prix, "#C9D3E2"], [tpP.hors ? "Travaux dans le prêt" : "Travaux", x.travaux[1] - tpP.hors, "#5B7BB0"]];
-        const propre = (+fP.apport || 0) + (reno ? 0 : tpP.hors);
+        const propre = (reno ? c : cO).total[1] - empruntP;
         if (!offreOn) return camembert(partsDe(reno ? c : cO, "Prix d'achat"), empruntP, (reno ? c : cO).total[1], propre);
         /* offre simulée : même graphique, la comparaison avec le prix de l'annonce est dans la conclusion */
         return camembert(partsDe(cO, "Votre offre"), empruntP, cO.total[1], propre);
@@ -994,11 +1002,13 @@ function ecranMaison(m) {
       ${alerteNonChiffres(m)}
       ${(reno ? c : cO).travaux[1] ? "" : `<p class="sans-trav">⚠️ Travaux pas encore encodés : ce montant ${reno ? "est vide" : "ne compte que le prix, les droits et le notaire"}. Complétez l'onglet Après la visite.</p>`}
       ${(() => {
-        if (reno) return `<p>La banque financerait <b>${euros(empruntP, 100)}</b>${mensP ? `, soit <b>${euros(mensP)} par mois</b>` : ""}.</p>`;
+        const manque = apportMinimum(reno ? c : cO, reno ? 0 : tpP.hors) - (+fP.apport || 0);
+        const avert = manque > 0 ? `<p class="alerte-mini">⚠️ La banque finance au maximum ${QUOTITE_MAX} % : prévoyez au moins ${euros(apportMinimum(reno ? c : cO, reno ? 0 : tpP.hors), 100)} d'apport.</p>` : "";
+        if (reno) return `<p>La banque financerait <b>${euros(empruntP, 100)}</b>${mensP ? `, soit <b>${euros(mensP)} par mois</b>` : ""}.</p>${avert}`;
         const offreOn = +m.offre > 0 && +m.offre !== +m.prix, d = c.total[1] - cO.total[1];
-        const empruntA = Math.max(0, c.total[1] - tpP.hors - (+fP.apport || 0)), mensA = mensualite(empruntA, fP.taux, fP.duree);
+        const empruntA = empruntBanque(c, tpP.hors, +fP.apport || 0), mensA = mensualite(empruntA, fP.taux, fP.duree);
         return `<p>${offreOn ? `Avec votre offre de <b>${euros(+m.offre)}</b>, la maison vous coûte <b>${euros(Math.abs(d), 100)} ${d >= 0 ? "de moins" : "de plus"}</b> qu'au prix de l'annonce (${euros(c.total[1], 100)}).` : `Au prix de l'annonce, travaux compris, soit <b>${euros(c.total[1] - c.prix, 100)} de plus</b> que le prix affiché.`}</p>
-        <p>La banque financerait <b>${euros(empruntP, 100)}</b>${mensP ? `, soit <b>${euros(mensP)} par mois</b>${offreOn && mensA !== mensP ? ` (${euros(Math.abs(mensA - mensP))} de ${mensA > mensP ? "moins" : "plus"} qu'au prix de l'annonce)` : ""}` : ""}.</p>`;
+        <p>La banque financerait <b>${euros(empruntP, 100)}</b>${mensP ? `, soit <b>${euros(mensP)} par mois</b>${offreOn && mensA !== mensP ? ` (${euros(Math.abs(mensA - mensP))} de ${mensA > mensP ? "moins" : "plus"} qu'au prix de l'annonce)` : ""}` : ""}.</p>${avert}`;
       })()}
       ${(reno ? c : cO).travaux[0] !== (reno ? c : cO).travaux[2] ? `<p class="mu">Travaux estimés entre ${euros((reno ? c : cO).travaux[0], 100)} et ${euros((reno ? c : cO).travaux[2], 100)}, selon les choix et les devis.</p>` : ""}
       <p><button class="btn sec" data-action="partager-resume">📤 Partager le résumé</button></p>
@@ -1194,7 +1204,7 @@ function resume(m) {
   const tot = b.postes.reduce((s, p) => s + p.total[1], 0) || 1;
   const part = f => Math.round((b.postes.filter(p => f.includes(p.fiab)).reduce((s, p) => s + p.total[1], 0) / tot) * 100);
   const cO = +m.offre > 0 ? coutTotal({ ...m, prix: +m.offre }, b) : null, X = cO || c;
-  const f = m.fin || {}, tp = travauxPret(m, b, X.travaux[1]), emprunt = Math.max(0, X.total[1] - tp.hors - (+f.apport || 0));
+  const f = m.fin || {}, tp = travauxPret(m, b, X.travaux[1]), emprunt = empruntBanque(X, tp.hors, +f.apport || 0);
   return { m, b, c, cO, mens: mensualite(emprunt, f.taux, f.duree), emprunt, detail: part(["reference", "estimation"]), fourch: part(["fourchette", "incomplet"]) };
 }
 
@@ -1331,7 +1341,7 @@ function ecranDossier(m) {
   const dv = devisRetenus(m, b);
   const c = dv.L.length ? { ...c0, travaux: dv.T, total: c0.total.map((t, i) => t - c0.travaux[i] + dv.T[i]) } : c0;
   const tp = travauxPret(m, b, c.travaux[1]);
-  const apport = +f.apport || 0, emprunt = Math.max(0, c.total[1] - tp.hors - apport);
+  const apport = +f.apport || 0, emprunt = empruntBanque(c, tp.hors, apport);
   const mens = mensualite(emprunt, f.taux, f.duree);
   const champ = (k, t, suffixe, ph) => `<label>${t}<span class="saisie"><input type="number" min="0" step="any" inputmode="decimal" data-fin="${k}" value="${esc(f[k] ?? "")}" placeholder="${ph}"><i>${suffixe}</i></span><b class="imprime">${f[k] != null && f[k] !== "" ? (suffixe === "€" ? euros(+f[k]) : esc(String(f[k]).replace(".", ",")) + " " + suffixe) : "à compléter"}</b></label>`;
   const parG = {};
@@ -1380,7 +1390,8 @@ function ecranDossier(m) {
       <table class="f-table">
         ${tp.hors ? `<tr><td>Coût total du projet</td><td class="r">${euros(c.total[1], 100)}</td></tr><tr class="sous"><td>Travaux payés hors prêt : ${esc(tp.groupes.filter(x => !x.inclus).map(x => x.g).join(", "))}</td><td class="r">− ${euros(tp.hors, 100)}</td></tr>` : ""}
         ${apport ? `<tr class="sous"><td>Apport personnel</td><td class="r">− ${euros(apport)}</td></tr>` : ""}
-        <tr><td>Montant à emprunter</td><td class="r">${euros(emprunt, 100)}</td></tr>
+        <tr><td>Montant à emprunter <small class="mu">(maximum ${QUOTITE_MAX} %${projetDe(m) === "renovation" ? " des travaux" : " du prix et des travaux"} : ${euros(plafondBanque(c, tp.hors), 100)})</small></td><td class="r">${euros(emprunt, 100)}</td></tr>
+        ${apport < apportMinimum(c, tp.hors) ? `<tr class="sous"><td colspan="2"><b>Apport minimum : ${euros(apportMinimum(c, tp.hors), 100)}</b></td></tr>` : ""}
         <tr class="tot"><td>Mensualité estimée (hors assurance)</td><td class="r">${mens ? euros(mens) + " / mois" : `<span class="manque">indiquez le taux et la durée</span>`}</td></tr>
       </table>
       ${R.aides && R.aides.aides && R.aides.aides[0] ? `<p class="mu petit-t">Aide possible : ${esc(R.aides.aides[0].nom)}. Conditions à vérifier, non déduite du budget.</p>` : ""}
