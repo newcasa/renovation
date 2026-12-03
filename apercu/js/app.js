@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031454";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031454";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031454";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031454";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031454";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031454";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031454";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031454";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031454";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031454";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031512";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031512";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031512";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031512";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031512";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031512";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031512";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031512";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031512";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031512";
 
 let R = null;
 let maisons = lireMaisons();
@@ -81,10 +81,13 @@ function ecranPlus() {
 let filtreA = "tout"; // filtres rapides retirés : on garde commune, prix maximum, chambres
 const maisonDeAnnonce = id => maisons.find(m => m.annonceId === id);
 let vueA = null; try { vueA = localStorage.getItem(cle("valou_vue_annonces")); } catch (e) {}
-const FA = { co: "", prix: "", ch: "" };
+const FA = { co: "", prix: "", ch: "", etat: "" };
+let filtresOuverts = false;
+/* les filtres valent pour la carte et pour la liste */
+const annoncesFiltrees = () => ANNONCES.filter(a => (!FA.co || a.co === FA.co) && (!FA.prix || a.p <= +FA.prix) && (!FA.ch || a.ch >= +FA.ch)
+  && (!FA.etat || (FA.etat === "renover" ? ETATS[a.e].k >= 2 : ETATS[a.e].k < 2)));
 function blocAnnonces() {
-  const L = ANNONCES.filter(a => (filtreA === "tout" || (filtreA === "renov" ? ETATS[a.e].k >= 2 : filtreA === "petit" ? a.p < 230000 : filtreA === "maison" ? a.ty !== "appart" : true))
-      && (!FA.co || a.co === FA.co) && (!FA.prix || a.p <= +FA.prix) && (!FA.ch || a.ch >= +FA.ch))
+  const L = annoncesFiltrees()
     .sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
   const tous = ANNONCES.slice().sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
   const carte = a => {
@@ -116,11 +119,13 @@ function blocAnnonces() {
     </div>
     <div class="an-vues" role="tablist" aria-label="Rechercher">
       <button class="an-vue ${vueA === "carte" ? "on" : ""}" data-action="vue-annonces" data-v="carte" role="tab" aria-selected="${vueA === "carte"}"><span>🗺️</span><b>Sur la carte</b><small>Les prix affichés à l'adresse</small></button>
-      <button class="an-vue ${vueA === "liste" ? "on" : ""}" data-action="vue-annonces" data-v="liste" role="tab" aria-selected="${vueA === "liste"}"><span>📋</span><b>En liste</b><small>Avec les filtres de recherche</small></button>
+      <button class="an-vue ${vueA === "liste" ? "on" : ""}" data-action="vue-annonces" data-v="liste" role="tab" aria-selected="${vueA === "liste"}"><span>📋</span><b>En liste</b><small>Les annonces en photos</small></button>
     </div>
-    ${vueA === "carte" ? `<div class="an-map" id="an-map"><p class="mu">Chargement de la carte…</p></div><p class="mu petit-t">Positions approximatives : l'adresse exacte est donnée par l'agence.</p>` : ""}
-    ${vueA === "liste" ? `<div class="an-sels">${sel("co", "Commune", communes.map(c => [c, c]))}${sel("prix", "Prix maximum", [150000, 200000, 250000].map(v => [v, euros(v)]))}${sel("ch", "Chambres", [[3, "3 ou plus"], [4, "4 ou plus"]])}</div>
-      <p class="mu petit-t">${L.length} annonce${L.length > 1 ? "s" : ""}</p>
+    ${(() => { const nF = ["co", "prix", "ch", "etat"].filter(k => FA[k]).length;
+      return `<div class="an-filtres-barre"><button class="btn sec an-filtres-btn ${filtresOuverts ? "on" : ""}" data-action="filtres-annonces">⚙️ Filtres${nF ? ` <span class="pastille">${nF}</span>` : ""}</button><span class="mu">${L.length} annonce${L.length > 1 ? "s" : ""}</span>${nF ? `<button class="btn lien" data-action="filtres-vider">Effacer</button>` : ""}</div>
+      ${filtresOuverts ? `<div class="an-sels">${sel("co", "Commune", communes.map(c => [c, c]))}${sel("prix", "Prix maximum", [150000, 200000, 250000, 300000].map(v => [v, euros(v)]))}${sel("ch", "Chambres", [[2, "2 ou plus"], [3, "3 ou plus"], [4, "4 ou plus"]])}${sel("etat", "État", [["renover", "À rénover"], ["bon", "Bon état ou à rafraîchir"]])}</div>` : ""}`; })()}
+    ${vueA === "carte" ? `<div class="an-map" id="an-map"><p class="mu">Chargement de la carte…</p></div>` : ""}
+    ${vueA === "liste" ? `
       <div class="an-grille">${L.map(carte).join("") || `<div class="vide carte"><p>Aucune annonce avec ces critères.</p></div>`}</div>` : ""}
     <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
 }
@@ -2318,15 +2323,16 @@ function initCarte() {
   chargerLeaflet().then(L => {
     if (!document.body.contains(el)) return;
     el.innerHTML = "";
-    const map = L.map(el, { scrollWheelZoom: false });
+    /* sur téléphone, un doigt fait défiler la page (pas la carte) ; deux doigts pour zoomer */
+    const map = L.map(el, { scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: !L.Browser.mobile });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
     const pts = [];
-    ANNONCES.filter(a => a.pos).forEach(a => {
+    annoncesFiltrees().filter(a => a.pos).forEach(a => {
       const ic = L.divIcon({ className: "", html: `<span class="an-pin ${a.boost ? "or" : ""}">${nombre(Math.round(a.p / 1000))} k€</span>`, iconSize: null });
       L.marker(a.pos, { icon: ic }).addTo(map).bindPopup(`<a class="an-pop" href="#/annonce/${a.id}"><img src="${a.photo}" alt=""><b>${euros(a.p)}</b><span>${esc(a.t)}</span><small>${esc(a.co)} · ${a.m2} m² · ${a.ch} ch.</small><u>Voir l'annonce</u></a>`);
       pts.push(a.pos);
     });
-    map.fitBounds(pts, { padding: [30, 30] });
+    if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30] }); else map.setView(pts[0] || [50.6, 5.55], pts.length ? 14 : 10);
   }).catch(() => { el.innerHTML = `<p class="mu">La carte n'a pas pu se charger. Vérifiez votre connexion, ou choisissez « En liste ».</p>`; });
 }
 let carT = null;
@@ -2594,6 +2600,8 @@ document.addEventListener("click", e => {
     m.fin = { ...(m.fin || {}), horsPret: el.dataset.v === "1" ? [] : travauxPret(m, b, X.travaux[1]).groupes.map(x => x.k) };
     sauver(); afficher(); return;
   }
+  if (a === "filtres-annonces") { filtresOuverts = !filtresOuverts; afficher(); return; }
+  if (a === "filtres-vider") { Object.keys(FA).forEach(k => (FA[k] = "")); afficher(); return; }
   if (a === "annonce-favori") { creerFavori(+el.dataset.annonce); afficher(); return; }
   if (a === "pi-ouvrir") { piOuvert = +el.dataset.annonce; afficher(); return; }
   if (a === "pi-fermer") { piOuvert = null; afficher(); return; }

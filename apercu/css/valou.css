@@ -1487,3 +1487,9 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .pret-ouvert .pt-tot small{display:block;color:var(--mu,#5b6b82);font-size:.8rem}
 .pret-ouvert .pt-tot b{font-size:1.15rem}
 .pret-ouvert .pt-tous{margin:4px 0 8px;font-size:.9rem}
+/* filtres communs carte / liste, carte plus petite */
+.an-filtres-barre{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.an-filtres-btn.on{background:var(--bordeaux);color:#fff}
+.an-filtres-btn .pastille{background:var(--or);color:#fff;border-radius:999px;padding:0 7px;font-size:.8rem;margin-left:4px}
+.an-map{height:260px!important}
+@media (min-width:900px){.an-map{height:340px!important}}
