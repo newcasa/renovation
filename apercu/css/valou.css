@@ -1449,3 +1449,17 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 #rafale .declencheur span{display:block;width:100%;height:100%;border-radius:50%;background:#fff}
 #rafale .declencheur:active span{transform:scale(.9)}
 #rafale .declencheur{position:static;transform:none;left:auto;bottom:auto}
+/* J'achète : mes favoris */
+.favoris{margin:18px 0}
+.favoris h2{display:flex;align-items:baseline;gap:8px}
+.fav-grille{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:900px){.fav-grille{grid-template-columns:repeat(4,1fr)}}
+.fav{position:relative;background:var(--carte);border:1px solid var(--bord);border-radius:14px;overflow:hidden}
+.fav a{display:block;color:inherit;text-decoration:none}
+.fav-ph{aspect-ratio:16/10;background:#E3EEF8;overflow:hidden}
+.fav-ph img,.fav-ph svg{display:block;width:100%;height:100%;object-fit:cover}
+.fav-t{padding:8px 10px 10px;display:flex;flex-direction:column;gap:2px}
+.fav-t b{font-size:.88rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fav-t small{font-size:.78rem}
+.fav-p{font-weight:800;color:var(--or);font-size:.95rem}
+.fav-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;font-size:.8rem}
