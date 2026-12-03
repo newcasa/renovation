@@ -1402,3 +1402,12 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 .sous-art button{font:inherit;font-weight:700;padding:12px 10px;border-radius:14px;border:2px solid var(--bordeaux);background:#fff;color:var(--bordeaux);cursor:pointer}
 .sous-art button.on{background:var(--bordeaux);color:#fff}
 .mode-m{margin:0 0 12px;font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* Je vends : pièce par pièce */
+.vt-pieces{margin:16px 0;padding:12px 14px;border:1px solid var(--bord);border-radius:14px;background:#fff}
+.vt-pieces summary{cursor:pointer}
+.vt-piece{margin:12px 0;padding:10px 12px;border-radius:12px;background:var(--creme)}
+.vt-p-tete{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.vt-p-tete input{flex:1;font-weight:700;min-width:0}
+.vt-recap{margin:6px 0 0;padding-left:18px}
+.vt-piece .champs{display:grid!important;grid-template-columns:1fr 1fr;gap:8px 10px}
+.vt-piece .champs .large{grid-column:1/-1}

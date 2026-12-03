@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031330";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031330";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031330";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031330";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031330";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031330";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031330";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031330";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031330";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031330";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031352";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031352";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031352";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031352";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031352";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031352";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031352";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031352";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031352";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031352";
 
 let R = null;
 let maisons = lireMaisons();
@@ -199,7 +199,33 @@ PARCOURS.vente = { ico: "🏷️", t: "Je vends ma maison", d: "Faites-la estime
   h: `Vendez au <em>bon prix</em>, avec les pros de votre choix`, p: "Décrivez votre maison : seuls les agences et investisseurs que vous choisissez vous contactent pour l'estimer. Personne d'autre ne reçoit vos coordonnées." };
 const INVESTISSEURS = [{ k: "inv1", n: "Invest Pierre Wallonie", d: "Investisseur professionnel · achat rapide, sans visites multiples", c: "#022250", i: "IP" }, { k: "inv2", n: "Meuse Patrimoine", d: "Investisseur professionnel · rachète des maisons à rénover", c: "#5A606B", i: "MP" }];
 let vente = null;
-const venteVide = () => ({ nom: "", commune: "", type: "maison", surface: "", chambres: "", annee: "", etat: "rafraichir", peb: "", prix: "", message: "", pros: [], envoi: null });
+const venteVide = () => ({ nom: "", commune: "", type: "maison", surface: "", chambres: "", annee: "", etat: "rafraichir", peb: "", prix: "", message: "", pros: [], pieces: [], joindre: "on", envoi: null });
+/* Je vends : description facultative pièce par pièce, jointe à la demande d'estimation */
+const ETATS_VT = [["", "—"], ["bon", "Bon état"], ["rafraichir", "À rafraîchir"], ["refaire", "À refaire"]];
+function blocPiecesVente(v) {
+  const P = v.pieces || [], m2 = P.reduce((t, x) => t + (+x.m2 || 0), 0);
+  const sel = (i, f, t) => `<label>${t}<select data-vp="${i}:${f}">${ETATS_VT.map(([k, l]) => `<option value="${k}" ${(P[i][f] || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  const deja = P.map(x => x.nom), noms = PIECES_QUESTIONNAIRE.map(x => x[0]).filter(n => n !== "Autre :" && !deja.some(d => memeNom(d, n)));
+  return `<details class="vt-pieces" ${P.length || ouverts.has("vt-pieces") ? "open" : ""} data-ouvert="vt-pieces">
+      <summary><b>🏠 Pièce par pièce</b> <small class="mu">facultatif${P.length ? ` · ${P.length} pièce${P.length > 1 ? "s" : ""}${m2 ? ` · ${nombre(m2)} m²` : ""}` : ""}</small></summary>
+      ${P.map((x, i) => `<div class="vt-piece">
+        <div class="vt-p-tete"><input data-vp="${i}:nom" value="${esc(x.nom)}" aria-label="Nom de la pièce"><button type="button" class="x" data-action="vente-suppr-piece" data-i="${i}" aria-label="Supprimer ${esc(x.nom)}">✕</button></div>
+        <div class="champs">
+          <label>Surface (m²)<input type="number" min="0" step="any" inputmode="decimal" data-vp="${i}:m2" value="${esc(x.m2 ?? "")}" placeholder="ex. 15"></label>
+          ${sel(i, "sol", "Sols")}${sel(i, "murs", "Murs")}${sel(i, "plafond", "Plafond")}${sel(i, "chassis", "Châssis")}
+          <label class="large">Remarque<input data-vp="${i}:note" value="${esc(x.note || "")}" placeholder="Ex. : parquet chêne, cuisine de 2019"></label>
+        </div></div>`).join("")}
+      <div class="ajout-piece"><select id="vt-np">${noms.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
+        <button type="button" class="btn sec" data-action="vente-ajout-piece">＋ Ajouter la pièce</button></div>
+      ${P.length ? `<label class="cb"><input type="checkbox" name="joindre" ${v.joindre ? "checked" : ""}> Communiquer ces infos aux professionnels choisis</label>` : ""}
+    </details>`;
+}
+/* garde ce qui est tapé dans le formulaire avant de le redessiner */
+function capterVente() {
+  const f = document.getElementById("f-vente"); if (!f) return;
+  const fd = new FormData(f);
+  vente = { ...vente, ...Object.fromEntries([...fd.entries()].filter(([k]) => k !== "pro")), pros: fd.getAll("pro"), joindre: fd.get("joindre") || ((vente.pieces || []).length ? "" : "on") };
+}
 function venteCorps() {
   if (!vente) vente = lire("valou_vente", venteVide());
   const v = vente, pros = [...Object.entries(AGENCES).map(([k, g]) => ({ k, n: g.n, d: `Agence immobilière · ${g.v}`, c: g.c, i: g.i })), ...INVESTISSEURS];
@@ -208,6 +234,8 @@ function venteCorps() {
     return `<section class="carte"><h2>✓ Demande d'estimation envoyée</h2>
       <p>${esc(v.nom)}${v.commune ? `, ${esc(v.commune)}` : ""} · ${v.surface ? `${nombre(v.surface)} m²` : ""}${v.prix ? ` · prix souhaité ${euros(+v.prix)}` : ""}</p>
       <p class="mu">Envoyée le ${esc(new Date(v.envoi.date).toLocaleDateString("fr-BE"))} à ${choisis.length} professionnel${choisis.length > 1 ? "s" : ""}. Ils vous contactent en général sous 48 heures.</p>
+      ${(v.pieces || []).length && v.joindre ? `<p>🏠 Description jointe : ${v.pieces.length} pièce${v.pieces.length > 1 ? "s" : ""}${v.pieces.some(x => +x.m2) ? ` · ${nombre(v.pieces.reduce((t, x) => t + (+x.m2 || 0), 0))} m²` : ""}</p>
+      <ul class="vt-recap">${v.pieces.map(x => `<li><b>${esc(x.nom)}</b>${+x.m2 ? ` · ${nombre(+x.m2)} m²` : ""}${[["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => ` · ${t} : ${(ETATS_VT.find(e => e[0] === x[f]) || [, ""])[1].toLowerCase()}`).join("")}${x.note ? ` · « ${esc(x.note)} »` : ""}</li>`).join("")}</ul>` : ""}
       <div class="choix-liste">${choisis.map(p => `<div class="cb vt-pro"><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small><small class="vt-st">⏳ Va vous contacter</small></span></div>`).join("")}</div>
       <p class="actions-g"><button class="btn" data-action="vente-vrai-cout">Voir le vrai coût pour un acheteur</button><button class="btn sec" data-action="vente-modifier">Modifier ma demande</button></p></section>
       <section class="carte"><h2>Pourquoi le vrai coût aide à vendre</h2></section>`;
@@ -227,6 +255,7 @@ function venteCorps() {
       ${champ("prix", "Prix souhaité (€, facultatif)", "number", 'min="0" inputmode="numeric"')}
       <label class="large">Un mot pour les professionnels <small class="mu">(facultatif)</small><textarea name="message" rows="2" placeholder="Ex. : je souhaite vendre dans les 6 mois.">${esc(v.message)}</textarea></label>
     </div>
+    ${v.type === "terrain" ? "" : blocPiecesVente(v)}
     <h2>Étape 2 · Qui peut vous contacter ?</h2>
     
     <div class="choix-liste">${pros.map(p => `<label class="cb vt-pro"><input type="checkbox" name="pro" value="${p.k}" ${v.pros.includes(p.k) ? "checked" : ""}><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small></span></label>`).join("")}</div>
@@ -2352,6 +2381,16 @@ document.addEventListener("click", e => {
   if (a === "infos-ok" && m) { m.infosOk = el.dataset.v === "1"; if (m.infosOk) ouverts.delete("infos-" + m.id); else ouverts.add("infos-" + m.id); sauver(); afficher(); }
   if (a === "etape-infos" && m) { ouverts.add("infos-" + m.id); ongletsM[m.id] = "travaux"; afficher(); document.getElementById("pv-2")?.scrollIntoView({ block: "start" }); }
   if (a === "quest-papier" && m) { m.questImprime = true; sauver(); }
+  if (a === "vente-ajout-piece") {
+    capterVente();
+    let nom = (document.getElementById("vt-np") || {}).value;
+    if (nom === "__autre") nom = (prompt("Nom de la pièce") || "").trim();
+    if (!nom) return;
+    vente.pieces = [...(vente.pieces || []), { nom, m2: null, sol: "", murs: "", plafond: "", chassis: "", note: "" }];
+    if (vente.pieces.length === 1) vente.joindre = "on";
+    ecrire("valou_vente", vente); afficher(); return;
+  }
+  if (a === "vente-suppr-piece") { capterVente(); vente.pieces.splice(+el.dataset.i, 1); ecrire("valou_vente", vente); afficher(); return; }
   if (a === "vente-modifier") { vente.envoi = null; ecrire("valou_vente", vente); afficher(); return; }
   if (a === "vente-vrai-cout") {
     const v = vente, exist = maisons.find(x => x.venteId === "vente");
@@ -2649,7 +2688,7 @@ document.addEventListener("submit", e => {
     e.preventDefault();
     const fd = new FormData(e.target), pros = fd.getAll("pro");
     if (!pros.length) { alert("Cochez au moins un professionnel."); return; }
-    vente = { ...venteVide(), ...Object.fromEntries([...fd.entries()].filter(([k]) => k !== "pro")), pros, envoi: { date: Date.now(), pros } };
+    vente = { ...venteVide(), ...Object.fromEntries([...fd.entries()].filter(([k]) => k !== "pro")), pros, pieces: (vente.pieces || []).filter(x => (x.nom || "").trim()), joindre: fd.get("joindre") || "", envoi: { date: Date.now(), pros } };
     ecrire("valou_vente", vente); afficher(); window.scrollTo(0, 0); return;
   }
   if (e.target.id !== "f-ajout") return;
@@ -2678,3 +2717,10 @@ Promise.all([chargerReferences(), fetch(DEMO_DIR + "maison-demo.json", { cache: 
   .catch(() => { $app.innerHTML = `<main><div class="alerte">Impossible de charger les prix de référence. Vérifiez la connexion et rechargez la page.</div></main>`; });
 
 document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.af; if (!k) return; FA[k] = e.target.value; afficher(); });
+/* Je vends : champs des pièces, enregistrés sans redessiner */
+document.addEventListener("change", e => {
+  const d = e.target.dataset && e.target.dataset.vp; if (!d || !vente) return;
+  const [i, f] = d.split(":"), x = (vente.pieces || [])[+i]; if (!x) return;
+  x[f] = f === "m2" ? (e.target.value === "" ? null : +e.target.value) : e.target.value;
+  capterVente(); ecrire("valou_vente", vente);
+});
