@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031658";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031658";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031658";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031658";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031658";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031658";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031658";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031658";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031658";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031658";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031738";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031738";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031738";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031738";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031738";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031738";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031738";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031738";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031738";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031738";
 
 let R = null;
 let maisons = lireMaisons();
@@ -563,7 +563,6 @@ function grosTravaux(m) {
     ["isoF", "🧱", "Isoler les façades par l'extérieur", rf && [["i_fa_3", rf.surf]], "complétez les dimensions de la maison"],
     ["crepi", "🎨", "Refaire l'enduit des façades", rf && [["i_fa_1", rf.surf]], "complétez les dimensions de la maison"],
     ["porte", "🚪", "Remplacer la porte d'entrée", [["i_pe", 1]], ""],
-    ["coffret", "⚡", "Remplacer le tableau électrique", [["i_co", 1]], ""],
   ];
 }
 const ligneFixe = (m, k) => m.travaux.find(x => !x.pieceId && x.src !== "chauffage" && x.k === k);
@@ -873,7 +872,7 @@ function ecranMaison(m) {
         ["toit", "🏠", "Toiture", !!m.toiture],
         ["gros", "🔨", "Gros travaux", !(m.aCompleter || []).some(k => !ligneFixe(m, k))],
         ["chauf", "🔥", "Chauffage", !!(m.chauffage || {}).souhaiteOk],
-        ["equip", "🧱", "Équipements", false],
+        ["equip", "🪛", "Équipements", false],
         ["regl", "⚙️", "Réglages", false],
       ];
       const act = P.some(x => x[0] === techP[m.id]) ? techP[m.id] : "dim", i = P.findIndex(x => x[0] === act), suiv = P[i + 1];
@@ -2138,8 +2137,10 @@ function appliquerQuestionnaire(m, L) {
   m.chauffage = { ...(m.chauffage || {}), ...(L.chauffageLu === false ? {} : { actuel: L.chauffage.actuel }), souhaite: (m.chauffage || {}).souhaite || L.chauffage.souhaite };
   appliquerChauffage(m);
   /* gros travaux cochés : remplis tout de suite quand la quantité est connue (dimensions), sinon à compléter dans Technique */
-  const VERS_GROS = { i_cv_1: "couv", i_to_1: "isoT", i_fa_3: "isoF", i_fa_1: "crepi", i_pe: "porte", i_co: "coffret" };
+  const VERS_GROS = { i_cv_1: "couv", i_to_1: "isoT", i_fa_3: "isoF", i_fa_1: "crepi", i_pe: "porte" };
   m.aCompleter = [...new Set([...(m.aCompleter || []), ...(L.gros || [])])];
+  /* tableau électrique coché : rangé dans Équipements > Électricité */
+  if ((L.gros || []).includes("i_co")) { if (!ligneFixe(m, "i_co")) setFixe(m, "i_co", 1); m.aCompleter = m.aCompleter.filter(x => x !== "i_co"); }
   (L.gros || []).forEach(k => {
     const G = VERS_GROS[k] && grosTravaux(m).find(x => x[0] === VERS_GROS[k]);
     if (G && G[3]) { G[3].filter(([, q]) => q > 0).forEach(([kk, q]) => { if (!ligneFixe(m, kk)) setFixe(m, kk, q); }); m.aCompleter = m.aCompleter.filter(x => x !== k); }
