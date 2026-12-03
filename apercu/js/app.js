@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031512";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031512";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031512";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031512";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031512";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031512";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031512";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031512";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031512";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031512";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031618";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031618";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031618";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031618";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031618";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031618";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031618";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031618";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031618";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031618";
 
 let R = null;
 let maisons = lireMaisons();
@@ -157,12 +157,12 @@ function ecranAnnonce(a) {
             <label class="large">Un message pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je viendrai avec un artisan."></textarea></label>
           </div><button class="btn" type="submit">📅 Demander une visite</button></form>`)}
       ${!m ? etape(2, "Avant et pendant la visite", "Remplir la maison", "", `<p><button class="btn sec" data-action="annonce-favori" data-annonce="${a.id}">⭐ Ajouter aux favoris</button></p>`) : etape(2, "Avant et pendant la visite", "Remplir la maison : à vous de choisir", (m.pieces || []).length ? "fait" : "actif", `<div class="an-modes">
-        <div class="an-mode"><b>📱 Directement dans l'appli</b>
+        <div class="an-mode"><b>📱 Directement dans l'appli</b><small class="mu">À remplir pendant la visite</small>
           <button class="btn" data-action="annonce-remplir" data-mode="appli" data-annonce="${a.id}">Remplir dans l'appli</button></div>
         <div class="an-mode"><b>📝 Avec le questionnaire papier</b>
-          <a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le questionnaire</a>
-          <button class="btn" data-action="annonce-remplir" data-mode="papier" data-annonce="${a.id}">Remplir avec le questionnaire</button>
-          ${boutonPartagerQ("btn lien")}</div>
+          <a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le formulaire</a>
+          ${m ? `<button class="btn" data-action="photo-formulaire" data-id="${m.id}">📷 Photo du formulaire rempli</button>` : ""}
+          <small class="mu an-conseil">Conseil : remplissez déjà les données connues (adresse, prix, surface, chambres…) avant la visite, pour gagner du temps sur place.</small></div>
       </div>`)}
     </div></div>
   </main>`;
@@ -740,7 +740,7 @@ function carteEnergie(m, b) {
 }
 
 /* ---------- écran : le vrai coût d'une maison (en 5 onglets) ---------- */
-const ONGLETS_M = [["travaux", "La maison"], ["artisans", "Les artisans"], ["projet", "Projet"]];
+const ONGLETS_M = [["travaux", "La visite"], ["artisans", "Les artisans"], ["projet", "Projet"]];
 const ONGLETS_R = ONGLETS_M;
 const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
@@ -749,10 +749,10 @@ const sousArt = {}; // sous-onglet des artisans : choix ou devis
 function blocModeRemplir(m) {
   if (projetDe(m) !== "achat") return "";
   if (!m.mode) return `<section class="carte"><h2>Remplir la maison : à vous de choisir</h2><div class="an-modes">
-      <div class="an-mode"><b>📱 Directement dans l'appli</b><button class="btn" data-action="mode-remplir" data-mode="appli">Remplir dans l'appli</button></div>
-      <div class="an-mode"><b>📝 Avec le questionnaire papier</b><a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le questionnaire</a><button class="btn" data-action="mode-remplir" data-mode="papier">Remplir avec le questionnaire</button></div>
+      <div class="an-mode"><b>📱 Directement dans l'appli</b><small class="mu">À remplir pendant la visite</small><button class="btn" data-action="mode-remplir" data-mode="appli">Remplir dans l'appli</button></div>
+      <div class="an-mode"><b>📝 Avec le questionnaire papier</b><a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le formulaire</a><button class="btn" data-action="photo-formulaire" data-id="${m.id}">📷 Photo du formulaire rempli</button><small class="mu an-conseil">Conseil : remplissez déjà les données connues (adresse, prix, surface, chambres…) avant la visite, pour gagner du temps sur place.</small></div>
     </div></section>`;
-  return `<p class="mode-m">${m.mode === "papier" ? `📝 Avec le questionnaire papier · <a class="btn lien" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Questionnaire</a>` : "📱 Directement dans l'appli"} · <button class="btn lien" data-action="mode-remplir" data-mode="">Changer</button></p>`;
+  return `<p class="mode-m">${m.mode === "papier" ? `📝 Avec le questionnaire papier · <a class="btn lien" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Formulaire</a> · <button class="btn lien" data-action="photo-formulaire" data-id="${m.id}">📷 Photo du formulaire</button>` : "📱 Directement dans l'appli"} · <button class="btn lien" data-action="mode-remplir" data-mode="">Changer</button></p>`;
 }
 const ongletMaison = m => (ongletsDe(m).some(([id]) => id === ongletsM[m.id]) ? ongletsM[m.id] : "travaux");
 /* groupes de postes et réglages ouverts par l'utilisateur (fermés par défaut) */
@@ -931,7 +931,7 @@ function ecranMaison(m) {
         </div>
         ${lignesG || `<p class="mu">Aucun travail encodé.</p>`}
         ${lignesG ? `<details class="legende-d"><summary>Que veulent dire les étiquettes ?</summary><p class="legende-f">${Object.keys(FIABILITE).map(f => `${badge(f)} <small class="mu">${esc(FIABILITE[f].d)}</small>`).join("<br>")}</p></details>` : ""}
-      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés : remplissez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">La maison</button>).</p></section>`}
+      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés : remplissez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">La visite</button>).</p></section>`}
     </details>
     <details class="pj-plus" data-ouvert="pje-${m.id}" ${ouverts.has(`pje-${m.id}`) ? "open" : ""}><summary><span>⚡ Énergie (PEB)</span><b>${m.peb ? `PEB ${esc(m.peb)}` : "à compléter"}</b></summary>
     ${carteEnergie(m, b)}
@@ -976,7 +976,7 @@ function ecranMaison(m) {
 `, true)}
     ${reno ? "" : (() => { const tp = travauxPret(m, b, cO.travaux[1]), nIn = tp.groupes.filter(x => x.inclus).length;
       return bloc("pret", "🛠️ Travaux dans le prêt", "Choisissez les travaux que la banque finance", `${nIn} sur ${tp.groupes.length} · ${euros(cO.travaux[1] - tp.hors, 100)} dans le prêt`,
-        tp.groupes.length ? blocTravauxPret(m, tp, true) : `<p class="mu">Aucun travail encodé.</p><p><button class="btn sec" data-action="onglet-m" data-o="travaux">Remplir la maison →</button></p>`); })()}
+        tp.groupes.length ? blocTravauxPret(m, tp, true) : `<p class="mu">Aucun travail encodé.</p><p><button class="btn sec" data-action="onglet-m" data-o="travaux">Remplir la visite →</button></p>`); })()}
     ${bloc("fin", "🏦 Comment financer ?", "Apport, travaux dans le prêt, mensualité et aides", `À emprunter ${euros(empruntP, 100)}${mensP ? ` · ${euros(mensP)} / mois` : ""}`, reno ? (c.travaux[1] ? blocFinancerRenovation(m, b, c, true) : aides()) : `
         ${(() => {
           /* le financement : mêmes valeurs que le dossier pour la banque */
@@ -2219,7 +2219,7 @@ const TUTOS = {
   ],
   maison: [
     [".vc-mini", "Le chiffre clé : ce que la maison va vraiment vous coûter."],
-    [".onglets-m", "3 onglets, dans l'ordre : La maison, Les artisans, Projet."],
+    [".onglets-m", "3 onglets, dans l'ordre : La visite, Les artisans, Projet."],
     [".parcours-v", "Suivez les étapes : l'étape en cours est en orange, elle passe en vert une fois faite."],
     [".aide-btn", "Ce bouton relance ces explications quand vous voulez."],
   ],
@@ -2584,6 +2584,7 @@ document.addEventListener("click", e => {
     nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "photo-formulaire") { const x = trouver(el.dataset.id); if (!x) return; x.mode = "papier"; sauver(); location.hash = `#/maison/${x.id}/questionnaire`; return; }
   if (a === "mode-remplir" && m) { m.mode = el.dataset.mode || null; sauver(); afficher(); return; }
   if (a === "sous-art" && m) { sousArt[m.id] = el.dataset.v; afficher(); return; }
   if (a === "ouvrir-piece-q") {
