@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031352";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031352";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031352";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031352";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031352";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031352";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031352";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031352";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031352";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031352";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031401";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031401";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031401";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031401";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031401";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031401";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031401";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031401";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031401";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031401";
 
 let R = null;
 let maisons = lireMaisons();
@@ -202,22 +202,35 @@ let vente = null;
 const venteVide = () => ({ nom: "", commune: "", type: "maison", surface: "", chambres: "", annee: "", etat: "rafraichir", peb: "", prix: "", message: "", pros: [], pieces: [], joindre: "on", envoi: null });
 /* Je vends : description facultative pièce par pièce, jointe à la demande d'estimation */
 const ETATS_VT = [["", "—"], ["bon", "Bon état"], ["rafraichir", "À rafraîchir"], ["refaire", "À refaire"]];
+const VM = { id: "vente" }; // photos des pièces à vendre, gardées sur l'appareil comme celles d'une maison
+let vtEdit = null; // pièce en cours (id), « __nom » pour choisir le nom d'une nouvelle pièce
+const etatVt = k => (ETATS_VT.find(e => e[0] === k) || [, ""])[1].toLowerCase();
 function blocPiecesVente(v) {
-  const P = v.pieces || [], m2 = P.reduce((t, x) => t + (+x.m2 || 0), 0);
-  const sel = (i, f, t) => `<label>${t}<select data-vp="${i}:${f}">${ETATS_VT.map(([k, l]) => `<option value="${k}" ${(P[i][f] || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  const P = v.pieces || [], m2 = P.reduce((t, x) => t + (+x.m2 || 0), 0), PH = photosDe(VM);
+  P.forEach(x => { if (!x.id) x.id = nouvelId(); });
+  const photosP = x => PH.filter(ph => ph.nomPiece === x.id);
+  const sel = (x, f, t) => `<label>${t}<select data-vp="${x.id}:${f}">${ETATS_VT.map(([k, l]) => `<option value="${k}" ${(x[f] || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   const deja = P.map(x => x.nom), noms = PIECES_QUESTIONNAIRE.map(x => x[0]).filter(n => n !== "Autre :" && !deja.some(d => memeNom(d, n)));
-  return `<details class="vt-pieces" ${P.length || ouverts.has("vt-pieces") ? "open" : ""} data-ouvert="vt-pieces">
-      <summary><b>🏠 Pièce par pièce</b> <small class="mu">facultatif${P.length ? ` · ${P.length} pièce${P.length > 1 ? "s" : ""}${m2 ? ` · ${nombre(m2)} m²` : ""}` : ""}</small></summary>
-      ${P.map((x, i) => `<div class="vt-piece">
-        <div class="vt-p-tete"><input data-vp="${i}:nom" value="${esc(x.nom)}" aria-label="Nom de la pièce"><button type="button" class="x" data-action="vente-suppr-piece" data-i="${i}" aria-label="Supprimer ${esc(x.nom)}">✕</button></div>
+  const fiche = x => { const F = photosP(x); return `<div class="vt-piece en-cours">
+        <div class="vt-p-tete"><input data-vp="${x.id}:nom" value="${esc(x.nom)}" aria-label="Nom de la pièce"><button type="button" class="x" data-action="vente-suppr-piece" data-id="${x.id}" aria-label="Supprimer ${esc(x.nom)}">✕</button></div>
         <div class="champs">
-          <label>Surface (m²)<input type="number" min="0" step="any" inputmode="decimal" data-vp="${i}:m2" value="${esc(x.m2 ?? "")}" placeholder="ex. 15"></label>
-          ${sel(i, "sol", "Sols")}${sel(i, "murs", "Murs")}${sel(i, "plafond", "Plafond")}${sel(i, "chassis", "Châssis")}
-          <label class="large">Remarque<input data-vp="${i}:note" value="${esc(x.note || "")}" placeholder="Ex. : parquet chêne, cuisine de 2019"></label>
-        </div></div>`).join("")}
-      <div class="ajout-piece"><select id="vt-np">${noms.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
-        <button type="button" class="btn sec" data-action="vente-ajout-piece">＋ Ajouter la pièce</button></div>
-      ${P.length ? `<label class="cb"><input type="checkbox" name="joindre" ${v.joindre ? "checked" : ""}> Communiquer ces infos aux professionnels choisis</label>` : ""}
+          <label>Surface (m²)<input type="number" min="0" step="any" inputmode="decimal" data-vp="${x.id}:m2" value="${esc(x.m2 ?? "")}" placeholder="ex. 15"></label>
+          ${sel(x, "sol", "Sols")}${sel(x, "murs", "Murs")}${sel(x, "plafond", "Plafond")}${sel(x, "chassis", "Châssis")}
+          <label class="large">Remarque<input data-vp="${x.id}:note" value="${esc(x.note || "")}" placeholder="Ex. : parquet chêne, cuisine de 2019"></label>
+        </div>
+        ${F.length ? `<div class="galerie">${F.map(ph => `<figure class="vignette"><a href="${ph.url}" target="_blank" rel="noopener"><img src="${ph.url}" alt="Photo : ${esc(x.nom)}" loading="lazy"></a><figcaption><button type="button" class="x" data-action="vente-suppr-photo" data-id="${ph.id}" aria-label="Supprimer la photo">✕</button></figcaption></figure>`).join("")}</div>` : ""}
+        <p class="vt-p-actions"><label class="btn sec btn-photo">📷 Photos de la pièce<input type="file" accept="image/*" capture="environment" multiple data-vtphoto="${x.id}" hidden></label>
+        <button type="button" class="btn" data-action="vente-valider-piece">✓ Valider la pièce</button></p></div>`; };
+  const resume = x => { const n = photosP(x).length, et = [["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => `${t} : ${etatVt(x[f])}`);
+    return `<div class="vt-piece vt-fait"><button type="button" class="vt-p-ouvrir" data-action="vente-ouvrir-piece" data-id="${x.id}"><b>✓ ${esc(x.nom)}</b><small class="mu">${[+x.m2 ? `${nombre(+x.m2)} m²` : "", ...et, n ? `📷 ${n}` : ""].filter(Boolean).join(" · ") || "à compléter"}</small><span class="vt-mod">Modifier</span></button></div>`; };
+  const enCours = P.some(x => x.id === vtEdit);
+  return `<details class="vt-pieces" ${P.length || vtEdit || ouverts.has("vt-pieces") ? "open" : ""} data-ouvert="vt-pieces">
+      <summary><b>🏠 Pièce par pièce</b> <small class="mu">facultatif${P.length ? ` · ${P.length} pièce${P.length > 1 ? "s" : ""}${m2 ? ` · ${nombre(m2)} m²` : ""}` : ""}</small></summary>
+      ${P.map(x => (x.id === vtEdit ? fiche(x) : resume(x))).join("")}
+      ${enCours ? "" : vtEdit === "__nom" ? `<div class="ajout-piece"><select id="vt-np" aria-label="Nom de la pièce">${noms.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
+        <button type="button" class="btn" data-action="vente-ajout-piece">Continuer →</button><button type="button" class="btn lien" data-action="vente-annuler-nom">Annuler</button></div>`
+        : `<p><button type="button" class="btn sec" data-action="vente-nom-piece">＋ ${P.length ? "Ajouter une autre pièce" : "Ajouter une pièce"}</button></p>`}
+      ${P.length ? `<label class="cb"><input type="checkbox" name="joindre" ${v.joindre ? "checked" : ""}> Communiquer ces infos et les photos aux professionnels choisis</label>` : ""}
     </details>`;
 }
 /* garde ce qui est tapé dans le formulaire avant de le redessiner */
@@ -235,7 +248,7 @@ function venteCorps() {
       <p>${esc(v.nom)}${v.commune ? `, ${esc(v.commune)}` : ""} · ${v.surface ? `${nombre(v.surface)} m²` : ""}${v.prix ? ` · prix souhaité ${euros(+v.prix)}` : ""}</p>
       <p class="mu">Envoyée le ${esc(new Date(v.envoi.date).toLocaleDateString("fr-BE"))} à ${choisis.length} professionnel${choisis.length > 1 ? "s" : ""}. Ils vous contactent en général sous 48 heures.</p>
       ${(v.pieces || []).length && v.joindre ? `<p>🏠 Description jointe : ${v.pieces.length} pièce${v.pieces.length > 1 ? "s" : ""}${v.pieces.some(x => +x.m2) ? ` · ${nombre(v.pieces.reduce((t, x) => t + (+x.m2 || 0), 0))} m²` : ""}</p>
-      <ul class="vt-recap">${v.pieces.map(x => `<li><b>${esc(x.nom)}</b>${+x.m2 ? ` · ${nombre(+x.m2)} m²` : ""}${[["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => ` · ${t} : ${(ETATS_VT.find(e => e[0] === x[f]) || [, ""])[1].toLowerCase()}`).join("")}${x.note ? ` · « ${esc(x.note)} »` : ""}</li>`).join("")}</ul>` : ""}
+      <ul class="vt-recap">${v.pieces.map(x => `<li><b>${esc(x.nom)}</b>${+x.m2 ? ` · ${nombre(+x.m2)} m²` : ""}${[["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => ` · ${t} : ${(ETATS_VT.find(e => e[0] === x[f]) || [, ""])[1].toLowerCase()}`).join("")}${x.note ? ` · « ${esc(x.note)} »` : ""}${photosDe(VM).filter(ph => ph.nomPiece === x.id).length ? ` · 📷 ${photosDe(VM).filter(ph => ph.nomPiece === x.id).length}` : ""}</li>`).join("")}</ul>` : ""}
       <div class="choix-liste">${choisis.map(p => `<div class="cb vt-pro"><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}</small><small class="vt-st">⏳ Va vous contacter</small></span></div>`).join("")}</div>
       <p class="actions-g"><button class="btn" data-action="vente-vrai-cout">Voir le vrai coût pour un acheteur</button><button class="btn sec" data-action="vente-modifier">Modifier ma demande</button></p></section>
       <section class="carte"><h2>Pourquoi le vrai coût aide à vendre</h2></section>`;
@@ -2381,16 +2394,28 @@ document.addEventListener("click", e => {
   if (a === "infos-ok" && m) { m.infosOk = el.dataset.v === "1"; if (m.infosOk) ouverts.delete("infos-" + m.id); else ouverts.add("infos-" + m.id); sauver(); afficher(); }
   if (a === "etape-infos" && m) { ouverts.add("infos-" + m.id); ongletsM[m.id] = "travaux"; afficher(); document.getElementById("pv-2")?.scrollIntoView({ block: "start" }); }
   if (a === "quest-papier" && m) { m.questImprime = true; sauver(); }
+  if (a === "vente-nom-piece") { capterVente(); vtEdit = "__nom"; afficher(); return; }
+  if (a === "vente-annuler-nom") { capterVente(); vtEdit = null; afficher(); return; }
   if (a === "vente-ajout-piece") {
     capterVente();
     let nom = (document.getElementById("vt-np") || {}).value;
     if (nom === "__autre") nom = (prompt("Nom de la pièce") || "").trim();
     if (!nom) return;
-    vente.pieces = [...(vente.pieces || []), { nom, m2: null, sol: "", murs: "", plafond: "", chassis: "", note: "" }];
+    const x = { id: nouvelId(), nom, m2: null, sol: "", murs: "", plafond: "", chassis: "", note: "" };
+    vente.pieces = [...(vente.pieces || []), x]; vtEdit = x.id;
     if (vente.pieces.length === 1) vente.joindre = "on";
     ecrire("valou_vente", vente); afficher(); return;
   }
-  if (a === "vente-suppr-piece") { capterVente(); vente.pieces.splice(+el.dataset.i, 1); ecrire("valou_vente", vente); afficher(); return; }
+  if (a === "vente-valider-piece") { capterVente(); vtEdit = null; ecrire("valou_vente", vente); afficher(); return; }
+  if (a === "vente-ouvrir-piece") { capterVente(); vtEdit = el.dataset.id; afficher(); return; }
+  if (a === "vente-suppr-piece") {
+    if (!confirm("Supprimer cette pièce ?")) return;
+    capterVente(); const id = el.dataset.id;
+    vente.pieces = (vente.pieces || []).filter(x => x.id !== id); if (vtEdit === id) vtEdit = null;
+    photosDe(VM).filter(ph => ph.nomPiece === id).forEach(ph => supprimerPhoto(ph.id));
+    ecrire("valou_vente", vente); setTimeout(() => rechargerPhotos(VM), 200); afficher(); return;
+  }
+  if (a === "vente-suppr-photo") { if (confirm("Supprimer cette photo ?")) { capterVente(); supprimerPhoto(el.dataset.id).then(() => rechargerPhotos(VM)); } return; }
   if (a === "vente-modifier") { vente.envoi = null; ecrire("valou_vente", vente); afficher(); return; }
   if (a === "vente-vrai-cout") {
     const v = vente, exist = maisons.find(x => x.venteId === "vente");
@@ -2688,6 +2713,7 @@ document.addEventListener("submit", e => {
     e.preventDefault();
     const fd = new FormData(e.target), pros = fd.getAll("pro");
     if (!pros.length) { alert("Cochez au moins un professionnel."); return; }
+    vtEdit = null;
     vente = { ...venteVide(), ...Object.fromEntries([...fd.entries()].filter(([k]) => k !== "pro")), pros, pieces: (vente.pieces || []).filter(x => (x.nom || "").trim()), joindre: fd.get("joindre") || "", envoi: { date: Date.now(), pros } };
     ecrire("valou_vente", vente); afficher(); window.scrollTo(0, 0); return;
   }
@@ -2719,8 +2745,15 @@ Promise.all([chargerReferences(), fetch(DEMO_DIR + "maison-demo.json", { cache: 
 document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.af; if (!k) return; FA[k] = e.target.value; afficher(); });
 /* Je vends : champs des pièces, enregistrés sans redessiner */
 document.addEventListener("change", e => {
+  const ph = e.target.dataset && e.target.dataset.vtphoto;
+  if (ph && vente) {
+    const F = [...(e.target.files || [])]; if (!F.length) return;
+    capterVente(); ecrire("valou_vente", vente);
+    Promise.all(F.map(f => ajouterPhoto(VM.id, ph, f))).then(() => rechargerPhotos(VM)).catch(() => alert("La photo n'a pas pu être enregistrée sur cet appareil."));
+    return;
+  }
   const d = e.target.dataset && e.target.dataset.vp; if (!d || !vente) return;
-  const [i, f] = d.split(":"), x = (vente.pieces || [])[+i]; if (!x) return;
+  const [id, f] = d.split(":"), x = (vente.pieces || []).find(y => y.id === id); if (!x) return;
   x[f] = f === "m2" ? (e.target.value === "" ? null : +e.target.value) : e.target.value;
   capterVente(); ecrire("valou_vente", vente);
 });
