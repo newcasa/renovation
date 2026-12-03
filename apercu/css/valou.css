@@ -1496,3 +1496,17 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .an-mode small.mu{margin-top:-4px}.an-conseil{line-height:1.35}
 .fav-prix{font-size:.78rem;color:var(--bordeaux)}.fav-p small{font-size:.7rem;font-weight:600;color:var(--bordeaux)}
 .an-slide .an-tag{color:var(--bordeaux)}.an-car-nb{background:var(--or)!important;color:#fff!important}
+/* technique : icônes en haut, une partie à la fois */
+.tech-ico{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:12px 0}
+.tech-ico button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 2px 8px;border:1.5px solid var(--bord);border-radius:14px;background:#fff;cursor:pointer;font:inherit;color:var(--bordeaux);min-height:64px}
+.tech-ico .ti{font-size:1.5rem;line-height:1}
+.tech-ico small{font-size:.68rem;font-weight:700;line-height:1.1;text-align:center}
+.tech-ico button.on{background:var(--bordeaux);color:#fff;border-color:var(--bordeaux)}
+.tech-ico .tok{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#2E8B57;color:#fff;font-size:.7rem;font-style:normal;display:grid;place-items:center}
+.tech-panneau > .carte > h2:first-child{display:none}
+.tech-suiv{margin:10px 0 0;text-align:right}
+@media (max-width:360px){.tech-ico{grid-template-columns:repeat(3,1fr)}}
+.tech-ico button{min-width:0}
+.tech-ico small{overflow-wrap:anywhere}
+@media (max-width:640px){.tech-ico{grid-template-columns:repeat(3,1fr)}}
+.tech-ico{width:100%;box-sizing:border-box;scroll-margin-top:140px}

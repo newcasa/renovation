@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031639";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031639";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031639";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031639";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031639";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031639";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031639";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031639";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031639";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031639";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031658";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031658";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031658";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031658";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031658";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031658";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031658";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031658";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031658";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031658";
 
 let R = null;
 let maisons = lireMaisons();
@@ -745,6 +745,7 @@ const ONGLETS_M = [["travaux", "La visite"], ["artisans", "Les artisans"], ["pro
 const ONGLETS_R = ONGLETS_M;
 const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
+const techP = {}; // partie de la technique ouverte, par maison
 const sousArt = {}; // sous-onglet des artisans : choix ou devis
 /* J'achète : deux chemins pour remplir la maison (dans l'appli ou avec le questionnaire papier) */
 /* J'achète : les espaces, la technique et « À compléter » n'apparaissent qu'après le choix du chemin */
@@ -864,34 +865,40 @@ function ecranMaison(m) {
     ${manques.length ? `<section class="alerte"><b>${manques.length} poste${manques.length > 1 ? "s" : ""} incomplet${manques.length > 1 ? "s" : ""} : un prix manque, il n'est pas compté.</b>
       <ul>${manques.map(p => `<li>${esc(p.n)} : ${p.manques.map(esc).join(" ; ")}</li>`).join("")}</ul></section>` : ""}
 
-    ${blocDimensions(m)}
-
-    ${blocToiture(m)}
-
-    ${blocGrosTravaux(m)}
-
-    <section class="carte">
+    ${(() => {
+      /* la technique : une icône par partie, en haut ; on les ouvre l'une après l'autre */
+      const D = m.toitDim || {};
+      const P = [
+        ["dim", "📐", "Dimensions", +D.larg > 0 && +D.prof > 0 && !!+m.facades && m.etages != null && m.etages !== ""],
+        ["toit", "🏠", "Toiture", !!m.toiture],
+        ["gros", "🔨", "Gros travaux", !(m.aCompleter || []).some(k => !ligneFixe(m, k))],
+        ["chauf", "🔥", "Chauffage", !!(m.chauffage || {}).souhaiteOk],
+        ["equip", "🧱", "Équipements", false],
+        ["regl", "⚙️", "Réglages", false],
+      ];
+      const act = P.some(x => x[0] === techP[m.id]) ? techP[m.id] : "dim", i = P.findIndex(x => x[0] === act), suiv = P[i + 1];
+      const corps = act === "dim" ? blocDimensions(m) : act === "toit" ? blocToiture(m) : act === "gros" ? blocGrosTravaux(m)
+        : act === "chauf" ? `<section class="carte">
       <h2>Le chauffage${icQ((m.depuisPhoto || {}).chauffage)}</h2>
       ${blocChauffage(m.chauffage, "data-mchf", (m.pieces || []).length > 0)}
       ${chf.notes.map(t => `<p class="mu petit-t">• ${esc(t)}</p>`).join("")}
       ${b.lignes.filter(l => l.src === "chauffage").map(l => `<div class="ligne"><span>${esc(R.postes[l.k].n)} ${l.q > 1 ? `× ${nombre(l.q)}` : ""}</span><b>${l.fiab ? euros(l.total[1], 10) : ""}</b></div>`).join("")}
       ${(m.pieces || []).length ? blocEmetteursPieces(m, chf) : ""}
-    </section>
-
-    <section class="carte">
+    </section>`
+        : act === "equip" ? `<section class="carte">
       <h2>Structure, toiture et équipements</h2>
       
       ${grpFixes}
-    </section>
-
-        <details class="carte reglages" data-ouvert="${m.id}:reglages" ${ouverts.has(`${m.id}:reglages`) ? "open" : ""}>
-          <summary><h2>⚙️ Réglages du calcul</h2><small class="mu">TVA, pose, container, état du support</small></summary>
-          <div class="champs">
+    </section>`
+        : `<section class="carte"><div class="champs">
             <div class="ligne"><span>TVA sur les travaux par un artisan</span><b>${b.rate} %</b></div>
             <small class="mu">${b.rate === 6 ? "6 % : logement de plus de 10 ans, rénovation facturée par l'entrepreneur (conditions à vérifier avec lui)." : "21 % : logement de moins de 10 ans."}</small>
             ${hyp}
-          </div>
-        </details>
+          </div></section>`;
+      return `<nav class="tech-ico" aria-label="Parties de la technique">${P.map(([k, ic, t, ok]) => `<button class="${k === act ? "on" : ""} ${ok ? "ok" : ""}" data-action="tech-p" data-p="${k}" aria-pressed="${k === act}"><span class="ti">${ic}</span><small>${t}</small>${ok ? `<i class="tok">✓</i>` : ""}</button>`).join("")}</nav>
+      <div class="tech-panneau">${corps}</div>
+      ${suiv ? `<p class="tech-suiv"><button class="btn sec" data-action="tech-p" data-p="${suiv[0]}">Suivant : ${suiv[1]} ${suiv[2]} →</button></p>` : ""}`;
+    })()}
     </details>
     ${blocApresVisite(m)}` : ""}
       ${suivant("artisans", "👷 Contacter un artisan")}`;
@@ -2157,11 +2164,11 @@ function donneesManquantes(m) {
   if (sansSurf.length) L.push(["Surface au sol : " + sansSurf.map(p => p.nom).join(", "), `href="#/maison/${m.id}/piece/${sansSurf[0].id}"`]);
   const aChoisir = P.filter(p => (p.sOn || p.chOn || p.pOn) && !p.vu);
   if (aChoisir.length) L.push(["Choisir les matériaux (carrelage ou parquet, type de châssis…)", `href="#/maison/${m.id}/piece/${aChoisir[0].id}"`, aChoisir.map(p => `<a class="puce pv-puce" href="#/maison/${m.id}/piece/${p.id}">${esc(p.nom)} ›</a>`).join("")]);
-  if (!(+D.larg > 0) || !(+D.prof > 0)) L.push(["Largeur et profondeur de la maison (pour le toit et les façades)", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}"`]);
-  if (!m.toiture) L.push(["Type de toiture", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}"`]);
+  if (!(+D.larg > 0) || !(+D.prof > 0)) L.push(["Largeur et profondeur de la maison (pour le toit et les façades)", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}" data-tp="dim"`]);
+  if (!m.toiture) L.push(["Type de toiture", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}" data-tp="toit"`]);
   const ac = (m.aCompleter || []).filter(k => !ligneFixe(m, k));
-  if (ac.length) L.push(["Quantités des gros travaux cochés : " + ac.map(k => (R.postes[k] ? R.postes[k].n : k)).join(", "), `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}"`]);
-  if (!(m.chauffage || {}).souhaiteOk && ((m.chauffage || {}).souhaite || "garder") === "garder") L.push(["Futur chauffage (garder l'actuel, gaz ou pompe à chaleur)", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}"`]);
+  if (ac.length) L.push(["Quantités des gros travaux cochés : " + ac.map(k => (R.postes[k] ? R.postes[k].n : k)).join(", "), `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}" data-tp="gros"`]);
+  if (!(m.chauffage || {}).souhaiteOk && ((m.chauffage || {}).souhaite || "garder") === "garder") L.push(["Futur chauffage (garder l'actuel, gaz ou pompe à chaleur)", `data-action="onglet-m" data-o="travaux" data-ouvrir="tech-${m.id}" data-tp="chauf"`]);
   return L;
 }
 function blocParcoursVisite(m, partie = "pendant") {
@@ -2587,6 +2594,7 @@ document.addEventListener("click", e => {
     nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "tech-p" && m) { techP[m.id] = el.dataset.p; afficher(); document.querySelector(".tech-ico")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (a === "photo-formulaire") { const x = trouver(el.dataset.id); if (!x) return; x.mode = "papier"; sauver(); location.hash = `#/maison/${x.id}/questionnaire`; return; }
   if (a === "mode-remplir" && m) { m.mode = el.dataset.mode || null; sauver(); afficher(); return; }
   if (a === "sous-art" && m) { sousArt[m.id] = el.dataset.v; afficher(); return; }
@@ -2629,6 +2637,7 @@ document.addEventListener("click", e => {
   if (a === "tarif-mode") { tarifs.mode = { ...(tarifs.mode || {}), [el.dataset.m]: el.dataset.mode }; sauverTarifs(); afficher(); return; }
   if (a === "onglet-m" && m) {
     ongletsM[m.id] = el.dataset.o;
+    if (el.dataset.tp && m) techP[m.id] = el.dataset.tp;
     if (el.dataset.ouvrir) { ouverts.add(el.dataset.ouvrir); document.querySelectorAll(`details[data-ouvert="${el.dataset.ouvrir}"]`).forEach(d => { d.open = true; }); } // lien vers une partie repliée : on l'ouvre
     afficher();
     const cible = el.dataset.ouvrir && document.querySelector(`[data-ouvert="${el.dataset.ouvrir}"]`);
