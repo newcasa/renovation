@@ -1482,3 +1482,8 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .ret-pi{color:#C0392B;font-weight:700}
 .ret-avis{margin:6px 0 0;font-style:italic}
 .ret-vendeur{margin:6px 0 0;font-weight:700;color:var(--or)}
+.pret-ouvert .pt-tot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.pret-ouvert .pt-tot div{background:var(--creme);border-radius:12px;padding:8px 10px}
+.pret-ouvert .pt-tot small{display:block;color:var(--mu,#5b6b82);font-size:.8rem}
+.pret-ouvert .pt-tot b{font-size:1.15rem}
+.pret-ouvert .pt-tous{margin:4px 0 8px;font-size:.9rem}

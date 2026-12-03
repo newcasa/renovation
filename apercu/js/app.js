@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031445";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031445";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031445";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031445";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031445";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031445";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031445";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031445";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031445";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031445";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031454";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031454";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031454";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031454";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031454";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031454";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031454";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031454";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031454";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031454";
 
 let R = null;
 let maisons = lireMaisons();
@@ -651,9 +651,17 @@ function travauxPret(m, b, travauxMoy) {
   const groupes = L.sort((x, y) => GROUPES.indexOf(x.grp) - GROUPES.indexOf(y.grp)).map(z => ({ ...z, v: tous ? Math.round(travauxMoy * z.s / tous) : 0, inclus: !H.has(z.k) }));
   return { groupes, hors: tous ? Math.round(travauxMoy * ex / tous) : 0 };
 }
-function blocTravauxPret(m, tp) {
+function blocTravauxPret(m, tp, ouvert) {
   if (!tp.groupes.length) return "";
   const n = tp.groupes.filter(x => x.inclus).length, id = "pret-" + m.id;
+  if (ouvert) {
+    const dans = tp.groupes.filter(x => x.inclus).reduce((t, x) => t + x.v, 0);
+    return `<div class="pret-trav pret-ouvert">
+      <div class="pt-tot"><div><small>Dans le prêt</small><b>${euros(dans, 100)}</b></div><div><small>Payés vous-même</small><b>${euros(tp.hors, 100)}</b></div></div>
+      <p class="pt-tous"><button class="btn lien" data-action="pret-tous" data-v="1">Tout inclure</button> · <button class="btn lien" data-action="pret-tous" data-v="0">Tout retirer</button></p>
+      ${[...new Set(tp.groupes.map(x => x.grp))].map(g => `<h4 class="pt-sous">${esc(g)}</h4>${tp.groupes.filter(x => x.grp === g).map(x => `<label class="cb pt-l"><input type="checkbox" data-pret="${esc(x.k)}" ${x.inclus ? "checked" : ""}><span>${lx(x.g)} <em class="pt-src ${x.devis ? "devis" : ""}">${x.devis ? "Devis" : "Estimation"}</em></span><b class="${x.inclus ? "" : "pt-hors"}">${euros(x.v, 100)}</b></label>`).join("")}`).join("")}
+    </div>`;
+  }
   const ligne = x => `<label class="cb pt-l"><input type="checkbox" data-pret="${esc(x.k)}" ${x.inclus ? "checked" : ""}><span>${lx(x.g)} <em class="pt-src ${x.devis ? "devis" : ""}">${x.devis ? "Devis" : "Estimation"}</em></span><b class="${x.inclus ? "" : "pt-hors"}">${euros(x.v, 100)}</b></label>`;
   const grps = [...new Set(tp.groupes.map(x => x.grp))];
   return `<details class="pret-trav" data-ouvert="${id}" ${ouverts.has(id) ? "open" : ""}>
@@ -886,7 +894,7 @@ function ecranMaison(m) {
       /* Projet : 1. simulation d'offre → 2. financement (travaux pièce par pièce) → 3. le vrai coût en camembert, contour rouge = part financée par la banque */
       const ok = m.projetOk || {};
       const tpP = travauxPret(m, b, cO.travaux[1]), fP = m.fin || {}, empruntP = empruntBanque(reno ? c : cO, reno ? 0 : tpP.hors, +fP.apport || 0), mensP = mensualite(empruntP, fP.taux, fP.duree);
-      const blocs = reno ? ["fin"] : ["offre", "fin"];
+      const blocs = reno ? ["fin"] : ["offre", "pret", "fin"];
       const bloc = (id, titre, sous, resume, contenu, sansValider) => { const n = blocs.indexOf(id) + 1, v = !sansValider && !!ok[id];
         return `<section class="carte pj-bloc ${v ? "ok" : ""}" id="pj-${id}">
           <div class="pj-tete"><span class="pv-n">${v ? "✓" : n}</span><div><b>${titre}</b><small class="mu">${v ? resume : sous}</small></div>${v ? `<button class="btn lien" data-action="pj-ok" data-k="${id}" data-v="0">Modifier</button>` : ""}</div>
@@ -961,6 +969,9 @@ function ecranMaison(m) {
           <details class="corriger"><summary>Corriger le prix demandé</summary><label>Prix demandé (€)<input type="number" min="0" inputmode="numeric" data-f="prix" value="${esc(m.prix)}"></label></details>
         </section>
 `, true)}
+    ${reno ? "" : (() => { const tp = travauxPret(m, b, cO.travaux[1]), nIn = tp.groupes.filter(x => x.inclus).length;
+      return bloc("pret", "🛠️ Travaux dans le prêt", "Choisissez les travaux que la banque finance", `${nIn} sur ${tp.groupes.length} · ${euros(cO.travaux[1] - tp.hors, 100)} dans le prêt`,
+        tp.groupes.length ? blocTravauxPret(m, tp, true) : `<p class="mu">Aucun travail encodé.</p><p><button class="btn sec" data-action="onglet-m" data-o="travaux">Remplir la maison →</button></p>`); })()}
     ${bloc("fin", "🏦 Comment financer ?", "Apport, travaux dans le prêt, mensualité et aides", `À emprunter ${euros(empruntP, 100)}${mensP ? ` · ${euros(mensP)} / mois` : ""}`, reno ? (c.travaux[1] ? blocFinancerRenovation(m, b, c, true) : aides()) : `
         ${(() => {
           /* le financement : mêmes valeurs que le dossier pour la banque */
@@ -970,7 +981,7 @@ function ecranMaison(m) {
           return `<section class="carte">
           <h2>Simulation de financement</h2>
           <div class="champs">
-            ${blocTravauxPret(m, tp)}
+            ${tp.hors ? `<div class="ligne"><span>Travaux payés vous-même</span><b>${euros(tp.hors, 100)}</b></div>` : ""}
             ${ch("apport", `${lx("Apport")} personnel`, "€", "ex. 40000")}
             <div class="ligne"><span>Montant à emprunter</span><b>${euros(emprunt, 100)}</b></div>
             ${alerteQuotite(cO, tp.hors, apport)}
@@ -2577,6 +2588,11 @@ document.addEventListener("click", e => {
     let pc = (m.pieces || []).find(x => memeNom(x.nom, nom));
     if (!pc) { ajouterPieceNommee(m, nom); pc = m.pieces[m.pieces.length - 1]; sauver(); }
     location.hash = `#/maison/${m.id}/piece/${pc.id}`; return;
+  }
+  if (a === "pret-tous" && m) {
+    const b = calculerBudget(R, m), X = +m.offre > 0 ? coutTotal({ ...m, prix: +m.offre }, b) : coutTotal(m, b);
+    m.fin = { ...(m.fin || {}), horsPret: el.dataset.v === "1" ? [] : travauxPret(m, b, X.travaux[1]).groupes.map(x => x.k) };
+    sauver(); afficher(); return;
   }
   if (a === "annonce-favori") { creerFavori(+el.dataset.annonce); afficher(); return; }
   if (a === "pi-ouvrir") { piOuvert = +el.dataset.annonce; afficher(); return; }
