@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031630";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031630";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031630";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031630";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031630";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031630";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031630";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031630";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031630";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031630";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031639";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031639";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031639";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031639";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031639";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031639";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031639";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031639";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031639";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031639";
 
 let R = null;
 let maisons = lireMaisons();
@@ -89,7 +89,8 @@ const annoncesFiltrees = () => ANNONCES.filter(a => (!FA.co || a.co === FA.co) &
 function blocAnnonces() {
   const L = annoncesFiltrees()
     .sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
-  const tous = ANNONCES.slice().sort((x, y) => (y.boost ? 1 : 0) - (x.boost ? 1 : 0));
+  /* carrousel : seulement les annonces que les agences ont payées pour être mises en avant */
+  const tous = ANNONCES.filter(a => a.boost);
   const carte = a => {
     const m = maisonDeAnnonce(a.id), g = AGENCES[a.ag];
     let vrai = "";
@@ -109,14 +110,14 @@ function blocAnnonces() {
   const communes = [...new Set(ANNONCES.map(a => a.co))].sort();
   const sel = (k, t, opts) => `<label class="an-sel">${t}<select data-af="${k}"><option value="">Toutes</option>${opts.map(([v, l]) => `<option value="${v}" ${String(FA[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   return `<h2 id="annonces">Choisissez une maison à visiter</h2>
-    <div class="an-car-box">
+    ${tous.length ? `<div class="an-car-box">
       <div class="an-car" id="an-car">${tous.map((a, i) => `<a class="an-slide" href="#/annonce/${a.id}" aria-label="${esc(a.t)}">
         <img src="${a.photo}" alt="" loading="${i < 2 ? "eager" : "lazy"}">
-        ${a.boost ? `<span class="an-tag or">★ Mise en avant</span>` : `<span class="an-tag">${esc(ETATS[a.e].t)}</span>`}
+        <span class="an-tag">${esc(ETATS[a.e].t)}</span>
         <span class="an-slide-t"><b>${euros(a.p)}</b><span>${esc(a.t)}</span><small>${esc(a.co)} · ${a.m2} m² · ${a.ch} ch.</small></span></a>`).join("")}</div>
       <button class="an-car-fl g" data-action="car" data-d="-1" aria-label="Annonce précédente">‹</button><button class="an-car-fl d" data-action="car" data-d="1" aria-label="Annonce suivante">›</button>
-      <span class="an-car-nb">${tous.length} annonces</span>
-    </div>
+      <span class="an-car-nb">★ Mises en avant</span>
+    </div>` : ""}
     <div class="an-vues" role="tablist" aria-label="Rechercher">
       <button class="an-vue ${vueA === "carte" ? "on" : ""}" data-action="vue-annonces" data-v="carte" role="tab" aria-selected="${vueA === "carte"}"><span>🗺️</span><b>Sur la carte</b><small>Les prix affichés à l'adresse</small></button>
       <button class="an-vue ${vueA === "liste" ? "on" : ""}" data-action="vue-annonces" data-v="liste" role="tab" aria-selected="${vueA === "liste"}"><span>📋</span><b>En liste</b><small>Les annonces en photos</small></button>

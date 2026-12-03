@@ -80,9 +80,9 @@ export const ANNONCES_PHOTOS = [
  { id: 104, t: "Charmante maison mitoyenne au Val Saint-Lambert", co: "Seraing", q: "Val Saint-Lambert", p: 175000, m2: 130, ch: 3, sdb: 1, te: 210, an: 1955, ty: "mitoyenne", e: "renover", ag: "immorenos" },
  { id: 105, t: "Charmante maison mitoyenne avec garage à rénover", co: "Seraing", q: "Quartier calme et résidentiel", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1955, ty: "mitoyenne", e: "renover", ag: "immorenos" },
  { id: 106, t: "Maison de maître à rénover", co: "Seraing", q: "Vue sur la vallée", p: 120000, m2: 310, ch: 4, sdb: 3, te: 1500, an: 1900, ty: "mitoyenne", e: "lourde", ag: "immorenos", boost: true },
- { id: 107, t: "Maison de campagne à rénover", co: "Awans", q: "Campagne, vue sur la vallée mosane", p: 195000, m2: 280, ch: 4, sdb: 2, te: 2200, an: 1880, ty: "fermette", e: "lourde", ag: "immorenos" },
+ { id: 107, boost: true, t: "Maison de campagne à rénover", co: "Awans", q: "Campagne, vue sur la vallée mosane", p: 195000, m2: 280, ch: 4, sdb: 2, te: 2200, an: 1880, ty: "fermette", e: "lourde", ag: "immorenos" },
  { id: 108, t: "Maison mitoyenne avec garage à moderniser", co: "Seraing", q: "Emplacement calme et central", p: 175000, m2: 120, ch: 3, sdb: 1, te: 210, an: 1955, ty: "semi", e: "renover", ag: "immorenos" },
- { id: 109, t: "Maison seraingienne de style Art déco", co: "Seraing", q: "Situation calme et centrale", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1925, ty: "semi", e: "renover", ag: "immorenos" },
+ { id: 109, boost: true, t: "Maison seraingienne de style Art déco", co: "Seraing", q: "Situation calme et centrale", p: 198000, m2: 145, ch: 4, sdb: 2, te: 240, an: 1925, ty: "semi", e: "renover", ag: "immorenos" },
 ].map((a, i) => ({ ...a, photo: `../annonce-banniere-0${i + 1}.jpg`, fiche: `../annonce-fiche-0${i + 1}.jpg`, peb: null }));
 
 /* position approximative de chaque annonce (centre du quartier, l'adresse exacte n'est pas publiée) */
