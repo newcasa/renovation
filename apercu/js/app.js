@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031401";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031401";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031401";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031401";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031401";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031401";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031401";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031401";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031401";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031401";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031410";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031410";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031410";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031410";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031410";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031410";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031410";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031410";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031410";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031410";
 
 let R = null;
 let maisons = lireMaisons();
@@ -219,7 +219,7 @@ function blocPiecesVente(v) {
           <label class="large">Remarque<input data-vp="${x.id}:note" value="${esc(x.note || "")}" placeholder="Ex. : parquet chêne, cuisine de 2019"></label>
         </div>
         ${F.length ? `<div class="galerie">${F.map(ph => `<figure class="vignette"><a href="${ph.url}" target="_blank" rel="noopener"><img src="${ph.url}" alt="Photo : ${esc(x.nom)}" loading="lazy"></a><figcaption><button type="button" class="x" data-action="vente-suppr-photo" data-id="${ph.id}" aria-label="Supprimer la photo">✕</button></figcaption></figure>`).join("")}</div>` : ""}
-        <p class="vt-p-actions"><label class="btn sec btn-photo">📷 Photos de la pièce<input type="file" accept="image/*" capture="environment" multiple data-vtphoto="${x.id}" hidden></label>
+        <p class="vt-p-actions"><button type="button" class="btn sec btn-photo" data-action="rafale-vente" data-id="${x.id}">📷 Prendre des photos</button>
         <button type="button" class="btn" data-action="vente-valider-piece">✓ Valider la pièce</button></p></div>`; };
   const resume = x => { const n = photosP(x).length, et = [["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => `${t} : ${etatVt(x[f])}`);
     return `<div class="vt-piece vt-fait"><button type="button" class="vt-p-ouvrir" data-action="vente-ouvrir-piece" data-id="${x.id}"><b>✓ ${esc(x.nom)}</b><small class="mu">${[+x.m2 ? `${nombre(+x.m2)} m²` : "", ...et, n ? `📷 ${n}` : ""].filter(Boolean).join(" · ") || "à compléter"}</small><span class="vt-mod">Modifier</span></button></div>`; };
@@ -1037,7 +1037,7 @@ function corpsPiece(m, pc) {
       const P = photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom));
       return `<section class="carte rubrique"><div class="rb-tete"><span class="rb-ico">📷</span><h2>Photos</h2><small class="mu">${P.length ? `${P.length} photo${P.length > 1 ? "s" : ""}` : "aucune photo"}</small></div>
         ${P.length ? `<div class="galerie">${P.map(p => vignette(m, p)).join("")}</div>` : ""}
-        <p>${boutonPhoto(`📷 Ajouter une photo de « ${esc(pc.nom)} »`, pc.nom)}</p></section>`;
+        <p><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button></p></section>`;
     })()}
 
 `;
@@ -1433,8 +1433,8 @@ const vignette = (m, p) => `<figure class="vignette"><a href="${p.url}" target="
 
 /* ---------- viseur intégré : photos en rafale, sans valider chaque photo ---------- */
 const camera = { flux: null, erreur: "" };
-async function ouvrirCamera() {
-  const v = document.getElementById("viseur");
+async function ouvrirCamera(id = "viseur") {
+  const v = document.getElementById(id);
   if (!v) return;
   try {
     if (!camera.flux) {
@@ -1445,7 +1445,7 @@ async function ouvrirCamera() {
     await v.play().catch(() => {});
   } catch (e) {
     camera.erreur = "La caméra n'est pas accessible dans l'appli (autorisation refusée ou appareil non compatible). Utilisez l'appareil photo du téléphone :";
-    afficher();
+    if (id === "rf-viseur") dessinerRafale(); else afficher();
   }
 }
 function fermerCamera() {
@@ -1474,6 +1474,75 @@ async function declencher(m) {
   if (mini) mini.insertAdjacentHTML("afterbegin", `<img src="${url}" alt="">`);
 }
 
+/* ---------- appareil photo intégré, en plein écran : 1, 2, 3 photos, puis pièce suivante, sans quitter l'appli ---------- */
+const rafale = { cible: null };
+const photosCible = c => (photosCache[c.mid] || []).filter(p => (c.exact ? p.nomPiece === c.cle : memeNom(p.nomPiece, c.cle)));
+function dessinerRafale(choixNom) {
+  let el = document.getElementById("rafale");
+  const c = rafale.cible;
+  if (!c) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "rafale"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Appareil photo"); document.body.appendChild(el); }
+  const P = photosCible(c), noms = choixNom ? c.noms() : [];
+  el.innerHTML = `<div class="rf-haut"><div><small>Pièce en cours</small><b>${esc(c.titre)}</b></div><span class="rf-compte" id="rf-compte">${P.length} photo${P.length > 1 ? "s" : ""}</span><button class="rf-x" data-action="rf-fin" aria-label="Fermer">✕</button></div>
+    ${choixNom ? `<div class="rf-nom"><label>Nom de la pièce suivante<select id="rf-np">${noms.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select></label>
+        <button class="btn" data-action="rf-creer">Commencer cette pièce →</button><button class="btn lien rf-lien" data-action="rf-annuler-nom">← Revenir à « ${esc(c.titre)} »</button></div>`
+      : camera.erreur ? `<div class="rf-nom"><p>${esc(camera.erreur)}</p><label class="btn">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-rf-fichier hidden></label></div>`
+      : `<div class="rf-viseur"><video id="rf-viseur" playsinline muted autoplay></video><div class="flash" id="rf-flash"></div></div>`}
+    <div class="rf-bas">
+      <div class="rf-mini" id="rf-mini">${P.slice(-8).reverse().map(p => `<img src="${p.url}" alt="">`).join("")}</div>
+      ${choixNom ? "" : `<div class="rf-boutons"><button class="btn sec" data-action="rf-suivante">Pièce suivante →</button>
+        ${camera.erreur ? "" : `<button class="declencheur" data-action="rf-declic" aria-label="Prendre la photo"><span></span></button>`}
+        <button class="btn" data-action="rf-fin">✓ Terminé</button></div>`}
+    </div>`;
+  document.documentElement.classList.add("rf-ouvert");
+  if (!choixNom && !camera.erreur) ouvrirCamera("rf-viseur");
+}
+function ouvrirRafale(cible) { photosDe({ id: cible.mid }); camera.erreur = ""; rafale.cible = cible; dessinerRafale(); }
+function fermerRafale(sansSuite) {
+  const c = rafale.cible; if (!c) return;
+  rafale.cible = null; fermerCamera(); camera.erreur = "";
+  document.documentElement.classList.remove("rf-ouvert"); dessinerRafale();
+  if (!sansSuite && c.fin) c.fin(); else afficher();
+}
+async function enregistrerRafale(blob) {
+  const c = rafale.cible; if (!c) return;
+  const p = await ajouterPhoto(c.mid, c.cle, blob), url = URL.createObjectURL(p.blob);
+  (photosCache[c.mid] = photosCache[c.mid] || []).push({ ...p, url });
+  const n = photosCible(c).length, compte = document.getElementById("rf-compte"), mini = document.getElementById("rf-mini");
+  if (compte) compte.textContent = `${n} photo${n > 1 ? "s" : ""}`;
+  if (mini) mini.insertAdjacentHTML("afterbegin", `<img src="${url}" alt="">`);
+}
+async function declicRafale() {
+  const v = document.getElementById("rf-viseur");
+  if (!v || !v.videoWidth) return;
+  const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement("canvas");
+  cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+  cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
+  const f = document.getElementById("rf-flash");
+  if (f) { f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); }
+  if (navigator.vibrate) navigator.vibrate(30);
+  enregistrerRafale(await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.82))).catch(() => alert("La photo n'a pas pu être enregistrée sur cet appareil."));
+}
+function rafaleSuivante() {
+  const c = rafale.cible; if (!c) return;
+  const x = c.suivante();
+  if (x) { Object.assign(c, x); dessinerRafale(); } else { fermerCamera(); dessinerRafale(true); }
+}
+/* cibles : une pièce d'une maison, une pièce de « Je vends » */
+function ciblePieceMaison(m, pc) {
+  return { mid: m.id, cle: pc.nom, titre: pc.nom, pid: pc.id,
+    suivante() { const P = m.pieces || [], i = P.findIndex(x => x.id === this.pid), x = P[i + 1]; return x ? { cle: x.nom, titre: x.nom, pid: x.id } : null; },
+    noms: () => nomsPieces(m).types,
+    creer(nom) { ajouterPieceNommee(m, nom); sauver(); const x = m.pieces[m.pieces.length - 1]; return { cle: x.nom, titre: x.nom, pid: x.id }; },
+    fin() { const h = `#/maison/${m.id}/piece/${this.pid}`; if (location.hash !== h) location.hash = h; else afficher(); } };
+}
+function ciblePieceVente(x) {
+  return { mid: VM.id, cle: x.id, titre: x.nom, pid: x.id, exact: true,
+    suivante() { const P = vente.pieces || [], i = P.findIndex(y => y.id === this.pid), y = P[i + 1]; return y ? { cle: y.id, titre: y.nom, pid: y.id } : null; },
+    noms: () => PIECES_QUESTIONNAIRE.map(y => y[0]).filter(n => n !== "Autre :" && !(vente.pieces || []).some(y => memeNom(y.nom, n))),
+    creer(nom) { const y = { id: nouvelId(), nom, m2: null, sol: "", murs: "", plafond: "", chassis: "", note: "" }; vente.pieces = [...(vente.pieces || []), y]; ecrire("valou_vente", vente); return { cle: y.id, titre: y.nom, pid: y.id }; },
+    fin() { vtEdit = this.pid; afficher(); } };
+}
 function ecranPhotos(m) {
   const P = photosDe(m);
   if (visite.maisonId !== m.id) visite = { maisonId: m.id, nom: "", saisie: true };
@@ -2286,7 +2355,7 @@ function afficher() {
   else if (mp && trouver(mp[1]) && (trouver(mp[1]).pieces || []).some(p => p.id === mp[2])) html = ecranPiece(trouver(mp[1]), trouver(mp[1]).pieces.find(p => p.id === mp[2]));
   else if (mm && trouver(mm[1])) html = ecranMaison(trouver(mm[1]));
   else html = ecranAccueil();
-  if (!mph && camera.flux) fermerCamera(); // on quitte l'écran photos : la caméra s'éteint
+  if (!mph && camera.flux && !rafale.cible) fermerCamera(); // on quitte l'écran photos : la caméra s'éteint
   $app.innerHTML = html + fenetreSuppression();
   if (document.getElementById("viseur")) ouvrirCamera();
   afficher.dernier = h;
@@ -2394,6 +2463,18 @@ document.addEventListener("click", e => {
   if (a === "infos-ok" && m) { m.infosOk = el.dataset.v === "1"; if (m.infosOk) ouverts.delete("infos-" + m.id); else ouverts.add("infos-" + m.id); sauver(); afficher(); }
   if (a === "etape-infos" && m) { ouverts.add("infos-" + m.id); ongletsM[m.id] = "travaux"; afficher(); document.getElementById("pv-2")?.scrollIntoView({ block: "start" }); }
   if (a === "quest-papier" && m) { m.questImprime = true; sauver(); }
+  if (a === "rafale-piece" && m) { const pc = (m.pieces || []).find(x => x.id === el.dataset.id); if (pc) ouvrirRafale(ciblePieceMaison(m, pc)); return; }
+  if (a === "rafale-vente") { capterVente(); ecrire("valou_vente", vente); const x = (vente.pieces || []).find(y => y.id === el.dataset.id); if (x) ouvrirRafale(ciblePieceVente(x)); return; }
+  if (a === "rf-declic") { declicRafale(); return; }
+  if (a === "rf-suivante") { rafaleSuivante(); return; }
+  if (a === "rf-fin") { fermerRafale(); return; }
+  if (a === "rf-annuler-nom") { dessinerRafale(); return; }
+  if (a === "rf-creer") {
+    let nom = (document.getElementById("rf-np") || {}).value;
+    if (nom === "__autre") nom = (prompt("Nom de la pièce") || "").trim();
+    if (!nom || !rafale.cible) return;
+    Object.assign(rafale.cible, rafale.cible.creer(nom)); dessinerRafale(); return;
+  }
   if (a === "vente-nom-piece") { capterVente(); vtEdit = "__nom"; afficher(); return; }
   if (a === "vente-annuler-nom") { capterVente(); vtEdit = null; afficher(); return; }
   if (a === "vente-ajout-piece") {
@@ -2724,7 +2805,7 @@ document.addEventListener("submit", e => {
   location.hash = `#/maison/${m.id}`;
 });
 
-window.addEventListener("hashchange", () => { aSupprimer = null; afficher(); });
+window.addEventListener("hashchange", () => { aSupprimer = null; if (rafale.cible) { rafale.cible = null; fermerCamera(); document.documentElement.classList.remove("rf-ouvert"); dessinerRafale(); } afficher(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && aSupprimer) { aSupprimer = null; afficher(); } });
 
 Promise.all([chargerReferences(), fetch(DEMO_DIR + "maison-demo.json", { cache: "no-cache" }).then(r => (r.ok ? r.json() : null)).catch(() => null)])
@@ -2756,4 +2837,9 @@ document.addEventListener("change", e => {
   const [id, f] = d.split(":"), x = (vente.pieces || []).find(y => y.id === id); if (!x) return;
   x[f] = f === "m2" ? (e.target.value === "" ? null : +e.target.value) : e.target.value;
   capterVente(); ecrire("valou_vente", vente);
+});
+/* appareil photo intégré : repli sur l'appareil du téléphone */
+document.addEventListener("change", e => {
+  if (!e.target.matches || !e.target.matches("[data-rf-fichier]") || !rafale.cible) return;
+  Promise.all([...(e.target.files || [])].map(f => enregistrerRafale(f))).catch(() => alert("La photo n'a pas pu être enregistrée sur cet appareil."));
 });
