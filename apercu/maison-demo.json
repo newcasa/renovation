@@ -1,5 +1,5 @@
 {
- "version": 10,
+ "version": 11,
  "note": "Maisons FICTIVES pour la démonstration. À remplacer par de vraies maisons (mêmes champs). Seules les caractéristiques et les quantités sont ici : tous les prix viennent des références Valou.",
  "maisons": [
   {
@@ -74,7 +74,9 @@
      "hn": 2,
      "mpe": true,
      "pOn": true,
-     "pT": "peinture"
+     "pT": "peinture",
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "cuisine",
@@ -91,7 +93,9 @@
      "hn": 1,
      "mpe": true,
      "pOn": true,
-     "pT": "peinture"
+     "pT": "peinture",
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "sdb",
@@ -109,7 +113,9 @@
      "chN": 1,
      "hc": "ra",
      "hr": true,
-     "hn": 1
+     "hn": 1,
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "wc",
@@ -118,7 +124,8 @@
      "sol": 2,
      "wi": [
       "sp"
-     ]
+     ],
+     "vu": true
     },
     {
      "id": "hall",
@@ -130,7 +137,9 @@
      "chN": 1,
      "hc": "ra",
      "hr": true,
-     "hn": 1
+     "hn": 1,
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "ch1",
@@ -148,7 +157,9 @@
      "chN": 1,
      "hc": "ra",
      "hr": true,
-     "hn": 1
+     "hn": 1,
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "ch2",
@@ -166,7 +177,9 @@
      "chN": 1,
      "hc": "ra",
      "hr": true,
-     "hn": 1
+     "hn": 1,
+     "vu": true,
+     "chT": "pvc"
     },
     {
      "id": "ch3",
@@ -184,14 +197,34 @@
      "chN": 1,
      "hc": "ra",
      "hr": true,
-     "hn": 1
+     "hn": 1,
+     "vu": true,
+     "chT": "pvc"
     }
    ],
    "chauffage": {
     "actuel": "mazout",
-    "souhaite": "gaz"
+    "souhaite": "gaz",
+    "souhaiteOk": true
    },
-   "peb": "G"
+   "peb": "G",
+   "toitDim": {
+    "larg": 8,
+    "prof": 10
+   },
+   "toiture": "batiere",
+   "illus": {
+    "ty": "semi",
+    "e": "renover",
+    "hue": 1
+   },
+   "fin": {
+    "apport": 85000,
+    "taux": 3.2,
+    "duree": 25
+   },
+   "mode": "appli",
+   "infosOk": true
   },
   {
    "nom": "Rue de la Station 52",
@@ -228,7 +261,8 @@
      "mpe": true,
      "pOn": true,
      "pT": "peinture",
-     "hc": "ra"
+     "hc": "ra",
+     "vu": true
     },
     {
      "id": "hall",
@@ -236,7 +270,8 @@
      "type": "standard",
      "sol": 15,
      "mpe": true,
-     "hc": "ra"
+     "hc": "ra",
+     "vu": true
     },
     {
      "id": "chambres",
@@ -247,7 +282,8 @@
      "sT": "parquet",
      "mpe": true,
      "mMe": true,
-     "hc": "ra"
+     "hc": "ra",
+     "vu": true
     },
     {
      "id": "wc",
@@ -256,14 +292,33 @@
      "sol": 2,
      "wi": [
       "mb"
-     ]
+     ],
+     "vu": true
     }
    ],
    "chauffage": {
     "actuel": "gaz",
-    "souhaite": "garder"
+    "souhaite": "garder",
+    "souhaiteOk": true
    },
-   "peb": "C"
+   "peb": "C",
+   "toitDim": {
+    "larg": 11,
+    "prof": 10
+   },
+   "toiture": "croupe",
+   "illus": {
+    "ty": "villa",
+    "e": "bon",
+    "hue": 3
+   },
+   "fin": {
+    "apport": 85000,
+    "taux": 3.2,
+    "duree": 25
+   },
+   "mode": "appli",
+   "infosOk": true
   },
   {
    "nom": "Ma maison, rue du Pont 8",

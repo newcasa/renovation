@@ -1494,3 +1494,4 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .an-map{height:260px!important}
 @media (min-width:900px){.an-map{height:340px!important}}
 .an-mode small.mu{margin-top:-4px}.an-conseil{line-height:1.35}
+.fav-prix{font-size:.78rem;color:var(--bordeaux)}.fav-p small{font-size:.7rem;font-weight:600;color:var(--bordeaux)}

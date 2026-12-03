@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031623";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031623";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031623";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031623";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031623";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031623";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031623";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031623";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031623";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031623";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031630";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031630";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031630";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031630";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031630";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031630";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031630";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031630";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031630";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031630";
 
 let R = null;
 let maisons = lireMaisons();
@@ -193,9 +193,9 @@ function creerFavori(id) {
 function vignetteFavori(m) {
   const b = calculerBudget(R, m), c = coutTotal(m, b), a = m.annonceId ? ANNONCES.find(x => x.id === m.annonceId) : null;
   const ph = photosDe(m)[0];
-  const img = a && a.photo ? `<img src="${a.photo}" alt="" loading="lazy">` : ph ? `<img src="${ph.url}" alt="" loading="lazy">` : house({ ty: "mitoyenne", e: m.etat, id: 900, hue: (m.nom || "").length });
+  const img = a && a.photo ? `<img src="${a.photo}" alt="" loading="lazy">` : ph ? `<img src="${ph.url}" alt="" loading="lazy">` : house(m.illus ? { ...m.illus, id: 900 + (m.illus.hue || 0) } : { ty: "mitoyenne", e: m.etat, id: 900, hue: (m.nom || "").length });
   return `<div class="fav"><a href="#/maison/${m.id}"><div class="fav-ph">${img}</div>
-    <div class="fav-t"><b>${esc(m.nom || "Maison sans nom")}</b><small class="mu">${esc(m.commune || "")}</small><span class="fav-p">${euros(c.total[1], 100)}</span></div></a>
+    <div class="fav-t"><b>${esc(m.nom || "Maison sans nom")}</b><small class="mu">${esc(m.commune || "")}</small><small class="fav-prix">Prix ${euros(c.prix)}</small><span class="fav-p"><small>Vrai coût</small> ${euros(c.total[1], 100)}</span></div></a>
     <button class="fav-x" data-action="suppr-demande" data-id="${m.id}" aria-label="Retirer ${esc(m.nom || "cette maison")} des favoris">✕</button></div>`;
 }
 function blocFavoris(L) {
@@ -2917,6 +2917,9 @@ Promise.all([chargerReferences(), fetch(DEMO_DIR + "maison-demo.json", { cache: 
     if (!vu && DEMO && !maisons.some(m => m.demo)) chargerDemo();
     /* maisons de démonstration d'une ancienne version (enregistrées sur l'appareil) : remplacées par la version actuelle */
     else if (DEMO && maisons.some(m => m.demo && m.demoVersion !== DEMO.version)) chargerDemo();
+    /* nouvelle version des modèles de présentation : ils reviennent une fois, même s'ils avaient été retirés */
+    else if (DEMO && !maisons.some(m => m.demo)) { let v = null; try { v = localStorage.getItem(cle("valou_demo_version")); } catch (e) {} if (String(v) !== String(DEMO.version)) chargerDemo(); }
+    try { if (DEMO) localStorage.setItem(cle("valou_demo_version"), String(DEMO.version)); } catch (e) {}
     afficher();
   })
   .catch(() => { $app.innerHTML = `<main><div class="alerte">Impossible de charger les prix de référence. Vérifiez la connexion et rechargez la page.</div></main>`; });
