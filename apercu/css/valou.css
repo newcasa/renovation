@@ -1463,3 +1463,22 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .fav-t small{font-size:.78rem}
 .fav-p{font-weight:800;color:var(--or);font-size:.95rem}
 .fav-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;font-size:.8rem}
+/* annonce : favoris / pas intéressé */
+.an-choix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.an-choix .btn{flex:1 1 auto}
+.an-fav-on{font-weight:800;color:var(--or)}
+.an-pi-ok span{font-weight:600}
+.an-pi{margin:12px 0;padding:12px 14px;border:1px solid var(--bord);border-radius:14px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.an-pi-raisons{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+.an-pi label:not(.cb){display:flex;flex-direction:column;gap:4px;font-weight:600}
+/* espace agence : retours des acheteurs */
+.ret-chiffres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.ret-chiffres b{display:block;font-size:1.5rem}
+.ret-raisons{display:flex;flex-wrap:wrap;gap:6px}
+.ret-tete{display:flex;gap:10px;align-items:center}
+.ret-tete img{width:72px;height:54px;object-fit:cover;border-radius:8px}
+.ret-tete div{display:flex;flex-direction:column}
+.ret-ligne{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 0;font-size:.9rem}
+.ret-pi{color:#C0392B;font-weight:700}
+.ret-avis{margin:6px 0 0;font-style:italic}
+.ret-vendeur{margin:6px 0 0;font-weight:700;color:var(--or)}

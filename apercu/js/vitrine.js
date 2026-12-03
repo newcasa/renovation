@@ -1,9 +1,9 @@
 /* Valou — écrans de présentation : Professionnels, Notre moteur, Feuille de route.
    Les écrans « Professionnels » sont des simulations : ils montrent ce que reçoit chaque professionnel,
    à partir des maisons encodées dans le prototype. */
-import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612031428";
-import { RACINE, img } from "./chemins.js?v=202612031428";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031428";
+import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612031436";
+import { RACINE, img } from "./chemins.js?v=202612031436";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031436";
 
 /* ---------- métiers : quels postes reçoit chaque artisan ---------- */
 /* une partie du projet : un poste dans une pièce (ou pour toute la maison) */
@@ -190,7 +190,7 @@ export function ecranPro(ctx, onglet, metier) {
       av: ["Visible sur les projets des maisons de votre zone", "Vos types de matériaux, services, coordonnées et horaires mis en avant", "Des clients avec un chantier déjà chiffré", "Aucune offre à envoyer : les clients viennent à vous"] },
     { id: "courtier", t: "Je suis courtier ou banque", ico: "🏦", d: "Recevoir des dossiers de crédit complets : achat, notaire et travaux (licence Valou Pro, forfait fixe).", tabs: [["courtier", "Dossiers reçus"]],
       av: ["Un dossier complet : achat, notaire, travaux poste par poste", "Moins de temps à reconstituer le budget du client", "Le PEB et les travaux énergétiques déjà identifiés"] },
-    { id: "agence", t: "Je suis une agence", ico: "🏠", d: "Le rapport « vrai coût, travaux compris » à votre logo, pour vos annonces et vos acheteurs.", tabs: [["agence", "Mon annonce"]],
+    { id: "agence", t: "Je suis une agence", ico: "🏠", d: "Le rapport « vrai coût, travaux compris » à votre logo, pour vos annonces et vos acheteurs.", tabs: [["agence", "Mon annonce"], ["retours", "Retours des acheteurs"]],
       av: ["Le vrai coût, travaux compris, à votre logo (licence Valou Pro)", "À joindre à vos annonces et à remettre aux acheteurs", "Des acheteurs qui osent visiter les maisons à rénover"] },
   ];
   if (!onglet) {
@@ -208,7 +208,8 @@ export function ecranPro(ctx, onglet, metier) {
   const L = maisons.map(m => { const b = calculerBudget(R, m); return { m, b, c: coutTotal(m, b) }; });
   let corps = "";
 
-  if (onglet === "artisan") {
+  if (onglet === "retours") corps = ctx.retours ? ctx.retours() : "";
+  else if (onglet === "artisan") {
     const M = METIERS.find(x => x.id === metier) || METIERS[0];
     /* si le client n'a envoyé qu'une partie (ex. le séjour mais pas la salle de bain), l'artisan ne reçoit que cette partie */
     const partiesEnvoyees = (x, p) => {

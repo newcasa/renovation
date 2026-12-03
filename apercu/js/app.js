@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031428";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031428";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031428";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031428";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031428";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031428";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031428";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031428";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031428";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031428";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031436";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031436";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031436";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031436";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031436";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031436";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031436";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031436";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031436";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031436";
 
 let R = null;
 let maisons = lireMaisons();
@@ -125,6 +125,9 @@ function blocAnnonces() {
     <p class="mu petit-t an-note">Annonces Immo-Renos. Artisans et autres professionnels fictifs.</p>`;
 }
 let VIS = null; // demandes de visite, par annonce
+let PI = null; // annonces « pas intéressé », avec les raisons, vues par l'agence
+let piOuvert = null; // annonce dont le formulaire « pas intéressé » est ouvert
+const RAISONS_PI = ["Prix trop élevé", "Trop de travaux", "Emplacement", "Surface ou nombre de chambres", "Pas d'extérieur", "Autre"];
 function ecranAnnonce(a) {
   const m = maisonDeAnnonce(a.id), g = AGENCES[a.ag], v = VIS[a.id];
   let vrai = "";
@@ -138,6 +141,7 @@ function ecranAnnonce(a) {
       <p class="mu">${esc(a.co)} · ${esc(a.q)}</p>
       <div class="an-faits2"><div><small>Prix</small><b>${euros(a.p)}</b></div><div><small>Surface</small><b>${a.m2} m²</b></div><div><small>Chambres</small><b>${a.ch}</b></div><div><small>Salles de bain</small><b>${a.sdb || 1}</b></div>${a.te ? `<div><small>Jardin</small><b>${nombre(a.te)} m²</b></div>` : ""}<div><small>État</small><b>${esc(ETATS[a.e].t)}</b></div></div>
       <p class="an-ag"><i style="background:${g.c}">${esc(g.i)}</i>${esc(g.n)}${a.fiche ? ` · <a href="${a.fiche}" target="_blank" rel="noopener">Voir la fiche complète</a>` : ""}</p>
+      ${blocChoixAnnonce(a, m)}
       ${vrai}
     </div><div>
       ${etape(1, "Maintenant", "Demander une visite", v ? "fait" : "actif", v
@@ -147,7 +151,7 @@ function ecranAnnonce(a) {
             <label>Votre téléphone<input name="tel" type="tel" inputmode="tel" placeholder="04 … ou 04xx …" required></label>
             <label class="large">Un message pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je viendrai avec un artisan."></textarea></label>
           </div><button class="btn" type="submit">📅 Demander une visite</button></form>`)}
-      ${etape(2, "Avant et pendant la visite", "Remplir la maison : à vous de choisir", m ? "fait" : v ? "actif" : "", `<div class="an-modes">
+      ${!m ? etape(2, "Avant et pendant la visite", "Remplir la maison", "", `<p><button class="btn sec" data-action="annonce-favori" data-annonce="${a.id}">⭐ Ajouter aux favoris</button></p>`) : etape(2, "Avant et pendant la visite", "Remplir la maison : à vous de choisir", (m.pieces || []).length ? "fait" : "actif", `<div class="an-modes">
         <div class="an-mode"><b>📱 Directement dans l'appli</b>
           <button class="btn" data-action="annonce-remplir" data-mode="appli" data-annonce="${a.id}">Remplir dans l'appli</button></div>
         <div class="an-mode"><b>📝 Avec le questionnaire papier</b>
@@ -159,7 +163,14 @@ function ecranAnnonce(a) {
   </main>`;
 }
 function ouvrirAnnonce(id, mode) {
-  const a = ANNONCES.find(x => x.id === id); if (!a) return;
+  const m = maisonDeAnnonce(id) || creerFavori(id); if (!m) return;
+  if (mode) { m.mode = mode === "papier" ? "papier" : "appli"; sauver(); }
+  ongletsM[m.id] = "travaux";
+  location.hash = `#/maison/${m.id}`;
+}
+/* seul « Ajouter aux favoris » crée l'adresse d'une annonce */
+function creerFavori(id) {
+  const a = ANNONCES.find(x => x.id === id); if (!a) return null;
   let m = maisonDeAnnonce(id);
   if (!m) {
     choisirParcours("achat");
@@ -169,9 +180,8 @@ function ouvrirAnnonce(id, mode) {
       etat: a.e === "bon" ? "bon" : a.e === "rafraichir" ? "rafraichir" : "renover", peb: a.peb, uniqueHabitation: true });
     m.annonceId = a.id; m.agence = AGENCES[a.ag].n; sauver();
   }
-  if (mode) { m.mode = mode === "papier" ? "papier" : "appli"; sauver(); }
-  ongletsM[m.id] = "travaux";
-  location.hash = `#/maison/${m.id}`;
+  if (PI && PI[id]) { delete PI[id]; ecrire("valou_pasinteresse", PI); }
+  return m;
 }
 
 /* J'achète : mes favoris, petites vignettes avec photo, en deux colonnes */
@@ -186,6 +196,32 @@ function vignetteFavori(m) {
 function blocFavoris(L) {
   return `<section class="favoris"><h2>⭐ Mes favoris${L.length ? ` <small class="mu">${L.length}</small>` : ""}</h2>
     ${L.length ? `<div class="fav-grille">${L.map(vignetteFavori).join("")}</div>` : `<p class="mu">Aucun favori pour l'instant.</p>`}</section>`;
+}
+/* fiche d'une annonce : ajouter aux favoris, ou « pas intéressé » (l'agence le voit pour faire le point avec le vendeur) */
+function blocChoixAnnonce(a, m) {
+  const p = PI[a.id];
+  if (m) return `<div class="an-choix"><span class="an-fav-on">⭐ Dans mes favoris</span><a class="btn sec petit-btn" href="#/maison/${m.id}">Ouvrir</a></div>`;
+  if (p) return `<div class="an-choix an-pi-ok"><span>👎 Pas intéressé · l'agence est prévenue${p.raisons.length ? ` (${esc(p.raisons.join(", ").toLowerCase())})` : ""}</span><button class="btn lien" data-action="pi-annuler" data-annonce="${a.id}">Annuler</button></div>`;
+  if (piOuvert === a.id) return `<form class="an-pi" id="f-pi" data-annonce="${a.id}"><b>Pourquoi cette maison ne vous intéresse pas ?</b>
+      <div class="an-pi-raisons">${RAISONS_PI.map(r => `<label class="cb"><input type="checkbox" name="r" value="${esc(r)}"> ${esc(r)}</label>`).join("")}</div>
+      <label>Un mot pour l'agence <small class="mu">(facultatif)</small><textarea name="msg" rows="2" placeholder="Ex. : je reviens si le prix baisse."></textarea></label>
+      <div class="an-choix"><button class="btn" type="submit">Envoyer à l'agence</button><button class="btn lien" type="button" data-action="pi-fermer">Annuler</button></div></form>`;
+  return `<div class="an-choix"><button class="btn" data-action="annonce-favori" data-annonce="${a.id}">⭐ Ajouter aux favoris</button><button class="btn sec" data-action="pi-ouvrir" data-annonce="${a.id}">👎 Pas intéressé</button></div>`;
+}
+/* espace agence : les retours des acheteurs, annonce par annonce */
+function retoursAgence() {
+  if (!VIS) VIS = lire("valou_visites", {});
+  if (!PI) PI = lire("valou_pasinteresse", {});
+  const L = ANNONCES.map(a => ({ a, fav: maisons.filter(m => m.annonceId === a.id).length, vis: VIS[a.id] ? 1 : 0, pi: PI[a.id] ? [PI[a.id]] : [] }));
+  const parRaison = r => L.reduce((t, x) => t + x.pi.filter(p => p.raisons.includes(r)).length, 0);
+  const tot = L.reduce((t, x) => t + x.pi.length, 0);
+  return `<section class="carte"><h2>Retours des acheteurs</h2>
+    <div class="ret-chiffres"><div><small>Favoris</small><b>${L.reduce((t, x) => t + x.fav, 0)}</b></div><div><small>Visites demandées</small><b>${L.reduce((t, x) => t + x.vis, 0)}</b></div><div><small>Pas intéressés</small><b>${tot}</b></div></div>
+    ${tot ? `<p class="ret-raisons">${RAISONS_PI.filter(parRaison).map(r => `<span class="puce">${esc(r)} · ${parRaison(r)}</span>`).join("")}</p>` : ""}</section>
+    ${L.map(({ a, fav, vis, pi }) => `<article class="carte ret-an"><div class="ret-tete">${a.photo ? `<img src="${a.photo}" alt="">` : ""}<div><b>${esc(a.t)}</b><small class="mu">${esc(a.co)} · ${euros(a.p)}</small></div></div>
+      <div class="ret-ligne"><span>⭐ ${fav} favori${fav > 1 ? "s" : ""}</span><span>📅 ${vis} visite${vis > 1 ? "s" : ""}</span><span class="${pi.length ? "ret-pi" : ""}">👎 ${pi.length} pas intéressé${pi.length > 1 ? "s" : ""}</span></div>
+      ${pi.map(p => `<p class="ret-avis">« ${esc(p.raisons.join(", ") || "Sans raison")} »${p.msg ? ` — ${esc(p.msg)}` : ""} <small class="mu">${esc(new Date(p.date).toLocaleDateString("fr-BE"))}</small></p>`).join("")}
+      ${pi.length ? `<p class="ret-vendeur">À faire le point avec le vendeur</p>` : ""}</article>`).join("")}`;
 }
 /* ---------- écran : accueil ---------- */
 function carteMaison(m) {
@@ -2348,6 +2384,7 @@ function afficher() {
   const mm = h.match(/^\/maison\/(\w+)/), md = h.match(/^\/dossier\/(\w+)/), mp = h.match(/^\/maison\/(\w+)\/piece\/(\w+)/), mph = h.match(/^\/maison\/(\w+)\/photos/), mqp = h.match(/^\/maison\/(\w+)\/questionnaire/);
   const ma = h.match(/^\/annonce\/(\d+)/), an = ma && ANNONCES.find(x => x.id === +ma[1]);
   if (!VIS) VIS = lire("valou_visites", {});
+  if (!PI) PI = lire("valou_pasinteresse", {});
   if (an) html = ecranAnnonce(an);
   else if (h === "/bienvenue") html = ecranIntro();
   else if (h === "/essai") html = ecranEssai();
@@ -2358,7 +2395,7 @@ function afficher() {
   else if (h === "/comparer") html = ecranComparer();
   else if (h === "/contacts" || h.startsWith("/contacts/")) html = ecranContacts((h.split("/")[2] || "").split("#")[0]);
   else if (h === "/questionnaire") html = ecranQuestionnaire({ R, entete });
-  else if (h.startsWith("/pro")) html = ecranPro({ R, maisons, entete, tarifs, prixNeg, negFiche, annonce, photos: m => photosDe(m) }, h.split("/")[2] || "", h.includes("/tarifs") && metier === "general" ? "carreleur" : metier);
+  else if (h.startsWith("/pro")) html = ecranPro({ R, maisons, entete, tarifs, prixNeg, negFiche, annonce, photos: m => photosDe(m), retours: retoursAgence }, h.split("/")[2] || "", h.includes("/tarifs") && metier === "general" ? "carreleur" : metier);
   else if (h === "/demo-artisan" || h === "/demo-negociant") html = ecranDemoPro({ entete, maisonDemo: maisons.find(m => m.demo) }, h === "/demo-negociant" ? "negociant" : "artisan");
   else if (h === "/moteur") html = ecranMoteur({ R, entete, sim, tarifs });
   else if (h === "/feuille-de-route") html = ecranFeuille({ entete });
@@ -2530,6 +2567,10 @@ document.addEventListener("click", e => {
     if (!pc) { ajouterPieceNommee(m, nom); pc = m.pieces[m.pieces.length - 1]; sauver(); }
     location.hash = `#/maison/${m.id}/piece/${pc.id}`; return;
   }
+  if (a === "annonce-favori") { creerFavori(+el.dataset.annonce); afficher(); return; }
+  if (a === "pi-ouvrir") { piOuvert = +el.dataset.annonce; afficher(); return; }
+  if (a === "pi-fermer") { piOuvert = null; afficher(); return; }
+  if (a === "pi-annuler") { delete PI[+el.dataset.annonce]; ecrire("valou_pasinteresse", PI); afficher(); return; }
   if (a === "annonce-remplir") { ouvrirAnnonce(+el.dataset.annonce, el.dataset.mode); return; }
   if (a === "visite-annuler") { delete VIS[+el.dataset.annonce]; ecrire("valou_visites", VIS); afficher(); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }
@@ -2796,6 +2837,12 @@ document.addEventListener("submit", e => {
     const nom = document.getElementById("visite-nom").value.trim();
     if (nom) { visite.nom = nom; visite.saisie = false; afficher(); }
     return;
+  }
+  if (e.target.id === "f-pi") {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    PI[+e.target.dataset.annonce] = { date: Date.now(), raisons: fd.getAll("r"), msg: (fd.get("msg") || "").trim() };
+    piOuvert = null; ecrire("valou_pasinteresse", PI); afficher(); return;
   }
   if (e.target.id === "f-visite-an") {
     e.preventDefault();
