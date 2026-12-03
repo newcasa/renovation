@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612011842";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612011842";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612011842";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612011842";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612011842";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612011842";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612011842";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612011842";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612011842";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612011842";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031144";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031144";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031144";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031144";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031144";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031144";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031144";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031144";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031144";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031144";
 
 let R = null;
 let maisons = lireMaisons();
@@ -152,7 +152,7 @@ function ecranAnnonce(a) {
           <button class="btn" data-action="annonce-remplir" data-mode="appli" data-annonce="${a.id}">Remplir dans l'appli</button></div>
         <div class="an-mode"><b>📝 Avec le questionnaire papier</b>
           <a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le questionnaire</a>
-          <button class="btn" data-action="annonce-remplir" data-mode="papier" data-annonce="${a.id}">📷 Photographier la feuille remplie</button>
+          <button class="btn" data-action="annonce-remplir" data-mode="papier" data-annonce="${a.id}">Remplir avec le questionnaire</button>
           ${boutonPartagerQ("btn lien")}</div>
       </div>`)}
     </div></div>
@@ -169,8 +169,8 @@ function ouvrirAnnonce(id, mode) {
       etat: a.e === "bon" ? "bon" : a.e === "rafraichir" ? "rafraichir" : "renover", peb: a.peb, uniqueHabitation: true });
     m.annonceId = a.id; m.agence = AGENCES[a.ag].n; sauver();
   }
-  if (mode === "papier") { location.hash = `#/maison/${m.id}/questionnaire`; return; }
-  ongletsM[m.id] = mode === "appli" ? "travaux" : "pieces";
+  if (mode) { m.mode = mode === "papier" ? "papier" : "appli"; sauver(); }
+  ongletsM[m.id] = "travaux";
   location.hash = `#/maison/${m.id}`;
 }
 
@@ -244,7 +244,7 @@ function ecranAccueil() {
     <section class="hero ${parcours === "achat" ? "hero-achat" : ""}">
       ${parcours === "achat" ? `<h2>Une autre maison ?</h2>` : `<h1>${P.h}</h1>`}
       ${parcours === "achat" ? "" : `<p>${esc(P.p)}</p>`}
-      ${parcours === "vente" ? "" : `<span class="actions-g">${parcours === "achat" ? `<a class="btn sec" href="#/questionnaire">📝 Questionnaire à imprimer</a>${boutonPartagerQ("btn lien")}` : ""}<a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
+      ${parcours === "vente" ? "" : `<span class="actions-g"><a class="btn" href="#/ajouter">${P.ajout}</a></span>`}
     </section>
     ${essai ? `<section class="carte essai-info"><b>Version d'essai</b>
       <p>Vos maisons restent <b>sur ce téléphone</b> : pas de compte, rien n'est envoyé. L'envoi aux artisans et à la banque est simulé, et les artisans et négociants affichés sont fictifs.</p>
@@ -716,16 +716,17 @@ function ecranMaison(m) {
       const o = ongletMaison(m);
       const suivant = (id, t) => `<p class="suite-m"><button class="btn sec" data-action="onglet-m" data-o="${id}">${t} →</button></p>`;
       if (o === "travaux") return `
-    ${blocParcoursVisite(m, "apres")}
-    ${blocApresVisite(m)}
     <section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
       
       <div class="grille-pieces">${cartesPieces}</div>
-      ${!m.questLu && !(m.pieces || []).length ? `` : ""}${false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
+      ${!m.questLu && !(m.pieces || []).length ? `` : ""}${m.mode === "papier" ? `<div class="ajout-piece ap-papier">
+        <select id="np-choix" aria-label="Pièce du questionnaire">${nomsPieces(m).types.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
+        <button class="btn" data-action="ouvrir-piece-q">Ouvrir la pièce →</button>
+      </div>` : false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
         <select id="np-type" aria-label="Type de pièce">${TYPES_PIECE.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
-        <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce oubliée</button>
+        <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce</button>
       </div>`}
     </section>
 
@@ -763,16 +764,12 @@ function ecranMaison(m) {
           </div>
         </details>
     </details>
+    ${blocApresVisite(m)}
       ${suivant("artisans", "Suivant : Les artisans")}`;
       if (o === "artisans") return `
     <section class="carte choisir-art"><h2>Choisir vos artisans</h2>
       
       <span class="actions-g"><a class="btn" href="#/contacts/${m.id}">👷 Choisir les artisans →</a><a class="btn sec" href="#/contacts/${m.id}#devis">📩 Devis reçus${devisRecus(m).length ? ` <span class="pastille">${devisRecus(m).length}</span>` : " (0)"}</a></span></section>
-    ${blocCourtier(m, cO)}
-
-    <section class="carte negs"><h2>Négociants de votre région</h2>
-      
-      ${listeNegociants(m, b)}</section>
 
     ${panneauEnvoi(m, b)}`;
       if (o === "projet") return (() => {
@@ -1951,7 +1948,7 @@ function donneesManquantes(m) {
   const L = [], P = m.pieces || [], D = m.toitDim || {};
   const im = infosManquantes(m);
   if (im.length) L.push(["Infos de la maison : " + im.join(", "), `data-action="etape-infos"`]);
-  if (!P.length) L.push(["Aucune pièce : photographiez le questionnaire rempli", `href="#/maison/${m.id}/questionnaire"`]);
+  if (!P.length) L.push(["Aucune pièce : ajoutez les espaces", `data-action="onglet-m" data-o="travaux"`]);
   const sansSurf = P.filter(p => !p.sol && p.type !== "wc");
   if (sansSurf.length) L.push(["Surface au sol : " + sansSurf.map(p => p.nom).join(", "), `href="#/maison/${m.id}/piece/${sansSurf[0].id}"`]);
   const aChoisir = P.filter(p => (p.sOn || p.chOn || p.pOn) && !p.vu);
@@ -2350,6 +2347,15 @@ document.addEventListener("click", e => {
     nm.venteId = "vente"; sauver(); location.hash = `#/maison/${nm.id}`; return;
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
+  if (a === "ouvrir-piece-q") {
+    const m = maisonCourante(); if (!m) return;
+    let nom = (document.getElementById("np-choix") || {}).value;
+    if (nom === "__autre") nom = (prompt("Nom de la pièce") || "").trim();
+    if (!nom) return;
+    let pc = (m.pieces || []).find(x => memeNom(x.nom, nom));
+    if (!pc) { ajouterPieceNommee(m, nom); pc = m.pieces[m.pieces.length - 1]; sauver(); }
+    location.hash = `#/maison/${m.id}/piece/${pc.id}`; return;
+  }
   if (a === "annonce-remplir") { ouvrirAnnonce(+el.dataset.annonce, el.dataset.mode); return; }
   if (a === "visite-annuler") { delete VIS[+el.dataset.annonce]; ecrire("valou_visites", VIS); afficher(); return; }
   if (a === "annonce-filtre") { filtreA = el.dataset.f; afficher(); return; }

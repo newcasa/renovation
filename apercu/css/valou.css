@@ -1396,3 +1396,4 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 .hp-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;flex-wrap:wrap}
 .hp-ligne .hp-nb{display:flex;align-items:center;gap:6px;margin:0}
 .hp-ligne .hp-nb input{width:70px}
+.ap-papier select{flex:1;min-width:0}
