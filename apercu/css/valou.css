@@ -771,7 +771,7 @@ textarea { font: 500 15px Manrope, sans-serif; color: var(--bordeaux); backgroun
   .bb-i.on { color: var(--bordeaux); background: var(--or-pale, #FDEBDC); }
   /* onglets de la fiche : plus compacts */
   /* sur téléphone : les onglets sur deux lignes de trois, chaque mot a sa place */
-  .onglets-m { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; margin: 14px 0 12px; overflow: visible; }
+  .onglets-m { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 14px 0 12px; overflow: visible; }
   .om-i { min-width: 0; padding: 9px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: center; gap: 4px; }
   .om-i small { font-size: 10.5px; padding: 1px 6px; margin: 0; flex: none; }
   .suite-m { text-align: center; }
@@ -1397,3 +1397,8 @@ p.pc-note { background: #F4F6FA; padding: 8px 10px; border-radius: 8px; font-siz
 .hp-ligne .hp-nb{display:flex;align-items:center;gap:6px;margin:0}
 .hp-ligne .hp-nb input{width:70px}
 .ap-papier select{flex:1;min-width:0}
+/* sous-onglets des artisans */
+.sous-art{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.sous-art button{font:inherit;font-weight:700;padding:12px 10px;border-radius:14px;border:2px solid var(--bordeaux);background:#fff;color:var(--bordeaux);cursor:pointer}
+.sous-art button.on{background:var(--bordeaux);color:#fff}
+.mode-m{margin:0 0 12px;font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
