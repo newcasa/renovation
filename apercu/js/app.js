@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612031618";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031618";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031618";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031618";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612031618";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031618";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031618";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031618";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031618";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031618";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612031623";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612031623";
+import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612031623";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612031623";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612031623";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612031623";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612031623";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612031623";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612031623";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612031623";
 
 let R = null;
 let maisons = lireMaisons();
@@ -746,9 +746,11 @@ const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
 const sousArt = {}; // sous-onglet des artisans : choix ou devis
 /* J'achète : deux chemins pour remplir la maison (dans l'appli ou avec le questionnaire papier) */
+/* J'achète : les espaces, la technique et « À compléter » n'apparaissent qu'après le choix du chemin */
+const remplissageCommence = m => projetDe(m) !== "achat" || m.mode === "appli" || (m.mode === "papier" && !!m.questLu) || (!("mode" in m) && (m.pieces || []).length > 0);
 function blocModeRemplir(m) {
   if (projetDe(m) !== "achat") return "";
-  if (!m.mode) return `<section class="carte"><h2>Remplir la maison : à vous de choisir</h2><div class="an-modes">
+  if (!remplissageCommence(m)) return `<section class="carte"><h2>Remplir la maison : à vous de choisir</h2><div class="an-modes">
       <div class="an-mode"><b>📱 Directement dans l'appli</b><small class="mu">À remplir pendant la visite</small><button class="btn" data-action="mode-remplir" data-mode="appli">Remplir dans l'appli</button></div>
       <div class="an-mode"><b>📝 Avec le questionnaire papier</b><a class="btn sec" href="${URL_QUESTIONNAIRE()}" target="_blank" rel="noopener">⬇️ Télécharger le formulaire</a><button class="btn" data-action="photo-formulaire" data-id="${m.id}">📷 Photo du formulaire rempli</button><small class="mu an-conseil">Conseil : remplissez déjà les données connues (adresse, prix, surface, chambres…) avant la visite, pour gagner du temps sur place.</small></div>
     </div></section>`;
@@ -842,7 +844,7 @@ function ecranMaison(m) {
       const suivant = (id, t) => `<p class="suite-m"><button class="btn sec" data-action="onglet-m" data-o="${id}">${t} →</button></p>`;
       if (o === "travaux") return `
     ${blocModeRemplir(m)}
-    <section class="carte">
+    ${remplissageCommence(m) ? `<section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
       
       <div class="grille-pieces">${cartesPieces}</div>
@@ -890,7 +892,7 @@ function ecranMaison(m) {
           </div>
         </details>
     </details>
-    ${blocApresVisite(m)}
+    ${blocApresVisite(m)}` : ""}
       ${suivant("artisans", "👷 Contacter un artisan")}`;
       if (o === "artisans") { const sa = sousArt[m.id] || "choix", nD = devisRecus(m).length; return `
     <nav class="sous-art" aria-label="Artisans"><button class="${sa === "choix" ? "on" : ""}" data-action="sous-art" data-v="choix">👷 Choisir les artisans</button><button class="${sa === "devis" ? "on" : ""}" data-action="sous-art" data-v="devis">📩 Devis (${nD})</button></nav>
