@@ -1549,3 +1549,17 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .onglets-m .om-i{white-space:normal!important;line-height:1.15;text-align:center;padding-left:4px;padding-right:4px;min-width:0}
 @media (max-width:640px){.onglets-m .om-i{font-size:.82rem}}
 .pv-tuile{min-height:76px;padding:8px 4px 6px}.pv-tuile .pt-ic{font-size:1.4rem}
+/* espace ouvert */
+.eo-carte{border:1.5px solid var(--bord);border-radius:14px;padding:10px 12px;margin:10px 0;background:#fff}
+.eo-tete{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.eo-tete input{flex:1;min-width:0;font-weight:700}
+.eo-pieces{display:flex;flex-wrap:wrap;gap:6px}
+.eo-pieces .puce{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.eo-pieces .puce.on{background:var(--bordeaux);color:#fff;border-color:var(--bordeaux)}
+.eo-pieces .puce.off{opacity:.4}
+.eo-pieces input{position:absolute;opacity:0;pointer-events:none}
+.eo-res{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;text-align:center}
+.eo-res div{background:var(--creme);border-radius:10px;padding:6px}
+.eo-res small{display:block;font-size:.72rem;color:#5b6b82}
+.eo-barre{text-decoration:line-through;color:#8a97a8}
+.pc-eo{display:block;font-size:.72rem;color:var(--or);font-weight:700}

@@ -349,7 +349,22 @@ export function prixLocaux(tarifs, rayons = RAYONS, min = MIN_ARTISANS) {
 export const RATIO_MURS = 2.7;
 /* escalier : on encode le nombre de marches, 16 marches = 1 escalier */
 export const MARCHES_PAR_ESCALIER = 16;
-export const mursPiece = pc => (pc.murs != null && pc.murs !== "" ? +pc.murs : Math.round((+pc.sol || 0) * RATIO_MURS * 10) / 10);
+export const mursPiece = pc => (pc.murs != null && pc.murs !== "" ? +pc.murs : pc.mursEO != null ? pc.mursEO : Math.round((+pc.sol || 0) * RATIO_MURS * 10) / 10);
+/* espace ouvert (pièces réunies, cloisons retirées) : les murs sont ceux du grand volume.
+   Une pièce seule : sol × 2,7 (≈ périmètre d'une pièce carrée de 15 m² × 2,6 m de haut).
+   Un espace ouvert : périmètre d'un carré de même surface × 2,6 m de haut, partagé entre les pièces au prorata du sol. */
+export const HAUTEUR_MURS = 2.6;
+export const mursEspace = solTotal => Math.round(4 * Math.sqrt(Math.max(0, solTotal)) * HAUTEUR_MURS * 10) / 10;
+export function preparerEspaces(maison) {
+  const P = maison.pieces || [];
+  P.forEach(pc => { delete pc.mursEO; });
+  (maison.espacesOuverts || []).forEach(e => {
+    const L = P.filter(pc => (e.pieces || []).includes(pc.id));
+    if (L.length < 2) return;
+    const tot = L.reduce((t, pc) => t + (+pc.sol || 0), 0), W = mursEspace(tot);
+    if (tot > 0) L.forEach(pc => { pc.mursEO = Math.round((W * (+pc.sol || 0) / tot) * 10) / 10; });
+  });
+}
 
 /* Types de pièces et postes imposés par l'appli (comme dans l'appli Valou) :
    chaque pièce a ses rubriques fixes ; on ne choisit pas les postes, on remplit leurs valeurs. */
@@ -389,6 +404,7 @@ export function travauxPiece(pc) {
 
 /* toutes les lignes : celles des pièces + celles de « toute la maison » */
 export function travauxEffectifs(maison) {
+  preparerEspaces(maison);
   const esc = l => (l.marches != null ? { ...l, q: +l.marches / MARCHES_PAR_ESCALIER } : l);
   return [...(maison.pieces || []).flatMap(travauxPiece), ...(maison.travaux || []).filter(l => !l.pieceId).map(esc)];
 }

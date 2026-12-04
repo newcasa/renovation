@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612040850";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612040850";
-import { calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612040850";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612040850";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612040850";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612040850";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612040850";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612040850";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612040850";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612040850";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612040917";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612040917";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612040917";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612040917";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612040917";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612040917";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612040917";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612040917";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612040917";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612040917";
 
 let R = null;
 let maisons = lireMaisons();
@@ -800,7 +800,7 @@ function ecranMaison(m) {
     return `<div class="carte-piece" style="${stylePiece(m, pc)}"><a href="#/maison/${m.id}/piece/${pc.id}${reno ? "" : "/d"}">
         <span class="pc-ico">${iconePiece(pc)}</span><b>${esc(pc.nom)}${icQ(pc.depuisPhoto)}</b>
         <small class="mu">${pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "surface à remplir"}</small>
-        <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché"}</small>${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
+        <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché"}</small>${(m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id) && e.pieces.length >= 2) ? `<small class="pc-eo">🛋️ espace ouvert</small>` : ""}${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
         <span class="pc-bud">${t ? euros(t, 10) : "–"}</span>${(n => (n ? `<small class="pc-photos">📷 ${n}</small>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</a>
       <button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button></div>`;
   }).join("");
@@ -903,7 +903,8 @@ function ecranMaison(m) {
       <h2>Les pièces en détail</h2>
       <p class="mu petit-t">Matériaux, type de travaux, équipements et « je le fais moi-même ».</p>
       <div class="grille-pieces">${cartesPieces}</div>
-    </section>` : ""}
+    </section>
+    ${blocEspacesOuverts(m)}` : ""}
     <section class="carte">
       <h2 class="titre-tech">🏗️ La technique</h2>
       ${manques.length ? `<section class="alerte"><b>${manques.length} poste${manques.length > 1 ? "s" : ""} incomplet${manques.length > 1 ? "s" : ""} : un prix manque, il n'est pas compté.</b>
@@ -1092,6 +1093,32 @@ function ecranMaison(m) {
 }
 
 
+
+/* Après la visite : espaces ouverts (futures pièces réunies) pour des murs justes */
+const nf = v => String(Math.round(v * 10) / 10).replace(".", ",");
+function blocEspacesOuverts(m) {
+  const P = (m.pieces || []).filter(pc => pc.type !== "garage"), E = m.espacesOuverts || [];
+  if (P.length < 2) return "";
+  preparerEspaces(m);
+  const carte = e => {
+    const L = P.filter(pc => (e.pieces || []).includes(pc.id)), sol = L.reduce((t, pc) => t + (+pc.sol || 0), 0);
+    const avant = L.reduce((t, pc) => t + (pc.murs != null && pc.murs !== "" ? +pc.murs : (+pc.sol || 0) * RATIO_MURS), 0), apres = L.length >= 2 ? mursEspace(sol) : avant;
+    const ailleurs = id => E.some(x => x !== e && (x.pieces || []).includes(id));
+    return `<div class="eo-carte">
+      <div class="eo-tete"><input data-eonom="${e.id}" value="${esc(e.nom)}" aria-label="Nom de l'espace ouvert"><button class="x" data-action="eo-suppr" data-id="${e.id}" aria-label="Supprimer cet espace ouvert">✕</button></div>
+      <div class="eo-pieces">${P.map(pc => `<label class="puce ${(e.pieces || []).includes(pc.id) ? "on" : ""} ${ailleurs(pc.id) ? "off" : ""}"><input type="checkbox" data-eo="${e.id}:${pc.id}" ${(e.pieces || []).includes(pc.id) ? "checked" : ""} ${ailleurs(pc.id) ? "disabled" : ""}> ${iconePiece(pc)} ${esc(pc.nom)}</label>`).join("")}</div>
+      ${L.length >= 2 ? `<div class="eo-res"><div><small>Sol</small><b>${nf(sol)} m²</b></div><div><small>Murs de l'espace</small><b>${nf(apres)} m²</b></div><div><small>Au lieu de</small><b class="eo-barre">${nf(avant)} m²</b></div></div>
+        ${L.some(pc => !(+pc.sol > 0)) ? `<p class="alerte-mini">Surface au sol manquante : ${esc(L.filter(pc => !(+pc.sol > 0)).map(pc => pc.nom).join(", "))}.</p>` : ""}`
+        : `<p class="mu petit-t">Cochez au moins deux pièces.</p>`}
+    </div>`;
+  };
+  return `<section class="carte eo">
+    <h2>🛋️ Espace ouvert</h2>
+    <p class="mu petit-t">Cochez les pièces qui seront réunies (cloisons retirées) : les murs sont calculés pour le grand volume.</p>
+    ${E.map(carte).join("")}
+    <p><button class="btn sec" data-action="eo-ajout">＋ Créer un espace ouvert</button></p>
+  </section>`;
+}
 /* ---------- La visite (J'achète) : pièces déjà prêtes en icônes, l'essentiel par pièce ---------- */
 const PIECES_DEFAUT = ["Hall d'entrée", "Séjour / salon", "Salle à manger", "Cuisine", "WC (rez)", "Salle de bain", "Chambre 1", "Chambre 2", "Chambre 3", "Grenier / combles", "Cave", "Garage"];
 const typeDeNom = nom => { const T = PIECES_QUESTIONNAIRE.find(x => memeNom(x[0], nom)); const n = String(nom).toLowerCase(); return T ? T[1] : /cuisine/.test(n) && !/arri/.test(n) ? "cuisine" : /bain|douche/.test(n) ? "sdb" : /^wc|toilette/.test(n) ? "wc" : /garage/.test(n) ? "garage" : "standard"; };
@@ -1172,7 +1199,7 @@ function corpsPiece(m, pc) {
     </div>${cb("sMe", "Je le fais moi-même")}` : ""}`)}
 
     ${rub("🧱", "Murs", "murs", `<div class="champs">
-      <label>Surface des murs (m²)<input type="number" min="0" step="any" inputmode="decimal" data-pc="murs" value="${esc(pc.murs ?? "")}" placeholder="${String(murs).replace(".", ",")}"><small class="mu">${pc.murs != null && pc.murs !== "" ? "surface mesurée" : `calculée : sol × ${String(RATIO_MURS).replace(".", ",")}`}</small></label>
+      <label>Surface des murs (m²)<input type="number" min="0" step="any" inputmode="decimal" data-pc="murs" value="${esc(pc.murs ?? "")}" placeholder="${String(murs).replace(".", ",")}"><small class="mu">${pc.murs != null && pc.murs !== "" ? "surface mesurée" : pc.mursEO != null ? "espace ouvert : cloisons retirées" : `calculée : sol × ${String(RATIO_MURS).replace(".", ",")}`}</small></label>
     </div>
     ${MURS.map(([f, t]) => cb(f, t)).join("")}
     ${pc.mca ? `<div class="champs">${num("mcaM2", "Surface de carrelage mural (m²)", String(murs).replace(".", ","))}</div>` : ""}
@@ -2671,6 +2698,8 @@ document.addEventListener("click", e => {
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
   if (a === "tech-p" && m) { techP[m.id + ":" + (el.dataset.s || "r")] = el.dataset.p; afficher(); document.querySelector(".tech-ico")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (a === "eo-ajout" && m) { const E = (m.espacesOuverts = m.espacesOuverts || []); E.push({ id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }); sauver(); afficher(); return; }
+  if (a === "eo-suppr" && m) { m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.id !== el.dataset.id); sauver(); afficher(); return; }
   if (a === "piece-auto" && m) { ajouterPieceNommee(m, el.dataset.nom); const x = m.pieces[m.pieces.length - 1]; x.type = typeDeNom(el.dataset.nom); sauver(); location.hash = `#/maison/${m.id}/piece/${x.id}`; return; }
   if (a === "piece-plus") { ajoutPieceOuvert = !ajoutPieceOuvert; afficher(); return; }
   if (a === "piece-ajout-nom" && m) {
@@ -2940,6 +2969,12 @@ document.addEventListener("change", e => {
   } else if (t.dataset.mme) {
     const l = m.travaux.find(x => !x.pieceId && x.src !== "chauffage" && x.k === t.dataset.mme);
     if (l) l.soiMeme = t.checked;
+  } else if (t.dataset.eo) {
+    const [eid, pid] = t.dataset.eo.split(":"), e = (m.espacesOuverts || []).find(x => x.id === eid);
+    if (!e) return;
+    const S = new Set(e.pieces || []); t.checked ? S.add(pid) : S.delete(pid); e.pieces = [...S];
+  } else if (t.dataset.eonom) {
+    const e = (m.espacesOuverts || []).find(x => x.id === t.dataset.eonom); if (e) e.nom = t.value;
   } else if (t.dataset.ess === "murs") {
     const mp = location.hash.match(/\/piece\/(\w+)/), pc = mp && (m.pieces || []).find(x => x.id === mp[1]);
     if (!pc) return;
