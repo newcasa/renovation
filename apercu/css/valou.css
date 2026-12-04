@@ -1510,3 +1510,42 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .tech-ico small{overflow-wrap:anywhere}
 @media (max-width:640px){.tech-ico{grid-template-columns:repeat(3,1fr)}}
 .tech-ico{width:100%;box-sizing:border-box;scroll-margin-top:140px}
+/* La visite : pièces en icônes */
+.pv-grille{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (min-width:700px){.pv-grille{grid-template-columns:repeat(6,1fr)}}
+.pv-tuile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px;border:1.5px solid var(--bord);border-radius:14px;background:#fff;color:var(--bordeaux);text-decoration:none;font:inherit;cursor:pointer;min-width:0;min-height:86px;text-align:center}
+.pv-tuile .pt-ic{font-size:1.6rem;line-height:1.1}
+.pv-tuile b{font-size:.78rem;line-height:1.15;overflow-wrap:anywhere}
+.pv-tuile small{font-size:.68rem;color:#5b6b82}
+.pv-tuile.fantome{border-style:dashed;background:transparent;opacity:.75}
+.pv-tuile.ok{border-color:#2E8B57}
+.pv-tuile.plus{border-style:dashed;color:var(--or)}
+.pv-tuile.plus.on{background:var(--or);color:#fff}
+.pv-tuile .tok{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#2E8B57;color:#fff;font-size:.7rem;font-style:normal;display:grid;place-items:center}
+/* pièce : l'essentiel */
+.ess-l{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--bord)}
+.ess-l:last-of-type{border-bottom:0}
+.ess-ic{font-size:1.3rem}
+.ess-m2{display:flex;align-items:center;gap:4px;margin:0}
+.ess-m2 input{width:72px}
+.ess-m2 i{font-style:normal;color:#5b6b82}
+.ess-auto{color:#5b6b82;white-space:nowrap}
+.ess-auto small{font-size:.7rem}
+.ess-cb{margin:0;white-space:nowrap;font-weight:700}
+.ess-ph{display:flex;align-items:center;gap:10px;margin:0}
+.piece-fin{display:flex;gap:8px;flex-wrap:wrap}
+.piece-fin .btn{flex:1 1 auto;text-align:center}
+/* châssis par type */
+.ch-types{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0}
+.ch-t{position:relative;display:flex;flex-direction:column;gap:4px}
+.ch-ic{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:1.5px solid var(--bord);border-radius:12px;background:#fff;color:var(--bordeaux);font:inherit;cursor:pointer;min-height:78px}
+.ch-ic svg{width:100%;max-width:56px;height:auto}
+.ch-ic small{font-size:.64rem;font-weight:700;line-height:1.1;text-align:center}
+.ch-t.on .ch-ic{border-color:var(--or);background:#FFF4EA}
+.ch-n{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:var(--or);color:#fff;font-style:normal;font-size:.75rem;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.ch-moins{border:1px solid var(--bord);background:#fff;border-radius:8px;font-size:1rem;line-height:1;padding:4px 0;cursor:pointer;color:var(--bordeaux)}
+.onglets-m{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
+.onglets-m{display:grid!important;grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.onglets-m .om-i{white-space:normal!important;line-height:1.15;text-align:center;padding-left:4px;padding-right:4px;min-width:0}
+@media (max-width:640px){.onglets-m .om-i{font-size:.82rem}}
+.pv-tuile{min-height:76px;padding:8px 4px 6px}.pv-tuile .pt-ic{font-size:1.4rem}

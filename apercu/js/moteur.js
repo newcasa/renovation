@@ -358,6 +358,10 @@ export const SOLS = [["carrelage", "Carrelage", "sol_carrelage"], ["parquet", "P
 export const MURS = [["mpf", "Plafonnage", "mur_plafonnage"], ["mpe", "Peinture", "mur_peinture"], ["mca", "Carrelage mural", "mur_carrelage"]];
 export const PLAFONDS = [["peinture", "Peinture", "pl_peinture"], ["plafonnage", "Plafonnage", "pl_plafonnage"], ["plaques", "Plaques de plâtre", "pl"]];
 export const CHASSIS = [["pvc", "PVC"], ["alu", "Aluminium"]];
+/* types de châssis : coefficient de prix par rapport à une fenêtre standard 2 vantaux (120 × 140) */
+export const CHASSIS_TYPES = [["petite", "Petite fenêtre (WC)", 0.5], ["v1", "1 vantail", 0.75], ["v2", "2 vantaux", 1], ["v3", "3 vantaux", 1.4], ["pano", "Panoramique", 2.2]];
+export const chassisDetail = pc => CHASSIS_TYPES.filter(([k]) => +((pc.chq || {})[k]) > 0).map(([k, t]) => `${pc.chq[k]} × ${t.toLowerCase()}`).join(", ");
+export const chassisNombre = pc => (pc.chq && CHASSIS_TYPES.some(([k]) => +pc.chq[k] > 0) ? CHASSIS_TYPES.reduce((t, [k]) => t + (+pc.chq[k] || 0), 0) : +pc.chN || 0);
 export const WC = [["sp", "WC suspendu", "wc_sp"], ["cl", "WC classique (sur pied)", "wc_cl"], ["ev", "Évier / lave-mains", "wc_ev"], ["mb", "Meuble sous lavabo", "wc_mb"], ["rb", "Robinetterie", "wc_rb"]];
 /* postes gérés dans les pièces (ils n'apparaissent pas dans la liste « toute la maison ») */
 export const POSTES_PIECES = /^(sol_.+|mur_.+|pl|pl_.+|meu_.+|wc_.+|i_ch|i_ca|i_rad|i_chs|i_pg|i_cha|i_pac)$/;
@@ -369,7 +373,11 @@ export function travauxPiece(pc) {
   if (pc.sOn) L("sol", (SOLS.find(x => x[0] === pc.sT) || SOLS[0])[2], sol, pc.sMe);
   MURS.forEach(([f, , k]) => { if (pc[f]) L("murs", k, f === "mca" && +pc.mcaM2 > 0 ? +pc.mcaM2 : murs, pc.mMe); });
   if (pc.pOn) L("plafond", (PLAFONDS.find(x => x[0] === pc.pT) || PLAFONDS[0])[2], sol, pc.pMe);
-  if (pc.chOn) L("chassis", pc.chT === "alu" ? "i_ca" : "i_ch", +pc.chN || 0);
+  if (pc.chOn) {
+    const parType = pc.chq && CHASSIS_TYPES.some(([k]) => +pc.chq[k] > 0);
+    const q = parType ? Math.round(CHASSIS_TYPES.reduce((t, [k, , f]) => t + (+pc.chq[k] || 0) * f, 0) * 100) / 100 : +pc.chN || 0;
+    if (q > 0) out.push({ pieceId: pc.id, piece: pc.nom, sec: "chassis", k: pc.chT === "alu" ? "i_ca" : "i_ch", q, soiMeme: false, det: parType ? chassisDetail(pc) : "" });
+  }
   if (pc.hc === "ra" && pc.hr) L("chauffage", "i_rad", +pc.hn || 0);
   if (pc.hc === "sol" && pc.hr) L("chauffage", "i_chs", sol);
   if (pc.type === "cuisine" && pc.meu) L("equipe", "meu_cuisine", 1);
