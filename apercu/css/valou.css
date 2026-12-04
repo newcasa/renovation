@@ -1563,3 +1563,8 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .eo-res small{display:block;font-size:.72rem;color:#5b6b82}
 .eo-barre{text-decoration:line-through;color:#8a97a8}
 .pc-eo{display:block;font-size:.72rem;color:var(--or);font-weight:700}
+/* langue FR / IT : petit bouton discret en haut à droite */
+.lang-btn{display:inline-flex;gap:2px;align-items:center;margin-right:8px;padding:3px;border:1px solid var(--bord);border-radius:999px;background:rgba(255,255,255,.7);cursor:pointer;font:700 .72rem Manrope,sans-serif;color:#5b6b82}
+.lang-btn span{padding:3px 7px;border-radius:999px}
+.lang-btn span.on{background:var(--bordeaux);color:#fff}
+.top-d{display:inline-flex;align-items:center}

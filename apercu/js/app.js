@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612040917";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612040917";
-import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612040917";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612040917";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612040917";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612040917";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612040917";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612040917";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612040917";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612040917";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612041029";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612041029";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612041029";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612041029";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612041029";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612041029";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612041029";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612041029";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612041029";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612041029";
 
 let R = null;
 let maisons = lireMaisons();
@@ -44,6 +44,51 @@ const qte = (Q, u) => `${nombre(Q)} ${Q > 1 && (u === "pièce" || u === "escalie
 const pebBadge = (l, grand) => (l ? `<span class="peb ${grand ? "grand" : ""}" style="--peb:${COULEURS_PEB[l]}" title="Label PEB ${l}">PEB ${l}</span>` : "");
 const fourchette = t => `${euros(t[0], 100)} – ${euros(t[2], 100)}`;
 
+/* ---------- langue : français / italien (traduction de l'écran affiché, dictionnaire i18n-it.json) ---------- */
+let langue = "fr", DICO = null, obsLangue = null;
+try { langue = localStorage.getItem(cle("valou_langue")) === "it" ? "it" : "fr"; } catch (e) {}
+const NUM_I18N = /\d(?:\d|[\u202f\u00a0](?=\d)|[.,](?=\d)| (?=\d{3}(?!\d)))*/g;
+function traduireTexte(v) {
+  const t = v.replace(/\s+/g, " ").trim();
+  if (!t || !DICO) return null;
+  let r = DICO[t];
+  if (r == null) { const nums = t.match(NUM_I18N); if (!nums) return null; const k = DICO[t.replace(NUM_I18N, "{n}")]; if (k == null) return null; let i = 0; r = k.replace(/\{n\}/g, () => nums[i++] ?? ""); }
+  if (r === t) return null;
+  return v.match(/^\s*/)[0] + r + v.match(/\s*$/)[0];
+}
+function traduireArbre(racine) {
+  if (langue !== "it" || !DICO || !racine) return;
+  if (racine.nodeType === 3) { const r = traduireTexte(racine.nodeValue); if (r != null) racine.nodeValue = r; return; }
+  if (racine.nodeType !== 1) return;
+  const w = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT); let n; const L = [];
+  while ((n = w.nextNode())) { const pe = n.parentElement; if (pe && pe.tagName !== "SCRIPT" && pe.tagName !== "STYLE") L.push(n); }
+  L.forEach(x => { const r = traduireTexte(x.nodeValue); if (r != null) x.nodeValue = r; });
+  [racine, ...racine.querySelectorAll("[placeholder],[aria-label],[title]")].forEach(e => ["placeholder", "aria-label", "title"].forEach(a => { const v = e.getAttribute && e.getAttribute(a); if (v) { const r = traduireTexte(v); if (r != null) e.setAttribute(a, r); } }));
+}
+function suivreLangue() {
+  if (obsLangue) { obsLangue.disconnect(); obsLangue = null; }
+  document.documentElement.lang = langue;
+  if (langue !== "it" || !DICO) return;
+  traduireArbre(document.body);
+  obsLangue = new MutationObserver(M => {
+    obsLangue.disconnect();
+    M.forEach(x => (x.type === "characterData" ? traduireArbre(x.target) : x.addedNodes.forEach(traduireArbre)));
+    obsLangue.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  obsLangue.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+function chargerLangue() {
+  if (langue !== "it") { suivreLangue(); return Promise.resolve(); }
+  if (DICO) { suivreLangue(); return Promise.resolve(); }
+  return fetch(DEMO_DIR + "i18n-it.json", { cache: "no-cache" }).then(r => r.json()).then(d => { DICO = d; suivreLangue(); }).catch(() => {});
+}
+function changerLangue(l) {
+  langue = l === "it" ? "it" : "fr";
+  try { localStorage.setItem(cle("valou_langue"), langue); } catch (e) {}
+  chargerLangue().then(() => afficher());
+}
+chargerLangue();
+
 function entete(actif) {
   const lien = (h, t, id) => `<a class="nav-i ${actif === id ? "on" : ""}" href="${h}">${t}</a>`;
   const plusActif = ["pro", "moteur", "feuille", "plus"].includes(actif);
@@ -55,7 +100,7 @@ function entete(actif) {
     <nav class="nav-haut" aria-label="Menu">${lien("#/", "Mes maisons", "maisons")}${lien("#/comparer", "Comparer", "comparer")}${lien("#/contacts", `Contacter${nbDevis ? ` <span class="pastille">${nbDevis}</span>` : ""}`, "contacts")}${essai
       ? lien("#/avis", "💬 Mon avis", "avis")
       : `${lien("#/pro", "Professionnels", "pro")}`}</nav>
-    <span class="top-d">${essai ? `<span class="badge-essai">Version d'essai</span>` : ""}<button class="aide-btn" data-action="tuto" title="Voir le didacticiel pour cette page" aria-label="Voir le didacticiel pour cette page">❔<span> Didacticiel</span></button></span>
+    <span class="top-d"><button class="lang-btn" data-action="langue" aria-label="Langue : français ou italien"><span class="${langue === "fr" ? "on" : ""}">FR</span><span class="${langue === "it" ? "on" : ""}">IT</span></button>${essai ? `<span class="badge-essai">Version d'essai</span>` : ""}<button class="aide-btn" data-action="tuto" title="Voir le didacticiel pour cette page" aria-label="Voir le didacticiel pour cette page">❔<span> Didacticiel</span></button></span>
   </header>
   <nav class="barre-bas" aria-label="Menu principal">
     ${bas("#/", "🏠", "Maisons", actif === "maisons")}${bas("#/comparer", "⚖️", "Comparer", actif === "comparer")}${bas("#/contacts", `📨${nbDevis ? `<span class="pastille bb-p">${nbDevis}</span>` : ""}`, "Contacter", actif === "contacts")}${essai
@@ -2698,6 +2743,7 @@ document.addEventListener("click", e => {
   }
   if (a === "annonce-calc" || a === "annonce-visite") { ouvrirAnnonce(+el.dataset.annonce); return; }
   if (a === "tech-p" && m) { techP[m.id + ":" + (el.dataset.s || "r")] = el.dataset.p; afficher(); document.querySelector(".tech-ico")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (a === "langue") { changerLangue(langue === "it" ? "fr" : "it"); return; }
   if (a === "eo-ajout" && m) { const E = (m.espacesOuverts = m.espacesOuverts || []); E.push({ id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }); sauver(); afficher(); return; }
   if (a === "eo-suppr" && m) { m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.id !== el.dataset.id); sauver(); afficher(); return; }
   if (a === "piece-auto" && m) { ajouterPieceNommee(m, el.dataset.nom); const x = m.pieces[m.pieces.length - 1]; x.type = typeDeNom(el.dataset.nom); sauver(); location.hash = `#/maison/${m.id}/piece/${x.id}`; return; }
