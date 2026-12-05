@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612051108";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051108";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051108";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051108";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612051108";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051108";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051108";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051108";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051108";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051108";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612051113";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051113";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051113";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051113";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612051113";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051113";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051113";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051113";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051113";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051113";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1288,7 +1288,6 @@ function corpsEssentiel(m, pc) {
   if (pc.type === "exterieur") {
     const ext = extDe(pc);
     return `<section class="carte ess">
-      <div class="ext-types">${EXTERIEURS.map(([k, t]) => `<button class="ext-t ${ext === k ? "on" : ""}" data-action="ext-type" data-k="${k}"><span>${iconeNom(t, "exterieur")}</span>${t}</button>`).join("")}</div>
       <div class="ess-l"><span class="ess-ic">${iconePiece(pc)}</span><b>Surface</b><label class="ess-m2"><input type="number" min="0" step="any" inputmode="decimal" data-pc="sol" value="${esc(pc.sol ?? "")}" placeholder="m²" aria-label="Surface en m²"><i>m²</i></label>${cb('data-pc="sOn"', pc.sOn, "À refaire")}</div>
       <div class="ess-l"><span class="ess-ic">🚧</span><b>Clôture</b><label class="ess-m2"><input type="number" min="0" step="any" inputmode="decimal" data-pc="clM" value="${esc(pc.clM ?? "")}" placeholder="m" aria-label="Longueur de clôture en mètres"><i>m</i></label>${cb('data-pc="clOn"', pc.clOn, "À faire")}</div>
     </section>
