@@ -1,5 +1,5 @@
 /* Maisons enregistrées sur l'appareil (démo : pas de compte nécessaire). */
-import { cle } from "./chemins.js?v=202612041029";
+import { cle } from "./chemins.js?v=202612050902";
 const CLE = cle("valou_demo_maisons");
 
 export function lireMaisons() {

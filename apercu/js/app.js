@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612041029";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612041029";
-import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612041029";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612041029";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612041029";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612041029";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612041029";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612041029";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612041029";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612041029";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612050902";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050902";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050902";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050902";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612050902";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050902";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050902";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050902";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050902";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050902";
 
 let R = null;
 let maisons = lireMaisons();
@@ -790,6 +790,8 @@ const ONGLETS_R = [["travaux", "La visite"], ["artisans", "Les artisans"], ["pro
 const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
 const techP = {}; // partie de la technique ouverte, par maison
+const pjOuvert = {}; // bloc du projet ouvert, par maison
+const equipG = {}; // groupe d'équipements ouvert, par maison
 const sousArt = {}; // sous-onglet des artisans : choix ou devis
 /* J'achète : deux chemins pour remplir la maison (dans l'appli ou avec le questionnaire papier) */
 /* J'achète : les espaces, la technique et « À compléter » n'apparaissent qu'après le choix du chemin */
@@ -855,7 +857,8 @@ function ecranMaison(m) {
   const ligneDe = k => horsPieces.find(l => l.k === k);
   const fixes = R.liste.filter(p => !POSTES_PIECES.test(p.k));
   const rt = calcToiture(m), rf = calcFacades(m);
-  const grpFixes = [...new Set(fixes.map(groupe))].sort((x, y) => GROUPES.indexOf(x) - GROUPES.indexOf(y)).map(g => {
+  const grpNoms = [...new Set(fixes.map(groupe))].sort((x, y) => GROUPES.indexOf(x) - GROUPES.indexOf(y));
+  const grpHtml = g => {
     const P = fixes.filter(p => groupe(p) === g), rempli = P.filter(p => ligneDe(p.k)), t = rempli.reduce((s, p) => s + (ligneDe(p.k).fiab ? ligneDe(p.k).total[1] : 0), 0);
     return `<details class="grp fixe" data-ouvert="${m.id}:${esc(g)}" ${ouverts.has(`${m.id}:${g}`) ? "open" : ""}><summary><span>${esc(g)} ${rempli.length ? `<small class="mu">· ${rempli.length} poste${rempli.length > 1 ? "s" : ""}</small>` : ""}</span><span class="r">${t ? euros(t, 10) : ""}</span></summary>
       <table class="fixes">${P.map(p => { const l = ligneDe(p.k); return `<tr>
@@ -865,7 +868,12 @@ function ecranMaison(m) {
           : `<input type="number" min="0" step="any" inputmode="decimal" data-mq="${p.k}" value="${esc(l ? l.q : "")}" placeholder="0" aria-label="Quantité : ${esc(p.n)}"><small>${esc(unitePoste(p.u, p.k))}</small>${(() => { const v = /^i_fa_\d$/.test(p.k) ? rf && rf.surf : rt && (POSTES_TOIT_M2.test(p.k) ? rt.surf : p.k === "i_to_0" ? rt.combles : p.k === "i_zi" ? rt.goutt : 0); return v && (!l || +l.q !== v) ? `<button type="button" class="toit-q" data-action="toit-q" data-k="${p.k}" data-q="${v}" title="Reprendre la mesure calculée">= ${nombre(v)}</button>` : ""; })()}`}</td>
         <td class="c"><label class="mm"><input type="checkbox" data-mme="${p.k}" ${l && l.soiMeme ? "checked" : ""} ${l ? "" : "disabled"}> moi-même</label></td>
         <td class="r">${l && l.fiab ? euros(l.total[1], 10) : ""}</td></tr>`; }).join("")}</table></details>`;
-  }).join("");
+  };
+  const ICO_G = { "Menuiseries": "🚪", "Électricité": "⚡", "Sanitaire et chauffage": "🚿", "Gros œuvre": "🧱", "Isolation": "🧤", "Toiture": "🏠", "Extérieurs": "🌳", "Escalier": "🪜", "Cuisine et salle de bain": "🛁", "Finitions intérieures": "🎨" };
+  const grpAct = grpNoms.includes(equipG[m.id]) ? equipG[m.id] : grpNoms[0];
+  const grpFixes = `<nav class="tech-ico eq-ico" aria-label="Groupes d'équipements">${grpNoms.map(g => { const n = fixes.filter(p => groupe(p) === g && ligneDe(p.k)).length;
+      return `<button class="${g === grpAct ? "on" : ""}" data-action="equip-g" data-g="${esc(g)}" aria-pressed="${g === grpAct}"><span class="ti">${ICO_G[g] || "🔧"}</span><small>${esc(g)}</small>${n ? `<i class="tok">${n}</i>` : ""}</button>`; }).join("")}</nav>
+    ${grpAct ? grpHtml(grpAct).replace("<details ", "<details open ") : ""}`;
 
 
   /* chauffage */
@@ -946,8 +954,8 @@ function ecranMaison(m) {
     ${blocApresVisite(m)}
     ${(m.pieces || []).length ? `<section class="carte">
       <h2>Les pièces en détail</h2>
-      <p class="mu petit-t">Matériaux, type de travaux, équipements et « je le fais moi-même ».</p>
-      <div class="grille-pieces">${cartesPieces}</div>
+      <p class="mu petit-t">Touchez une pièce : matériaux, type de travaux, équipements, « je le fais moi-même ». Le « ! » orange = matériaux à choisir.</p>
+      ${grillePiecesDetail(m, b)}
     </section>
     ${blocEspacesOuverts(m)}` : ""}
     <section class="carte">
@@ -990,10 +998,10 @@ function ecranMaison(m) {
       const ok = m.projetOk || {};
       const tpP = travauxPret(m, b, cO.travaux[1]), fP = m.fin || {}, empruntP = empruntBanque(reno ? c : cO, reno ? 0 : tpP.hors, +fP.apport || 0), mensP = mensualite(empruntP, fP.taux, fP.duree);
       const blocs = reno ? ["fin"] : ["offre", "pret", "fin"];
-      const bloc = (id, titre, sous, resume, contenu, sansValider) => { const n = blocs.indexOf(id) + 1, v = !sansValider && !!ok[id];
-        return `<section class="carte pj-bloc ${v ? "ok" : ""}" id="pj-${id}">
-          <div class="pj-tete"><span class="pv-n">${v ? "✓" : n}</span><div><b>${titre}</b><small class="mu">${v ? resume : sous}</small></div>${v ? `<button class="btn lien" data-action="pj-ok" data-k="${id}" data-v="0">Modifier</button>` : ""}</div>
-          ${v ? "" : `<div class="pj-corps">${contenu}${sansValider ? "" : `<p class="pj-valider"><button class="btn" data-action="pj-ok" data-k="${id}" data-v="1">✓ Valider</button></p>`}</div>`}
+      const bloc = (id, titre, sous, resume, contenu, sansValider) => { const n = blocs.indexOf(id) + 1, v = !sansValider && !!ok[id], ouvert = pjOuvert[m.id] === id;
+        return `<section class="carte pj-bloc ${v ? "ok" : ""} ${ouvert ? "ouvert" : ""}" id="pj-${id}">
+          <button class="pj-tete pj-btn" data-action="pj-ouvrir" data-k="${id}" aria-expanded="${ouvert}"><span class="pv-n">${v ? "✓" : n}</span><div><b>${titre}</b><small class="mu">${resume || sous}</small></div><span class="pj-fl">${ouvert ? "▴" : "▾"}</span></button>
+          ${ouvert ? `<div class="pj-corps">${contenu}${sansValider ? "" : `<p class="pj-valider"><button class="btn" data-action="pj-ok" data-k="${id}" data-v="1">✓ Valider</button></p>`}</div>` : ""}
         </section>`; };
       return `
     <section class="carte pj-bref">
@@ -1004,7 +1012,8 @@ function ecranMaison(m) {
           const nc = nonChiffres(m).length ? "au moins " : "";
           return `<div><small>${reno ? "Budget de la rénovation" : "Vrai coût au prix annoncé"}</small><b>${nc}${euros(c.total[1], 100)}</b></div>
         ${reno ? "" : `<div><small>dont travaux</small><b>${nc}${euros(c.travaux[1], 100)}</b>${c.travaux[0] !== c.travaux[2] ? `<i class="pj-f">entre ${euros(c.travaux[0], 100)} et ${euros(c.travaux[2], 100)}</i>` : ""}</div>`}
-        <div><small>${mensA ? "Mensualité" : "À emprunter"}</small><b>${mensA ? `${euros(mensA)}<i>/mois</i>` : euros(empA, 100)}</b></div>`; })()}
+        <div><small>${mensA ? "Mensualité" : "À emprunter"}</small><b>${mensA ? `${euros(mensA)}<i>/mois</i>` : euros(empA, 100)}</b></div>
+        <div><small>Apport minimum</small><b>${euros(apportMinimum(c, reno ? 0 : tpP.hors), 100)}</b></div>`; })()}
       </div>
       ${alerteNonChiffres(m)}
       ${!reno && concerneParObligation(m.peb) ? `<p class="nc-alerte peb-alerte">⚡ PEB ${esc(m.peb)} : projet d'obligation de rénovation (pas encore en vigueur) : atteindre le label ${OBLIGATION_PEB.cible} dans les ${OBLIGATION_PEB.delaiAns} ans. Aide possible : ${lx("Rénopack")}.</p>` : ""}
@@ -1088,8 +1097,8 @@ function ecranMaison(m) {
           </div>
         </section>`;
         })()}`)}
-    ${reno ? "" : aides()}
-
+    ${reno || !aides() ? "" : `<details class="pj-plus" data-ouvert="pja-${m.id}" ${ouverts.has(`pja-${m.id}`) ? "open" : ""}><summary><span>💶 Aides à la rénovation</span><b>▾</b></summary>${aides()}</details>`}
+    <details class="pj-plus pj-graph-d" data-ouvert="pjg-${m.id}" ${ouverts.has(`pjg-${m.id}`) ? "open" : ""}><summary><span>📊 Le vrai coût en graphique</span><b>▾</b></summary>
     <section class="carte pj-graph" id="pj-graph">
       <div class="pj-tete"><span class="pv-n">${blocs.length + 1}</span><div><b>📊 Le vrai coût</b><small class="mu">${reno ? "La rénovation" : +m.offre > 0 && +m.offre !== +m.prix ? "Avec votre offre" : "Au prix demandé"} · en rouge : la part financée par la banque</small></div></div>
       ${(() => {
@@ -1102,6 +1111,7 @@ function ecranMaison(m) {
         /* offre simulée : même graphique, la comparaison avec le prix de l'annonce est dans la conclusion */
         return camembert(partsDe(cO, "Votre offre"), empruntP, cO.total[1], propre);
       })()}
+    </details>
     <section class="carte vrai-cout pj-conclu">
       <small>${reno ? "Le budget de votre rénovation" : "En conclusion"}</small>
       <div class="gros">${nonChiffres(m).length ? "au moins " : ""}${euros((reno ? c : cO).total[1], 100)}</div>
@@ -1139,6 +1149,15 @@ function ecranMaison(m) {
 
 
 
+
+/* Après la visite : les pièces créées, en icônes, vers leur fiche détaillée */
+function grillePiecesDetail(m, b) {
+  const P = m.pieces || [];
+  const tuile = pc => { const t = b.lignes.filter(l => l.pieceId === pc.id).reduce((s, l) => s + (l.fiab ? l.total[1] : 0), 0), aVoir = (pc.sOn || pc.chOn || pc.pOn) && !pc.vu;
+    const eo = (m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id) && e.pieces.length >= 2);
+    return `<a class="pv-tuile ${aVoir ? "a-voir" : pc.vu ? "ok" : ""}" href="#/maison/${m.id}/piece/${pc.id}/d"><span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${t ? euros(t, 10) : "–"}${eo ? " · 🛋️" : ""}</small>${aVoir ? `<i class="tok voir">!</i>` : pc.vu && t ? `<i class="tok">✓</i>` : ""}</a>`; };
+  return `<div class="pv-grille">${P.map(tuile).join("")}</div>`;
+}
 /* Après la visite : espaces ouverts (futures pièces réunies) pour des murs justes */
 const nf = v => String(Math.round(v * 10) / 10).replace(".", ",");
 function blocEspacesOuverts(m) {
@@ -2695,7 +2714,9 @@ document.addEventListener("click", e => {
   if (a === "doc-suppr" && m) { supprimerDoc(el.dataset.id).catch(() => {}); const L = docsCache[m.id] || [], d = L.find(x => x.id === el.dataset.id); if (d) URL.revokeObjectURL(d.url); docsCache[m.id] = L.filter(x => x.id !== el.dataset.id); afficher(); }
   if (a === "offre-ok" && m) { const i = document.querySelector("[data-offre-saisie]"), v = i ? +i.value : 0; m.offre = v > 0 ? v : null; sauver(); afficher(); document.querySelector(".sim-cmp")?.scrollIntoView({ block: "center" }); }
   if (a === "offre-retirer" && m) { m.offre = null; sauver(); afficher(); }
-  if (a === "pj-ok" && m) { m.projetOk = { ...(m.projetOk || {}), [el.dataset.k]: el.dataset.v === "1" }; sauver(); afficher(); const nx = document.querySelector(".pj-bloc:not(.ok)"); if (el.dataset.v === "1" && nx) nx.scrollIntoView({ block: "start" }); else document.getElementById("pj-" + el.dataset.k)?.scrollIntoView({ block: "start" }); }
+  if (a === "equip-g" && m) { equipG[m.id] = el.dataset.g; afficher(); return; }
+  if (a === "pj-ouvrir" && m) { pjOuvert[m.id] = pjOuvert[m.id] === el.dataset.k ? null : el.dataset.k; afficher(); document.getElementById("pj-" + el.dataset.k)?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (a === "pj-ok" && m) { if (el.dataset.v === "1") pjOuvert[m.id] = null; m.projetOk = { ...(m.projetOk || {}), [el.dataset.k]: el.dataset.v === "1" }; sauver(); afficher(); const nx = document.querySelector(".pj-bloc:not(.ok)"); if (el.dataset.v === "1" && nx) nx.scrollIntoView({ block: "start" }); else document.getElementById("pj-" + el.dataset.k)?.scrollIntoView({ block: "start" }); }
   if (a === "infos-ok" && m) { m.infosOk = el.dataset.v === "1"; if (m.infosOk) ouverts.delete("infos-" + m.id); else ouverts.add("infos-" + m.id); sauver(); afficher(); }
   if (a === "etape-infos" && m) { ouverts.add("infos-" + m.id); ongletsM[m.id] = "travaux"; afficher(); document.getElementById("pv-2")?.scrollIntoView({ block: "start" }); }
   if (a === "quest-papier" && m) { m.questImprime = true; sauver(); }

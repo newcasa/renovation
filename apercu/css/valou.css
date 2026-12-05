@@ -1568,3 +1568,29 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .lang-btn span{padding:3px 7px;border-radius:999px}
 .lang-btn span.on{background:var(--bordeaux);color:#fff}
 .top-d{display:inline-flex;align-items:center}
+/* point 3 : textes des icônes plus lisibles (13 px minimum) */
+.pv-tuile b{font-size:.88rem}
+.pv-tuile small{font-size:.8125rem}
+.tech-ico small{font-size:.8125rem}
+.ch-ic small{font-size:.8125rem}
+.lang-btn{font-size:.8125rem}
+.fav-t small,.fav-prix{font-size:.8125rem}
+.an-tag{font-size:13px}
+.mu.petit-t,.petit-t{font-size:max(.8125rem,13px)}
+/* Après la visite */
+.pv-tuile.a-voir{border-color:var(--or)}
+.pv-tuile .tok.voir{background:var(--or)}
+.eq-ico{grid-template-columns:repeat(4,1fr)}
+@media (max-width:640px){.eq-ico{grid-template-columns:repeat(3,1fr)}}
+.eq-ico .tok{width:auto;min-width:18px;padding:0 4px;background:var(--or)}
+.fixes input[type=number]{min-height:44px;width:84px;font-size:1rem}
+.fixes .mm{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.fixes .mm input{width:22px;height:22px}
+/* projet : blocs repliés */
+.pj-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;cursor:pointer}
+.pj-btn div{flex:1;min-width:0;display:flex;flex-direction:column}
+.pj-fl{color:var(--or);font-weight:800;font-size:1.1rem}
+.pj-bloc.ouvert{border-color:var(--or)}
+.pj-graph-d > summary{cursor:pointer}
+@media (max-width:640px){.pj-chiffres{grid-template-columns:repeat(2,1fr)!important}}
+.eo-pieces .puce,.hp-ligne .cb,.pt-l,.ess-cb{min-height:44px;display:inline-flex;align-items:center}
