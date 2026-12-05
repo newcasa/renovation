@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612051130";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051130";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051130";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051130";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612051130";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051130";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051130";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051130";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051130";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051130";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612051137";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051137";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051137";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051137";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612051137";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051137";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051137";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051137";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051137";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051137";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1220,7 +1220,10 @@ document.addEventListener("pointermove", e => {
   document.querySelectorAll(".eo-drop.survol").forEach(x => x !== z && x.classList.remove("survol")); if (z) z.classList.add("survol");
 });
 document.addEventListener("touchmove", e => { if (glisse && glisse.actif) e.preventDefault(); }, { passive: false });
-document.addEventListener("contextmenu", e => { if (glisse) e.preventDefault(); });
+/* téléphone : un appui (long) sur une tuile ne doit jamais sélectionner le texte, ouvrir le menu ni lancer une recherche Google */
+const surTuile = e => { const t = e.target && (e.target.nodeType === 3 ? e.target.parentElement : e.target); return !!(t && t.closest && t.closest(".pv-tuile, .eo-drop, .tech-ico, .ch-types, .pro-cats")); };
+document.addEventListener("contextmenu", e => { if (glisse || surTuile(e)) e.preventDefault(); });
+document.addEventListener("selectstart", e => { if (surTuile(e)) e.preventDefault(); });
 document.addEventListener("pointerup", e => {
   if (!glisse) return;
   if (!glisse.actif) { finGlisse(); return; }

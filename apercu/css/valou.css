@@ -1633,3 +1633,7 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .eo-grille{margin:8px 0 4px;min-height:40px}
 .eo-sortir.survol{background:#F3F7FC!important;border-radius:14px;outline:2px dashed #A9C3E6;outline-offset:4px}
 .eo-aide{margin:4px 0 0}
+/* pas de sélection / recherche au toucher des tuiles */
+.pv-tuile,.pv-tuile *,.eo-drop,.eo-drop *,.tech-ico button,.tech-ico button *,.ch-ic,.ch-ic *,.ext-t,.pro-cats button,.pro-cats button *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.eo-drop input{-webkit-user-select:text;user-select:text}
+.pv-tuile{touch-action:manipulation}
