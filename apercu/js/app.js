@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612050902";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050902";
-import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050902";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050902";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612050902";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050902";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050902";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050902";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050902";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050902";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612050909";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050909";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050909";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050909";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612050909";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050909";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050909";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050909";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050909";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050909";
 
 let R = null;
 let maisons = lireMaisons();
@@ -94,16 +94,18 @@ function entete(actif) {
   const plusActif = ["pro", "moteur", "feuille", "plus"].includes(actif);
   const nbDevis = R ? devisAUtiliser() : 0; // devis reçus pas encore utilisés dans un dossier
   /* barre du bas (téléphone) : 4 boutons au pouce */
+  /* depuis une maison, « Contacter » ouvre directement les artisans de cette maison */
+  const mc = location.hash.match(/^#\/(?:maison|contacts|dossier)\/(\w+)/), lienContact = mc && trouver(mc[1]) ? `#/contacts/${mc[1]}` : "#/contacts";
   const bas = (h, ico, t, on) => `<a class="bb-i ${on ? "on" : ""}" href="${h}"${on ? ' aria-current="page"' : ""}><span class="bb-ico" aria-hidden="true">${ico}</span><span>${t}</span></a>`;
   return `<header class="top">
     <a href="#/" class="marque" aria-label="Valou, accueil"><img src="${img("logo-valou.png")}" alt="Valou"></a>
-    <nav class="nav-haut" aria-label="Menu">${lien("#/", "Mes maisons", "maisons")}${lien("#/comparer", "Comparer", "comparer")}${lien("#/contacts", `Contacter${nbDevis ? ` <span class="pastille">${nbDevis}</span>` : ""}`, "contacts")}${essai
+    <nav class="nav-haut" aria-label="Menu">${lien("#/", "Mes maisons", "maisons")}${lien("#/comparer", "Comparer", "comparer")}${lien(lienContact, `Contacter${nbDevis ? ` <span class="pastille">${nbDevis}</span>` : ""}`, "contacts")}${essai
       ? lien("#/avis", "💬 Mon avis", "avis")
       : `${lien("#/pro", "Professionnels", "pro")}`}</nav>
     <span class="top-d"><button class="lang-btn" data-action="langue" aria-label="Langue : français ou italien"><span class="${langue === "fr" ? "on" : ""}">FR</span><span class="${langue === "it" ? "on" : ""}">IT</span></button>${essai ? `<span class="badge-essai">Version d'essai</span>` : ""}<button class="aide-btn" data-action="tuto" title="Voir le didacticiel pour cette page" aria-label="Voir le didacticiel pour cette page">❔<span> Didacticiel</span></button></span>
   </header>
   <nav class="barre-bas" aria-label="Menu principal">
-    ${bas("#/", "🏠", "Maisons", actif === "maisons")}${bas("#/comparer", "⚖️", "Comparer", actif === "comparer")}${bas("#/contacts", `📨${nbDevis ? `<span class="pastille bb-p">${nbDevis}</span>` : ""}`, "Contacter", actif === "contacts")}${essai
+    ${bas("#/", "🏠", "Maisons", actif === "maisons")}${bas("#/comparer", "⚖️", "Comparer", actif === "comparer")}${bas(lienContact, `📨${nbDevis ? `<span class="pastille bb-p">${nbDevis}</span>` : ""}`, "Contacter", actif === "contacts")}${essai
       ? bas("#/avis", "💬", "Mon avis", actif === "avis")
       : bas("#/plus", "☰", "Plus", plusActif)}
   </nav>`;
@@ -785,7 +787,7 @@ function carteEnergie(m, b) {
 }
 
 /* ---------- écran : le vrai coût d'une maison (en 5 onglets) ---------- */
-const ONGLETS_M = [["travaux", "La visite"], ["apres", "Après la visite"], ["artisans", "Les artisans"], ["projet", "Projet"]];
+const ONGLETS_M = [["travaux", "La visite"], ["apres", "Après la visite"], ["projet", "Projet"]]; // J'achète : les artisans se contactent depuis « Contacter »
 const ONGLETS_R = [["travaux", "La visite"], ["artisans", "Les artisans"], ["projet", "Projet"]];
 const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
@@ -964,7 +966,7 @@ function ecranMaison(m) {
       <ul>${manques.map(p => `<li>${esc(p.n)} : ${p.manques.map(esc).join(" ; ")}</li>`).join("")}</ul></section>` : ""}
       ${techBloc(["chsh", "equip", "regl"], "a")}
     </section>
-      ${suivant("artisans", "👷 Contacter un artisan")}`;
+      <p class="suite-m"><a class="btn sec" href="#/contacts/${m.id}">👷 Contacter un artisan →</a></p>`;
       if (o === "travaux") return `
     ${blocModeRemplir(m)}
     ${remplissageCommence(m) ? `<section class="carte">
@@ -1974,13 +1976,9 @@ function ecranContacts(id, partie) {
       </div>
       <p><a class="btn sec petit-btn" href="#/maison/${m.id}">Voir la fiche complète →</a></p>
     </section>
-    ${blocDevisRecus(m, b)}
-    <section class="carte">
-      <div class="gp-tete"><h2>Artisans</h2><small class="mu">Pour chaque métier : consultez le projet, cochez jusqu'à 3 artisans, envoyez.</small></div>
-      ${metiers.length ? metiers.map(ligneMetier).join("") : `<p class="mu">Aucun travail encodé pour l'instant.</p>`}
-      
-    </section>
-    <section class="carte negs"><h2>Négociants de votre région</h2>${listeNegociants(m, b)}</section>
+    ${(() => { const sa = sousArt[m.id] || (/#devis$/.test(location.hash) ? "devis" : "choix"), nD = devisRecus(m).length;
+      return `<nav class="sous-art" aria-label="Artisans"><button class="${sa === "choix" ? "on" : ""}" data-action="sous-art" data-v="choix">👷 Choisir les artisans</button><button class="${sa === "devis" ? "on" : ""}" data-action="sous-art" data-v="devis">📩 Devis (${nD})</button></nav>
+    ${ecranContacts(m.id, sa)}`; })()}
   </main>`;
 }
 
