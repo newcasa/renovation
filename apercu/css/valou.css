@@ -1608,3 +1608,18 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .pro-l{display:flex;align-items:center;gap:10px}
 .pro-l > span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}
 .pro-ici{border-color:var(--or)!important}
+/* espace ouvert dans La visite, glisser-déposer */
+.eo-zone{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.eo-drop{transition:background .15s,border-color .15s}
+.eo-nouveau{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 10px;border:2px dashed var(--or);border-radius:14px;color:var(--bordeaux);text-align:center;background:#FFF9F3}
+.eo-nouveau small{color:#5b6b82;font-size:.8125rem}
+.eo-drop.survol{background:#FFE6CF!important;border-color:var(--or)!important;border-style:solid}
+.eo-carte.eo-drop{border-style:solid}
+.eo-tete span{font-size:1.2rem}
+.eo-pieces .puce.on{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.eo-ret{border:0;background:rgba(255,255,255,.25);color:inherit;border-radius:50%;width:24px;height:24px;cursor:pointer;line-height:1}
+.pv-tuile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pv-tuile .eo-mark{position:absolute;top:4px;left:6px;font-style:normal;font-size:.9rem}
+.glisse-fantome{position:fixed;z-index:3000;pointer-events:none;opacity:.9;transform:scale(1.05) rotate(-2deg);box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.glisse-src{opacity:.35}
+.pv-tuile{-webkit-user-drag:none}

@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612050927";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050927";
-import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050927";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050927";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612050927";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050927";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050927";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050927";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050927";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050927";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612050943";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050943";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050943";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050943";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612050943";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050943";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050943";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050943";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050943";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050943";
 
 let R = null;
 let maisons = lireMaisons();
@@ -945,6 +945,7 @@ function ecranMaison(m) {
     ${blocModeRemplir(m)}
     ${remplissageCommence(m) ? `<section class="carte">
       <h2>Les espaces</h2>
+      ${zoneEspacesOuverts(m)}
       ${grillePiecesVisite(m)}
     </section>
     <section class="carte">
@@ -958,8 +959,7 @@ function ecranMaison(m) {
       <h2>Les pièces en détail</h2>
       <p class="mu petit-t">Touchez une pièce : matériaux, type de travaux, équipements, « je le fais moi-même ». Le « ! » orange = matériaux à choisir.</p>
       ${grillePiecesDetail(m, b)}
-    </section>
-    ${blocEspacesOuverts(m)}` : ""}
+    </section>` : ""}
     <section class="carte">
       <h2 class="titre-tech">🏗️ La technique</h2>
       ${manques.length ? `<section class="alerte"><b>${manques.length} poste${manques.length > 1 ? "s" : ""} incomplet${manques.length > 1 ? "s" : ""} : un prix manque, il n'est pas compté.</b>
@@ -1160,6 +1160,72 @@ function grillePiecesDetail(m, b) {
     return `<a class="pv-tuile ${aVoir ? "a-voir" : pc.vu ? "ok" : ""}" href="#/maison/${m.id}/piece/${pc.id}/d"><span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${t ? euros(t, 10) : "–"}${eo ? " · 🛋️" : ""}</small>${aVoir ? `<i class="tok voir">!</i>` : pc.vu && t ? `<i class="tok">✓</i>` : ""}</a>`; };
   return `<div class="pv-grille">${P.map(tuile).join("")}</div>`;
 }
+
+/* La visite : espace ouvert en premier ; on y glisse les pièces (appui long sur téléphone) */
+function zoneEspacesOuverts(m) {
+  preparerEspaces(m);
+  const P = m.pieces || [], E = m.espacesOuverts || [];
+  const carte = e => {
+    const L = P.filter(pc => (e.pieces || []).includes(pc.id)), sol = L.reduce((t, pc) => t + (+pc.sol || 0), 0);
+    const avant = L.reduce((t, pc) => t + (pc.murs != null && pc.murs !== "" ? +pc.murs : (+pc.sol || 0) * RATIO_MURS), 0);
+    return `<div class="eo-carte eo-drop" data-eo-drop="${e.id}">
+      <div class="eo-tete"><span>🛋️</span><input data-eonom="${e.id}" value="${esc(e.nom)}" aria-label="Nom de l'espace ouvert"><button class="x" data-action="eo-suppr" data-id="${e.id}" aria-label="Supprimer cet espace ouvert">✕</button></div>
+      <div class="eo-pieces">${L.map(pc => `<span class="puce on">${iconePiece(pc)} ${esc(pc.nom)}<button class="eo-ret" data-action="eo-retirer" data-e="${e.id}" data-p="${pc.id}" aria-label="Retirer ${esc(pc.nom)}">✕</button></span>`).join("") || `<span class="mu">Glissez les pièces ici</span>`}</div>
+      ${L.length >= 2 ? `<div class="eo-res"><div><small>Sol</small><b>${nf(sol)} m²</b></div><div><small>Murs de l'espace</small><b>${nf(mursEspace(sol))} m²</b></div><div><small>Au lieu de</small><b class="eo-barre">${nf(avant)} m²</b></div></div>` : L.length ? `<p class="mu petit-t">Glissez au moins une autre pièce.</p>` : ""}
+    </div>`;
+  };
+  return `<div class="eo-zone">${E.map(carte).join("")}
+    <div class="eo-drop eo-nouveau" data-eo-drop="nouveau"><b>🛋️ Espace ouvert</b><small>Appui long sur une pièce, puis glissez-la ici</small></div></div>`;
+}
+function deposerDansEspace(m, cible, src) {
+  let pid = src.id;
+  if (!pid && src.nom) { ajouterPieceNommee(m, src.nom); const x = m.pieces[m.pieces.length - 1]; x.type = typeDeNom(src.nom); pid = x.id; }
+  if (!pid) return;
+  const E = (m.espacesOuverts = m.espacesOuverts || []);
+  E.forEach(e => { e.pieces = (e.pieces || []).filter(i => i !== pid); });
+  let e = cible === "nouveau" ? null : E.find(x => x.id === cible);
+  if (!e) { e = { id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }; E.push(e); }
+  e.pieces.push(pid);
+  sauver(); afficher();
+}
+/* glisser-déposer : souris (dès qu'on bouge) ou doigt (appui long de 0,35 s) */
+let glisse = null, bloquerClic = false;
+function finGlisse() { if (!glisse) return; clearTimeout(glisse.timer); if (glisse.fantome) glisse.fantome.remove(); document.querySelectorAll(".eo-drop.survol").forEach(z => z.classList.remove("survol")); if (glisse.t) glisse.t.classList.remove("glisse-src"); glisse = null; }
+function commencerGlisse() {
+  if (!glisse || glisse.actif) return;
+  glisse.actif = true; bloquerClic = true;
+  const r = glisse.t.getBoundingClientRect(), f = glisse.t.cloneNode(true);
+  f.classList.add("glisse-fantome"); f.style.width = r.width + "px"; f.style.left = glisse.x - r.width / 2 + "px"; f.style.top = glisse.y - r.height / 2 + "px";
+  document.body.appendChild(f); glisse.fantome = f; glisse.w = r.width; glisse.h = r.height; glisse.t.classList.add("glisse-src");
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+document.addEventListener("pointerdown", e => {
+  const t = e.target.closest("[data-drag],[data-drag-nom]"); if (!t || e.button > 0) return;
+  finGlisse();
+  glisse = { t, x: e.clientX, y: e.clientY, souris: e.pointerType === "mouse", actif: false };
+  if (glisse.souris) e.preventDefault(); // pas de sélection de texte pendant le glisser
+  if (!glisse.souris) glisse.timer = setTimeout(commencerGlisse, 350);
+});
+document.addEventListener("pointermove", e => {
+  if (!glisse) return;
+  const d = Math.hypot(e.clientX - glisse.x, e.clientY - glisse.y);
+  if (!glisse.actif) { if (glisse.souris && d > 8) { glisse.x = e.clientX; glisse.y = e.clientY; commencerGlisse(); } else if (!glisse.souris && d > 10) finGlisse(); return; }
+  glisse.fantome.style.left = e.clientX - glisse.w / 2 + "px"; glisse.fantome.style.top = e.clientY - glisse.h / 2 + "px";
+  const z = document.elementFromPoint(e.clientX, e.clientY)?.closest(".eo-drop");
+  document.querySelectorAll(".eo-drop.survol").forEach(x => x !== z && x.classList.remove("survol")); if (z) z.classList.add("survol");
+});
+document.addEventListener("touchmove", e => { if (glisse && glisse.actif) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", e => { if (glisse) e.preventDefault(); });
+document.addEventListener("pointerup", e => {
+  if (!glisse) return;
+  if (!glisse.actif) { finGlisse(); return; }
+  const z = document.elementFromPoint(e.clientX, e.clientY)?.closest(".eo-drop"), src = { id: glisse.t.dataset.drag, nom: glisse.t.dataset.dragNom }, m = maisonCourante();
+  finGlisse();
+  setTimeout(() => { bloquerClic = false; }, 50);
+  if (z && m) deposerDansEspace(m, z.dataset.eoDrop, src);
+});
+document.addEventListener("pointercancel", finGlisse);
+document.addEventListener("click", e => { if (bloquerClic) { e.preventDefault(); e.stopPropagation(); bloquerClic = false; } }, true);
 /* Après la visite : espaces ouverts (futures pièces réunies) pour des murs justes */
 const nf = v => String(Math.round(v * 10) / 10).replace(".", ",");
 function blocEspacesOuverts(m) {
@@ -1194,8 +1260,9 @@ function grillePiecesVisite(m) {
   const P = m.pieces || [], fantomes = PIECES_DEFAUT.filter(n => !P.some(pc => memeNom(pc.nom, n)));
   const nPh = pc => photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length;
   const tuile = pc => { const n = [pc.sOn, MURS.some(([f]) => pc[f]), pc.pOn, pc.chOn].filter(Boolean).length, ph = nPh(pc);
-    return `<a class="pv-tuile ${pieceTouchee(pc) ? "ok" : ""}" href="#/maison/${m.id}/piece/${pc.id}"><span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${[pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "", n ? `${n} à refaire` : "", ph ? `📷 ${ph}` : ""].filter(Boolean).join(" · ") || "à remplir"}</small>${pieceTouchee(pc) ? `<i class="tok">✓</i>` : ""}</a>`; };
-  const fantome = nom => `<button class="pv-tuile fantome" data-action="piece-auto" data-nom="${esc(nom)}"><span class="pt-ic">${(TYPES_PIECE.find(t => t[0] === typeDeNom(nom)) || TYPES_PIECE[0])[2]}</span><b>${esc(nom)}</b><small>à remplir</small></button>`;
+    const eo = (m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id));
+    return `<a class="pv-tuile ${pieceTouchee(pc) ? "ok" : ""} ${eo ? "dans-eo" : ""}" data-drag="${pc.id}" draggable="false" href="#/maison/${m.id}/piece/${pc.id}">${eo ? `<i class="eo-mark">🛋️</i>` : ""}<span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${[pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "", n ? `${n} à refaire` : "", ph ? `📷 ${ph}` : ""].filter(Boolean).join(" · ") || "à remplir"}</small>${pieceTouchee(pc) ? `<i class="tok">✓</i>` : ""}</a>`; };
+  const fantome = nom => `<button class="pv-tuile fantome" data-action="piece-auto" data-nom="${esc(nom)}" data-drag-nom="${esc(nom)}"><span class="pt-ic">${(TYPES_PIECE.find(t => t[0] === typeDeNom(nom)) || TYPES_PIECE[0])[2]}</span><b>${esc(nom)}</b><small>à remplir</small></button>`;
   const autres = nomsPieces(m).types.filter(n => !PIECES_DEFAUT.some(d => memeNom(d, n)));
   return `<div class="pv-grille">${P.map(tuile).join("")}${fantomes.map(fantome).join("")}
       <button class="pv-tuile plus ${ajoutPieceOuvert ? "on" : ""}" data-action="piece-plus" aria-label="Ajouter une pièce"><span class="pt-ic">＋</span><b>Ajouter</b></button></div>
@@ -2804,6 +2871,7 @@ document.addEventListener("click", e => {
   if (a === "tech-p" && m) { techP[m.id + ":" + (el.dataset.s || "r")] = el.dataset.p; afficher(); document.querySelector(".tech-ico")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (a === "langue") { changerLangue(langue === "it" ? "fr" : "it"); return; }
   if (a === "eo-ajout" && m) { const E = (m.espacesOuverts = m.espacesOuverts || []); E.push({ id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }); sauver(); afficher(); return; }
+  if (a === "eo-retirer" && m) { const e = (m.espacesOuverts || []).find(x => x.id === el.dataset.e); if (e) e.pieces = (e.pieces || []).filter(i => i !== el.dataset.p); sauver(); afficher(); return; }
   if (a === "eo-suppr" && m) { m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.id !== el.dataset.id); sauver(); afficher(); return; }
   if (a === "piece-auto" && m) { ajouterPieceNommee(m, el.dataset.nom); const x = m.pieces[m.pieces.length - 1]; x.type = typeDeNom(el.dataset.nom); sauver(); location.hash = `#/maison/${m.id}/piece/${x.id}`; return; }
   if (a === "piece-plus") { ajoutPieceOuvert = !ajoutPieceOuvert; afficher(); return; }
