@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612050909";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050909";
-import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050909";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050909";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612050909";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050909";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050909";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050909";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050909";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050909";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612050927";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050927";
+import { mursEspace, preparerEspaces, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050927";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050927";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612050927";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050927";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050927";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050927";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050927";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050927";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1892,22 +1892,46 @@ function partiesMetier(m, b, x) {
   return Object.values(P).sort((u, v) => (u.piece === "Toute la maison") - (v.piece === "Toute la maison") || u.piece.localeCompare(v.piece, "fr"));
 }
 
+
+/* ---------- Contacter : toutes les maisons (couleur = J'achète, Je rénove, Je vends), puis les catégories de pros ---------- */
+const CATS_PRO = { art: ["👷", "Artisans"], neg: ["🧱", "Négociants"], cour: ["🏦", "Courtiers et banques"], agence: ["🏠", "Agences"], inv: ["💼", "Investisseurs"] };
+const proCat = {}; // catégorie de pros ouverte, par maison
+const choixCategoriesPros = (ordre, act) => `<nav class="tech-ico pro-cats" aria-label="Catégories de professionnels">${ordre.map(k => `<button class="${k === act ? "on" : ""}" data-action="pro-cat" data-k="${k}" aria-pressed="${k === act}"><span class="ti">${CATS_PRO[k][0]}</span><small>${CATS_PRO[k][1]}</small></button>`).join("")}</nav>`;
+function listePros(L, contacts, cible, titre) {
+  return `<section class="carte"><h2>${esc(titre)}</h2><div class="choix-liste">${L.map(p => { const d = contacts[p.k];
+    return `<div class="cb vt-pro pro-l ${p.ici ? "pro-ici" : ""}"><span class="an-ag"><i style="background:${p.c}">${esc(p.i)}</i></span><span><b>${esc(p.n)}</b><small class="mu">${esc(p.d)}${p.ici ? " · agence de cette annonce" : ""}</small>${p.tel && /^\d/.test(p.tel) ? `<small><a href="tel:${esc(p.tel.replace(/\s/g, ""))}">📞 ${esc(p.tel)}</a></small>` : ""}</span>
+      ${d ? `<span class="dr-ok">✓ Demande envoyée</span>` : `<button class="btn sec petit-btn" data-action="pro-contact" data-k="${p.k}" data-cible="${cible}">📨 Contacter</button>`}</div>`; }).join("")}</div></section>`;
+}
+const COULEUR_PROJET = { achat: ["🏠", "J'achète"], renovation: ["🔨", "Je rénove"], vente: ["🏷️", "Je vends"] };
+function ecranContactsListe() {
+  if (!vente) vente = lire("valou_vente", venteVide());
+  const carte = (href, proj, nom, sous, chiffre) => `<a class="carte maison ct-m ct-${proj}" href="${href}"><span class="ct-cat">${COULEUR_PROJET[proj][0]} ${COULEUR_PROJET[proj][1]}</span>
+      <div class="m-tete"><b>${esc(nom)}</b></div><div class="mu">${esc(sous)}</div>${chiffre}</a>`;
+  const L = visibles().map(x => { const b = calculerBudget(R, x), c = coutTotal(x, b), p = projetDe(x) === "renovation" ? "renovation" : "achat";
+    return carte(`#/contacts/${x.id}`, p, x.nom || "Maison", x.commune || "", `<div class="m-chiffres"><div><small>${p === "renovation" ? "Budget rénovation" : "Vrai coût"}</small><b>${euros(c.total[1], 100)}</b></div></div>`); });
+  if (vente.nom) L.push(carte("#/contacts/vente", "vente", vente.nom, vente.commune || "", `<div class="m-chiffres"><div><small>Prix souhaité</small><b>${vente.prix ? euros(+vente.prix) : "–"}</b></div></div>`));
+  return `${entete("contacts")}<main>
+    <h1>Contacter un professionnel</h1>
+    <p class="ct-legende">${Object.values(COULEUR_PROJET).map(([i, t], n) => `<span class="ct-cat ct-${Object.keys(COULEUR_PROJET)[n]}">${i} ${t}</span>`).join("")}</p>
+    ${L.length ? `<div class="grille">${L.join("")}</div>` : `<div class="carte vide"><p>Aucune maison pour l'instant.</p><a class="btn" href="#/ajouter">＋ Ajouter une maison</a></div>`}
+  </main>`;
+}
+function ecranContactsVente() {
+  if (!vente) vente = lire("valou_vente", venteVide());
+  if (!vente.nom) return ecranContactsListe();
+  const act = ["agence", "inv"].includes(proCat.vente) ? proCat.vente : "agence", C = { ...(vente.contacts || {}) };
+  (vente.envoi ? vente.envoi.pros : []).forEach(k => { if (!C[k]) C[k] = vente.envoi.date; });
+  return `${entete("contacts")}<main>
+    <a href="#/contacts" class="retour">← Mes maisons</a>
+    <div class="titre-maison"><span class="ct-cat ct-vente">🏷️ Je vends</span><h1>${esc(vente.nom)}</h1><p class="mu">${[vente.commune, vente.surface && `${nombre(+vente.surface)} m²`, vente.prix && `prix souhaité ${euros(+vente.prix)}`].filter(Boolean).map(esc).join(" · ")}</p></div>
+    ${choixCategoriesPros(["agence", "inv"], act)}
+    ${act === "agence" ? listePros(Object.entries(AGENCES).map(([k, g]) => ({ k, n: g.n, d: `Agence immobilière · ${g.v}`, c: g.c, i: g.i, tel: g.tel })), C, "vente", "Agences immobilières") : listePros(INVESTISSEURS, C, "vente", "Investisseurs")}
+  </main>`;
+}
 function ecranContacts(id, partie) {
   const m = id && trouver(id);
-  if (!m) {
-    return `${entete("contacts")}<main>
-      <h1>Contacter un professionnel</h1>
-      
-      ${visibles().length ? `<div class="grille">${visibles().map(x => {
-        const b = calculerBudget(R, x), c = coutTotal(x, b), rep = (x.reponses || []).filter(r => r.type !== "non").length;
-        return `<a class="carte maison" href="#/contacts/${x.id}">
-          <div class="m-tete"><b>${esc(x.nom || "Maison")}</b>${pebBadge(x.peb)}</div>
-          <div class="mu">${esc(x.commune || "")}</div>
-          <div class="m-chiffres"><div><small>${projetDe(x) === "renovation" ? "Budget rénovation" : "Vrai coût"}</small><b>${euros(c.total[1], 100)}</b></div><div><small>Artisans</small><b class="or">${x.envoi ? (rep ? `${rep} réponse${rep > 1 ? "s" : ""}` : "envoyé") : c.travaux[1] ? "à contacter" : "pas encore de travaux"}</b></div></div>
-        </a>`;
-      }).join("")}</div>` : `<div class="carte vide"><p>Aucune maison pour l'instant.</p><a class="btn" href="#/ajouter">＋ Ajouter une maison</a></div>`}
-    </main>`;
-  }
+  if (!m && id === "vente") return ecranContactsVente();
+  if (!m) return ecranContactsListe();
   const b = calculerBudget(R, m), c = coutTotal(m, b), P = photosDe(m);
   const metiers = METIERS.filter(x => x.id !== "general").map(x => ({ x, lots: b.postes.filter(p => x.f(p.k) && p.QL > 0) })).filter(o => o.lots.length);
   const ligneMetier = ({ x, lots }) => {
@@ -1964,7 +1988,7 @@ function ecranContacts(id, partie) {
   if (partie === "devis") return devisRecus(m).length ? blocDevisRecus(m, b) : `<section class="carte devis-recus"><h2>📩 Devis reçus</h2><p class="mu">Aucun devis reçu pour l'instant.</p><p><button class="btn sec" data-action="sous-art" data-v="choix">👷 Choisir les artisans</button></p></section>`;
   return `${entete("contacts")}<main>
     <a href="#/contacts" class="retour">← Mes maisons</a>
-    <div class="titre-maison"><h1>${esc(m.nom || "Maison")}</h1>${pebBadge(m.peb, true)}${m.exemple ? `<span class="badge b-exemple">Fictive</span>` : ""}
+    <div class="titre-maison"><span class="ct-cat ct-${projetDe(m) === "renovation" ? "renovation" : "achat"}">${projetDe(m) === "renovation" ? "🔨 Je rénove" : "🏠 J'achète"}</span><h1>${esc(m.nom || "Maison")}</h1>${pebBadge(m.peb, true)}${m.exemple ? `<span class="badge b-exemple">Fictive</span>` : ""}
       <p class="mu">${[m.commune, m.annee && `construite en ${m.annee}`, txtFacades(m), txtEtages(m), m.surface && `${nombre(m.surface)} m²`].filter(Boolean).map(esc).join(" · ")}</p></div>
     <section class="carte resume">
       <h2>Résumé du projet</h2>
@@ -1976,9 +2000,18 @@ function ecranContacts(id, partie) {
       </div>
       <p><a class="btn sec petit-btn" href="#/maison/${m.id}">Voir la fiche complète →</a></p>
     </section>
-    ${(() => { const sa = sousArt[m.id] || (/#devis$/.test(location.hash) ? "devis" : "choix"), nD = devisRecus(m).length;
-      return `<nav class="sous-art" aria-label="Artisans"><button class="${sa === "choix" ? "on" : ""}" data-action="sous-art" data-v="choix">👷 Choisir les artisans</button><button class="${sa === "devis" ? "on" : ""}" data-action="sous-art" data-v="devis">📩 Devis (${nD})</button></nav>
-    ${ecranContacts(m.id, sa)}`; })()}
+    ${(() => {
+      const reno = projetDe(m) === "renovation", ordre = reno ? ["art", "neg", "cour", "agence", "inv"] : ["art", "cour", "neg", "agence", "inv"];
+      const act = ordre.includes(proCat[m.id]) ? proCat[m.id] : "art";
+      let corps = "";
+      if (act === "art") { const sa = sousArt[m.id] || (/#devis$/.test(location.hash) ? "devis" : "choix"), nD = devisRecus(m).length;
+        corps = `<nav class="sous-art" aria-label="Artisans"><button class="${sa === "choix" ? "on" : ""}" data-action="sous-art" data-v="choix">👷 Choisir les artisans</button><button class="${sa === "devis" ? "on" : ""}" data-action="sous-art" data-v="devis">📩 Devis (${nD})</button></nav>${ecranContacts(m.id, sa)}`; }
+      else if (act === "neg") corps = `<section class="carte negs"><h2>Négociants de votre région</h2>${listeNegociants(m, b)}</section>`;
+      else if (act === "cour") corps = blocCourtier(m, !reno && +m.offre > 0 ? coutTotal({ ...m, prix: +m.offre }, b) : c);
+      else if (act === "agence") corps = listePros(Object.entries(AGENCES).map(([k, g]) => ({ k, n: g.n, d: `Agence immobilière · ${g.v}`, c: g.c, i: g.i, tel: g.tel, ici: m.agence === g.n })).sort((x, y) => y.ici - x.ici), m.contactsPros || {}, m.id, "Agences immobilières");
+      else corps = listePros(INVESTISSEURS, m.contactsPros || {}, m.id, "Investisseurs");
+      return `${choixCategoriesPros(ordre, act)}${corps}`;
+    })()}
   </main>`;
 }
 
@@ -2712,6 +2745,13 @@ document.addEventListener("click", e => {
   if (a === "doc-suppr" && m) { supprimerDoc(el.dataset.id).catch(() => {}); const L = docsCache[m.id] || [], d = L.find(x => x.id === el.dataset.id); if (d) URL.revokeObjectURL(d.url); docsCache[m.id] = L.filter(x => x.id !== el.dataset.id); afficher(); }
   if (a === "offre-ok" && m) { const i = document.querySelector("[data-offre-saisie]"), v = i ? +i.value : 0; m.offre = v > 0 ? v : null; sauver(); afficher(); document.querySelector(".sim-cmp")?.scrollIntoView({ block: "center" }); }
   if (a === "offre-retirer" && m) { m.offre = null; sauver(); afficher(); }
+  if (a === "pro-cat") { const mm = location.hash.match(/^#\/contacts\/(\w+)/); if (mm) proCat[mm[1]] = el.dataset.k; afficher(); return; }
+  if (a === "pro-contact") {
+    const cb = el.dataset.cible;
+    if (cb === "vente") { vente.contacts = { ...(vente.contacts || {}), [el.dataset.k]: Date.now() }; ecrire("valou_vente", vente); }
+    else { const x = trouver(cb); if (!x) return; x.contactsPros = { ...(x.contactsPros || {}), [el.dataset.k]: Date.now() }; sauver(); }
+    afficher(); return;
+  }
   if (a === "equip-g" && m) { equipG[m.id] = el.dataset.g; afficher(); return; }
   if (a === "pj-ouvrir" && m) { pjOuvert[m.id] = pjOuvert[m.id] === el.dataset.k ? null : el.dataset.k; afficher(); document.getElementById("pj-" + el.dataset.k)?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (a === "pj-ok" && m) { if (el.dataset.v === "1") pjOuvert[m.id] = null; m.projetOk = { ...(m.projetOk || {}), [el.dataset.k]: el.dataset.v === "1" }; sauver(); afficher(); const nx = document.querySelector(".pj-bloc:not(.ok)"); if (el.dataset.v === "1" && nx) nx.scrollIntoView({ block: "start" }); else document.getElementById("pj-" + el.dataset.k)?.scrollIntoView({ block: "start" }); }

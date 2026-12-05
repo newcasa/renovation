@@ -1594,3 +1594,17 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .pj-graph-d > summary{cursor:pointer}
 @media (max-width:640px){.pj-chiffres{grid-template-columns:repeat(2,1fr)!important}}
 .eo-pieces .puce,.hp-ligne .cb,.pt-l,.ess-cb{min-height:44px;display:inline-flex;align-items:center}
+/* Contacter : couleur par catégorie de projet */
+.ct-legende{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.ct-cat{display:inline-block;font-weight:800;font-size:.8125rem;padding:3px 10px;border-radius:999px;margin-bottom:6px}
+.ct-achat .ct-cat,.ct-cat.ct-achat{background:#DCE8F7;color:#1F4E8C}
+.ct-renovation .ct-cat,.ct-cat.ct-renovation{background:#FFE6CF;color:#A4510E}
+.ct-vente .ct-cat,.ct-cat.ct-vente{background:#D9F0E2;color:#1E6B42}
+.carte.ct-m.ct-achat{background:#EEF4FC;border-color:#A9C3E6}
+.carte.ct-m.ct-renovation{background:#FFF4EA;border-color:#F3C08F}
+.carte.ct-m.ct-vente{background:#EEF8F2;border-color:#9FD3B4}
+.pro-cats{grid-template-columns:repeat(5,1fr)}
+@media (max-width:640px){.pro-cats{grid-template-columns:repeat(3,1fr)}}
+.pro-l{display:flex;align-items:center;gap:10px}
+.pro-l > span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}
+.pro-ici{border-color:var(--or)!important}
