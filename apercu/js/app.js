@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612050954";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612050954";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612050954";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612050954";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612050954";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612050954";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612050954";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612050954";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612050954";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612050954";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612051108";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051108";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051108";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051108";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612051108";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051108";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051108";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051108";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051108";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051108";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1254,8 +1254,8 @@ function blocEspacesOuverts(m) {
   </section>`;
 }
 /* ---------- La visite (J'achète) : pièces déjà prêtes en icônes, l'essentiel par pièce ---------- */
-const PIECES_DEFAUT = ["Hall d'entrée", "Séjour / salon", "Salle à manger", "Cuisine", "WC (rez)", "Salle de bain", "Chambre 1", "Chambre 2", "Chambre 3", "Grenier / combles", "Cave", "Garage", "Terrasse", "Jardin"];
-const typeDeNom = nom => { const T = PIECES_QUESTIONNAIRE.find(x => memeNom(x[0], nom)); const n = String(nom).toLowerCase(); return T ? T[1] : /terrasse|jardin|all[ée]e|pavage|ext[ée]rieur/.test(n) ? "exterieur" : /cuisine/.test(n) && !/arri/.test(n) ? "cuisine" : /bain|douche/.test(n) ? "sdb" : /^wc|toilette/.test(n) ? "wc" : /garage/.test(n) ? "garage" : "standard"; };
+const PIECES_DEFAUT = ["Hall d'entrée", "Séjour / salon", "Salle à manger", "Cuisine", "WC (rez)", "Salle de bain", "Chambre 1", "Chambre 2", "Chambre 3", "Grenier / combles", "Cave", "Garage", "Terrasse", "Jardin", "Passage extérieur"];
+const typeDeNom = nom => { const T = PIECES_QUESTIONNAIRE.find(x => memeNom(x[0], nom)); const n = String(nom).toLowerCase(); return T ? T[1] : /terrasse|jardin|all[ée]e|pavage|passage|ext[ée]rieur/.test(n) ? "exterieur" : /cuisine/.test(n) && !/arri/.test(n) ? "cuisine" : /bain|douche/.test(n) ? "sdb" : /^wc|toilette/.test(n) ? "wc" : /garage/.test(n) ? "garage" : "standard"; };
 let ajoutPieceOuvert = false;
 const pieceTouchee = pc => !!(pc.sol || pc.sOn || pc.pOn || pc.chOn || MURS.some(([f]) => pc[f]));
 function grillePiecesVisite(m) {
@@ -1312,7 +1312,7 @@ const COULEURS = [["#FDEBDC", "#EC8224"], ["#E1F0E7", "#3E8E66"], ["#E4EBF7", "#
 const couleurPiece = (m, pc) => COULEURS[(pc.c ?? Math.max(0, (m.pieces || []).indexOf(pc))) % COULEURS.length];
 const stylePiece = (m, pc) => { const [f, a] = couleurPiece(m, pc); return `--pc-fond:${f};--pc-acc:${a}`; };
 /* une icône fixe par pièce, d'après son nom (sinon son type) : la même partout */
-const ICONES_NOMS = [[/hall|entr[ée]e(?! ext)|couloir|palier/i, "🚪"], [/s[ée]jour|salon|living/i, "🛋️"], [/salle [àa] manger/i, "🍽️"], [/arri[èe]re-cuisine|buanderie/i, "🧺"], [/cuisine/i, "🍳"], [/^wc|toilette/i, "🚽"], [/douche/i, "🚿"], [/bain/i, "🛁"], [/chambre/i, "🛏️"], [/bureau/i, "💻"], [/grenier|comble/i, "📦"], [/cave/i, "🍷"], [/garage/i, "🚗"], [/v[ée]randa/i, "🪴"], [/terrasse/i, "☀️"], [/jardin/i, "🌳"], [/all[ée]e|pavage|cour/i, "🧱"]];
+const ICONES_NOMS = [[/hall|entr[ée]e(?! ext)|couloir|palier/i, "🚪"], [/s[ée]jour|salon|living/i, "🛋️"], [/salle [àa] manger/i, "🍽️"], [/arri[èe]re-cuisine|buanderie/i, "🧺"], [/cuisine/i, "🍳"], [/^wc|toilette/i, "🚽"], [/douche/i, "🚿"], [/bain/i, "🛁"], [/chambre/i, "🛏️"], [/bureau/i, "💻"], [/grenier|comble/i, "📦"], [/cave/i, "🍷"], [/garage/i, "🚗"], [/v[ée]randa/i, "🪴"], [/terrasse/i, "☀️"], [/jardin/i, "🌳"], [/passage/i, "🚶"], [/all[ée]e|pavage|cour/i, "🧱"]];
 const iconeNom = (nom, type) => ((ICONES_NOMS.find(([r]) => r.test(nom || "")) || [])[1]) || (TYPES_PIECE.find(t => t[0] === type) || TYPES_PIECE[0])[2];
 const iconePiece = pc => iconeNom(pc.nom, pc.type);
 function resumePiece(pc) {

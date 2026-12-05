@@ -371,7 +371,7 @@ export function preparerEspaces(maison) {
 export const TYPES_PIECE = [["standard", "Pièce standard", "🏠"], ["cuisine", "Cuisine", "🍳"], ["sdb", "Salle de bain", "🛁"], ["wc", "WC séparé", "🚽"], ["garage", "Garage", "🚗"], ["exterieur", "Extérieur", "🌳"]];
 /* espaces extérieurs : terrasse, jardin, allée */
 export const EXTERIEURS = [["te", "Terrasse", "i_te"], ["ja", "Jardin", "i_ja"], ["al", "Allée / pavage", "i_al"]];
-export const extDe = pc => pc.ext || (/jardin|pelouse/i.test(pc.nom || "") ? "ja" : /all[ée]e|pavage|cour|entr[ée]e ext/i.test(pc.nom || "") ? "al" : "te");
+export const extDe = pc => pc.ext || (/jardin|pelouse/i.test(pc.nom || "") ? "ja" : /all[ée]e|pavage|passage|cour|entr[ée]e ext/i.test(pc.nom || "") ? "al" : "te");
 export const SOLS = [["carrelage", "Carrelage", "sol_carrelage"], ["parquet", "Parquet", "sol_parquet"]];
 export const MURS = [["mpf", "Plafonnage", "mur_plafonnage"], ["mpe", "Peinture", "mur_peinture"], ["mca", "Carrelage mural", "mur_carrelage"]];
 export const PLAFONDS = [["peinture", "Peinture", "pl_peinture"], ["plafonnage", "Plafonnage", "pl_plafonnage"], ["plaques", "Plaques de plâtre", "pl"]];
