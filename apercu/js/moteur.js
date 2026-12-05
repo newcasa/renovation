@@ -368,7 +368,10 @@ export function preparerEspaces(maison) {
 
 /* Types de pièces et postes imposés par l'appli (comme dans l'appli Valou) :
    chaque pièce a ses rubriques fixes ; on ne choisit pas les postes, on remplit leurs valeurs. */
-export const TYPES_PIECE = [["standard", "Pièce standard", "🏠"], ["cuisine", "Cuisine", "🍳"], ["sdb", "Salle de bain", "🛁"], ["wc", "WC séparé", "🚽"], ["garage", "Garage", "🚗"]];
+export const TYPES_PIECE = [["standard", "Pièce standard", "🏠"], ["cuisine", "Cuisine", "🍳"], ["sdb", "Salle de bain", "🛁"], ["wc", "WC séparé", "🚽"], ["garage", "Garage", "🚗"], ["exterieur", "Extérieur", "🌳"]];
+/* espaces extérieurs : terrasse, jardin, allée */
+export const EXTERIEURS = [["te", "Terrasse", "i_te"], ["ja", "Jardin", "i_ja"], ["al", "Allée / pavage", "i_al"]];
+export const extDe = pc => pc.ext || (/jardin|pelouse/i.test(pc.nom || "") ? "ja" : /all[ée]e|pavage|cour|entr[ée]e ext/i.test(pc.nom || "") ? "al" : "te");
 export const SOLS = [["carrelage", "Carrelage", "sol_carrelage"], ["parquet", "Parquet", "sol_parquet"]];
 export const MURS = [["mpf", "Plafonnage", "mur_plafonnage"], ["mpe", "Peinture", "mur_peinture"], ["mca", "Carrelage mural", "mur_carrelage"]];
 export const PLAFONDS = [["peinture", "Peinture", "pl_peinture"], ["plafonnage", "Plafonnage", "pl_plafonnage"], ["plaques", "Plaques de plâtre", "pl"]];
@@ -384,6 +387,11 @@ export const POSTES_PIECES = /^(sol_.+|mur_.+|pl|pl_.+|meu_.+|wc_.+|i_ch|i_ca|i_
 /* lignes de travaux d'une pièce, à partir de ses valeurs */
 export function travauxPiece(pc) {
   const out = [], sol = +pc.sol || 0, murs = mursPiece(pc);
+  if (pc.type === "exterieur") {
+    if (pc.sOn && sol > 0) out.push({ pieceId: pc.id, piece: pc.nom, sec: "sol", k: (EXTERIEURS.find(x => x[0] === extDe(pc)) || EXTERIEURS[0])[2], q: sol, soiMeme: !!pc.sMe });
+    if (pc.clOn && +pc.clM > 0) out.push({ pieceId: pc.id, piece: pc.nom, sec: "cloture", k: "i_cl", q: +pc.clM, soiMeme: !!pc.sMe });
+    return out;
+  }
   const L = (sec, k, q, soiMeme) => { if (q > 0) out.push({ pieceId: pc.id, piece: pc.nom, sec, k, q, soiMeme: !!soiMeme }); };
   if (pc.sOn) L("sol", (SOLS.find(x => x[0] === pc.sT) || SOLS[0])[2], sol, pc.sMe);
   MURS.forEach(([f, , k]) => { if (pc[f]) L("murs", k, f === "mca" && +pc.mcaM2 > 0 ? +pc.mcaM2 : murs, pc.mMe); });
