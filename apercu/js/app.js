@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612051113";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051113";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051113";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051113";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612051113";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051113";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051113";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051113";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051113";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051113";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612051130";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612051130";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612051130";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612051130";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612051130";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612051130";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612051130";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612051130";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612051130";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612051130";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1170,14 +1170,16 @@ function zoneEspacesOuverts(m) {
     const avant = L.reduce((t, pc) => t + (pc.murs != null && pc.murs !== "" ? +pc.murs : (+pc.sol || 0) * RATIO_MURS), 0);
     return `<div class="eo-carte eo-drop" data-eo-drop="${e.id}">
       <div class="eo-tete"><span>🛋️</span><input data-eonom="${e.id}" value="${esc(e.nom)}" aria-label="Nom de l'espace ouvert"><button class="x" data-action="eo-suppr" data-id="${e.id}" aria-label="Supprimer cet espace ouvert">✕</button></div>
-      <div class="eo-pieces">${L.map(pc => `<span class="puce on">${iconePiece(pc)} ${esc(pc.nom)}<button class="eo-ret" data-action="eo-retirer" data-e="${e.id}" data-p="${pc.id}" aria-label="Retirer ${esc(pc.nom)}">✕</button></span>`).join("") || `<span class="mu">Glissez les pièces ici</span>`}</div>
+      <div class="pv-grille eo-grille">${L.map(pc => tuileVisite(m, pc)).join("")}</div>
+      ${L.length ? `<p class="mu petit-t eo-aide">Pour retirer une pièce : glissez-la vers les autres pièces.</p>` : ""}
       ${L.length >= 2 ? `<div class="eo-res"><div><small>Sol</small><b>${nf(sol)} m²</b></div><div><small>Murs de l'espace</small><b>${nf(mursEspace(sol))} m²</b></div><div><small>Au lieu de</small><b class="eo-barre">${nf(avant)} m²</b></div></div>` : L.length ? `<p class="mu petit-t">Glissez au moins une autre pièce.</p>` : ""}
     </div>`;
   };
-  return `<div class="eo-zone">${E.map(carte).join("")}
+  return `<div class="eo-zone">${E.filter(e => (e.pieces || []).some(id => P.some(pc => pc.id === id))).map(carte).join("")}
     <div class="eo-drop eo-nouveau" data-eo-drop="nouveau"><b>🛋️ Espace ouvert</b><small>Appui long sur une pièce, puis glissez-la ici</small></div></div>`;
 }
 function deposerDansEspace(m, cible, src) {
+  if (cible === "sortir") { if (src.id) { (m.espacesOuverts || []).forEach(e => { e.pieces = (e.pieces || []).filter(i => i !== src.id); }); m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.pieces.length); sauver(); afficher(); } return; }
   if (src.nom && typeDeNom(src.nom) === "exterieur") return;
   if (src.id && ((m.pieces || []).find(x => x.id === src.id) || {}).type === "exterieur") return; // un extérieur ne va pas dans un espace ouvert
   let pid = src.id;
@@ -1188,6 +1190,7 @@ function deposerDansEspace(m, cible, src) {
   let e = cible === "nouveau" ? null : E.find(x => x.id === cible);
   if (!e) { e = { id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }; E.push(e); }
   e.pieces.push(pid);
+  m.espacesOuverts = E.filter(x => x.pieces.length);
   sauver(); afficher();
 }
 /* glisser-déposer : souris (dès qu'on bouge) ou doigt (appui long de 0,35 s) */
@@ -1258,20 +1261,25 @@ const PIECES_DEFAUT = ["Hall d'entrée", "Séjour / salon", "Salle à manger", "
 const typeDeNom = nom => { const T = PIECES_QUESTIONNAIRE.find(x => memeNom(x[0], nom)); const n = String(nom).toLowerCase(); return T ? T[1] : /terrasse|jardin|all[ée]e|pavage|passage|ext[ée]rieur/.test(n) ? "exterieur" : /cuisine/.test(n) && !/arri/.test(n) ? "cuisine" : /bain|douche/.test(n) ? "sdb" : /^wc|toilette/.test(n) ? "wc" : /garage/.test(n) ? "garage" : "standard"; };
 let ajoutPieceOuvert = false;
 const pieceTouchee = pc => !!(pc.sol || pc.sOn || pc.pOn || pc.chOn || MURS.some(([f]) => pc[f]));
+/* une tuile de pièce : la même dans la grille et dans un espace ouvert */
+function tuileVisite(m, pc) {
+  const n = [pc.sOn, MURS.some(([f]) => pc[f]), pc.pOn, pc.chOn].filter(Boolean).length, ph = photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length;
+  return `<a class="pv-tuile ${pieceTouchee(pc) ? "ok" : ""}" data-drag="${pc.id}" draggable="false" href="#/maison/${m.id}/piece/${pc.id}"><span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${[pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "", n ? `${n} à refaire` : "", ph ? `📷 ${ph}` : ""].filter(Boolean).join(" · ") || "à remplir"}</small>${pieceTouchee(pc) ? `<i class="tok">✓</i>` : ""}</a>`;
+}
+const piecesEnEspace = m => new Set((m.espacesOuverts || []).filter(e => (e.pieces || []).length).flatMap(e => e.pieces));
 function grillePiecesVisite(m) {
   const P = m.pieces || [], fantomes = PIECES_DEFAUT.filter(n => !P.some(pc => memeNom(pc.nom, n)));
   const nPh = pc => photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length;
-  const tuile = pc => { const n = [pc.sOn, MURS.some(([f]) => pc[f]), pc.pOn, pc.chOn].filter(Boolean).length, ph = nPh(pc);
-    const eo = (m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id));
-    return `<a class="pv-tuile ${pieceTouchee(pc) ? "ok" : ""} ${eo ? "dans-eo" : ""}" data-drag="${pc.id}" draggable="false" href="#/maison/${m.id}/piece/${pc.id}">${eo ? `<i class="eo-mark">🛋️</i>` : ""}<span class="pt-ic">${iconePiece(pc)}</span><b>${esc(pc.nom)}</b><small>${[pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "", n ? `${n} à refaire` : "", ph ? `📷 ${ph}` : ""].filter(Boolean).join(" · ") || "à remplir"}</small>${pieceTouchee(pc) ? `<i class="tok">✓</i>` : ""}</a>`; };
+  const tuile = pc => tuileVisite(m, pc);
   const fantome = nom => `<button class="pv-tuile fantome" data-action="piece-auto" data-nom="${esc(nom)}" data-drag-nom="${esc(nom)}"><span class="pt-ic">${iconeNom(nom, typeDeNom(nom))}</span><b>${esc(nom)}</b><small>à remplir</small></button>`;
   const autres = [...nomsPieces(m).types, "Allée / pavage", "Cour"].filter(n => !PIECES_DEFAUT.some(d => memeNom(d, n)) && !(m.pieces || []).some(pc => memeNom(pc.nom, n)));
   /* ordre fixe : les pièces habituelles restent à leur place (créées ou non), les autres pièces ensuite */
   const pris = new Set(), mot1 = t => { const w = String(t).toLowerCase().split(/[\s/(]+/).filter(Boolean); return w[0] === "salle" ? w.slice(0, 3).join(" ") : w[0]; };
   const cherche = n => P.find(x => !pris.has(x.id) && memeNom(x.nom, n)) || (/\d/.test(n) ? null : P.find(x => !pris.has(x.id) && !/\d/.test(x.nom) && mot1(x.nom) === mot1(n)));
-  const fixes = PIECES_DEFAUT.map(n => { const pc = cherche(n); if (pc) { pris.add(pc.id); return tuile(pc); } return fantome(n); }).join("");
-  const autresP = P.filter(pc => !pris.has(pc.id)).map(tuile).join("");
-  return `<div class="pv-grille">${fixes}${autresP}
+  const enEO = piecesEnEspace(m);
+  const fixes = PIECES_DEFAUT.map(n => { const pc = cherche(n); if (pc) { pris.add(pc.id); return enEO.has(pc.id) ? "" : tuile(pc); } return fantome(n); }).join("");
+  const autresP = P.filter(pc => !pris.has(pc.id) && !enEO.has(pc.id)).map(tuile).join("");
+  return `<div class="pv-grille eo-drop eo-sortir" data-eo-drop="sortir">${fixes}${autresP}
       <button class="pv-tuile plus ${ajoutPieceOuvert ? "on" : ""}" data-action="piece-plus" aria-label="Ajouter une pièce"><span class="pt-ic">＋</span><b>Ajouter</b></button></div>
     ${ajoutPieceOuvert ? `<div class="ajout-piece"><select id="pv-np" aria-label="Nom de la pièce">${autres.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select><button class="btn" data-action="piece-ajout-nom">Ajouter →</button></div>` : ""}`;
 }
