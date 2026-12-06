@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061158";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061158";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061158";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061158";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061158";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061158";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061158";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061158";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612061158";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061158";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061158";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612061220";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061220";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061220";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061220";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612061220";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061220";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061220";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061220";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612061220";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061220";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061220";
 
 let R = null;
 let maisons = lireMaisons();
@@ -322,7 +322,7 @@ function blocPiecesVente(v) {
           <label class="large">Remarque<input data-vp="${x.id}:note" value="${esc(x.note || "")}" placeholder="Ex. : parquet chêne, cuisine de 2019"></label>
         </div>
         ${F.length ? `<div class="galerie">${F.map(ph => `<figure class="vignette"><a href="${ph.url}" target="_blank" rel="noopener"><img src="${ph.url}" alt="Photo : ${esc(x.nom)}" loading="lazy"></a><figcaption><button type="button" class="x" data-action="vente-suppr-photo" data-id="${ph.id}" aria-label="Supprimer la photo">✕</button></figcaption></figure>`).join("")}</div>` : ""}
-        <p class="vt-p-actions"><button type="button" class="btn sec btn-photo" data-action="rafale-vente" data-id="${x.id}">📷 Prendre des photos</button>
+        <p class="vt-p-actions"><button type="button" class="btn sec btn-photo" data-action="rafale-vente" data-id="${x.id}">📷 Prendre des photos</button><label class="btn sec btn-photo">🖼️ Galerie<input type="file" accept="image/*" multiple data-vtphoto="${x.id}" hidden></label>
         <button type="button" class="btn" data-action="vente-valider-piece">✓ Valider la pièce</button></p></div>`; };
   const resume = x => { const n = photosP(x).length, et = [["sol", "sols"], ["murs", "murs"], ["plafond", "plafond"], ["chassis", "châssis"]].filter(([f]) => x[f]).map(([f, t]) => `${t} : ${etatVt(x[f])}`);
     return `<div class="vt-piece vt-fait"><button type="button" class="vt-p-ouvrir" data-action="vente-ouvrir-piece" data-id="${x.id}"><b>✓ ${esc(x.nom)}</b><small class="mu">${[+x.m2 ? `${nombre(+x.m2)} m²` : "", ...et, n ? `📷 ${n}` : ""].filter(Boolean).join(" · ") || "à compléter"}</small><span class="vt-mod">Modifier</span></button></div>`; };
@@ -1332,7 +1332,8 @@ function ecran3D(m) {
     <h1>🧊 La maison en 3D</h1>
     <section class="carte v3d-plan">
       <div class="v3d-plan-l">${plans.map(p => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Photo du plan"></a>`).join("")}
-        <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📐 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
+        <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📷 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
+        <label class="btn sec v3d-btn-plan">🖼️ Choisir dans la galerie<input type="file" accept="image/*" multiple data-plan-photo hidden></label>
         ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? "⏳ Lecture du plan…" : "🔍 Lire le plan"}</button>` : ""}</div>
       ${(() => { const E = planEtat[m.id] || {};
         if (E.erreur) return `<p class="alerte-mini">Lecture impossible : ${esc(E.erreur)}. La 3D reste construite avec les pièces encodées.</p>`;
@@ -1395,7 +1396,7 @@ function corpsEssentiel(m, pc) {
       <div class="ess-l"><span class="ess-ic">${iconePiece(pc)}</span><b>Surface</b><label class="ess-m2"><input type="number" min="0" step="any" inputmode="decimal" data-pc="sol" value="${esc(pc.sol ?? "")}" placeholder="m²" aria-label="Surface en m²"><i>m²</i></label>${cb('data-pc="sOn"', pc.sOn, "À refaire")}</div>
       <div class="ess-l"><span class="ess-ic">🚧</span><b>Clôture</b><label class="ess-m2"><input type="number" min="0" step="any" inputmode="decimal" data-pc="clM" value="${esc(pc.clM ?? "")}" placeholder="m" aria-label="Longueur de clôture en mètres"><i>m</i></label>${cb('data-pc="clOn"', pc.clOn, "À faire")}</div>
     </section>
-    <section class="carte"><p class="ess-ph"><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button>${(n => (n ? `<span class="mu">${n} photo${n > 1 ? "s" : ""}</span>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</p></section>`;
+    <section class="carte"><p class="ess-ph"><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button><label class="btn sec btn-photo">🖼️ Galerie<input type="file" accept="image/*" multiple data-photo-input data-nom="${esc(pc.nom)}" hidden></label>${(n => (n ? `<span class="mu">${n} photo${n > 1 ? "s" : ""}</span>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</p></section>`;
   }
   const sol = +pc.sol || 0, murs = mursPiece(pc), aRef = "À refaire";
   const ligne = (ico, t, m2, check) => `<div class="ess-l"><span class="ess-ic">${ico}</span><b>${t}</b>${m2}${check}</div>`;
@@ -1406,7 +1407,7 @@ function corpsEssentiel(m, pc) {
       ${pc.type === "garage" ? "" : ligne("🪟", "Châssis", `<span></span>`, cb('data-pc="chOn"', pc.chOn, aRef))}
       ${pc.chOn && pc.type !== "garage" ? choixChassis(pc) : ""}
     </section>
-    <section class="carte"><p class="ess-ph"><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button>${(n => (n ? `<span class="mu">${n} photo${n > 1 ? "s" : ""}</span>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</p></section>`;
+    <section class="carte"><p class="ess-ph"><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button><label class="btn sec btn-photo">🖼️ Galerie<input type="file" accept="image/*" multiple data-photo-input data-nom="${esc(pc.nom)}" hidden></label>${(n => (n ? `<span class="mu">${n} photo${n > 1 ? "s" : ""}</span>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</p></section>`;
 }
 /* ---------- pièces : icône, résumé, écran d'une pièce ---------- */
 /* une couleur par pièce : fond doux + bord marqué (gardée quand on supprime une autre pièce) */
@@ -1476,7 +1477,7 @@ function corpsPiece(m, pc) {
       const P = photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom));
       return `<section class="carte rubrique"><div class="rb-tete"><span class="rb-ico">📷</span><h2>Photos</h2><small class="mu">${P.length ? `${P.length} photo${P.length > 1 ? "s" : ""}` : "aucune photo"}</small></div>
         ${P.length ? `<div class="galerie">${P.map(p => vignette(m, p)).join("")}</div>` : ""}
-        <p><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button></p></section>`;
+        <p><button class="btn btn-photo" data-action="rafale-piece" data-id="${pc.id}">📷 Prendre des photos</button><label class="btn sec btn-photo">🖼️ Galerie<input type="file" accept="image/*" multiple data-photo-input data-nom="${esc(pc.nom)}" hidden></label></p></section>`;
     })()}
 
 `;
