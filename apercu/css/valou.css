@@ -1646,3 +1646,15 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .anpo-l input{width:22px;height:22px;flex:none}
 .anpo-l.on{color:#5b6b82;text-decoration:line-through}
 .eo-plus{align-self:flex-start;min-height:44px}
+/* maison en 3D */
+.esp-tete{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.esp-tete h2{margin:0}
+.v3d-lien{min-height:40px;padding:6px 14px}
+.v3d-plan-l{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.v3d-plan-l img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--bord)}
+.v3d-boite{padding:10px}
+.v3d-barre{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.v3d-n{font:700 .85rem Manrope,sans-serif;padding:8px 12px;min-height:40px;border-radius:999px;border:1.5px solid var(--bord);background:#fff;color:var(--bordeaux);cursor:pointer}
+.v3d-n.on{background:var(--bordeaux);color:#fff;border-color:var(--bordeaux)}
+#c3d{display:block;width:100%;height:62vh;min-height:320px;max-height:640px;border-radius:14px;background:linear-gradient(#EAF2FB,#F7F9FC);cursor:grab}
+.v3d-info{text-align:center;font-weight:700;color:var(--bordeaux);margin:8px 0 0;min-height:1.4em}
