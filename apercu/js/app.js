@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061252";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061252";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061252";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061252";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061252";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061252";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061252";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061252";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612061252";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061252";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061252";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612062235";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612062235";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612062235";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612062235";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612062235";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612062235";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612062235";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612062235";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612062235";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612062235";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612062235";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1318,10 +1318,13 @@ function appliquerPlan(m, lu) {
     let pc = m.pieces.find(x => memeNom(x.nom, p.nom) && !x.planVu);
     if (!pc) { ajouterPieceNommee(m, p.nom); pc = m.pieces[m.pieces.length - 1]; if (p.type) pc.type = p.type; }
     pc.planVu = true;
-    pc.plan = { e: +n.etage, x: +p.x || 0, y: +p.y || 0, l: +p.l || 0, p: +p.p || 0 };
+    const pts = (p.points || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]);
+    pc.plan = { e: +n.etage, x: +p.x || 0, y: +p.y || 0, l: +p.l || 0, p: +p.p || 0, ...(pts.length >= 3 ? { pts } : {}) };
     if (p.sol_m2 && (!pc.sol || pc.solDuPlan)) { pc.sol = p.sol_m2; pc.solDuPlan = true; }
   }));
   m.pieces.forEach(pc => { delete pc.planVu; });
+  m.planContours = {};
+  (lu.niveaux || []).forEach(n => { const c = (n.contour || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]); if (c.length >= 3) m.planContours[+n.etage] = c; });
   m.planLu = { date: Date.now(), cotes: !!lu.cotes_lues, doutes: lu.doutes || [] };
 }
 /* ---------- la maison en 3D (après la photo du plan) ---------- */
@@ -1345,7 +1348,7 @@ function ecran3D(m) {
       <small class="mu">${String(mod.L).replace(".", ",")} × ${String(mod.P).replace(".", ",")} m · ${mod.nbEt ? `rez + ${mod.nbEt}` : "plain-pied"} · ${(m.pieces || []).length} pièces</small>
     </section>
     <section class="carte v3d-boite">
-      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button></div>
+      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button></div>
       <canvas id="c3d" aria-label="Maison en 3D : glissez pour tourner"></canvas>
       <p class="v3d-info" id="v3d-info">👆 Glissez pour tourner · deux doigts pour zoomer · touchez une pièce</p>
     </section>
@@ -3011,8 +3014,12 @@ document.addEventListener("click", e => {
       .finally(() => afficher());
     return;
   }
-  if (a === "v3d-niveau" && v3d) { const n = el.dataset.n === "tout" ? "tout" : +el.dataset.n; v3d.niveau(n); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b === el)); return; }
-  if (a === "v3d-toit" && v3d) { const on = !v3d.etat.toit; v3d.toit(on); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b.dataset.action === "v3d-toit" ? on : b.dataset.n === "tout")); return; }
+  if (a === "v3d-niveau" && v3d) { const n = el.dataset.n === "tout" ? "tout" : +el.dataset.n; v3d.niveau(n); document.querySelectorAll(".v3d-n[data-n]").forEach(b => b.classList.toggle("on", b === el)); return; }
+  if (a === "v3d-dessus" && v3d) { const on = !el.classList.contains("on"); el.classList.toggle("on", on);
+    if (on && v3d.etat.toit) { v3d.toit(false); document.querySelector('[data-action="v3d-toit"]')?.classList.remove("on"); }
+    if (on && v3d.etat.niveau === "tout") { const b = document.querySelector('.v3d-n[data-n="0"]'); v3d.niveau(0); document.querySelectorAll(".v3d-n[data-n]").forEach(x => x.classList.toggle("on", x === b)); }
+    v3d.dessus(on); return; }
+  if (a === "v3d-toit" && v3d) { const on = !v3d.etat.toit; const d = document.querySelector('[data-action="v3d-dessus"].on'); if (on && d) { d.classList.remove("on"); v3d.dessus(false); } v3d.toit(on); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b.dataset.action === "v3d-toit" ? on : b.dataset.n === "tout")); return; }
   if (a === "eo-nouveau" && m) { eoNouveau[m.id] = true; afficher(); return; }
   if (a === "eo-retirer" && m) { const e = (m.espacesOuverts || []).find(x => x.id === el.dataset.e); if (e) e.pieces = (e.pieces || []).filter(i => i !== el.dataset.p); sauver(); afficher(); return; }
   if (a === "eo-suppr" && m) { m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.id !== el.dataset.id); sauver(); afficher(); return; }

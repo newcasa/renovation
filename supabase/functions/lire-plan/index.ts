@@ -9,6 +9,11 @@ const MAX_OCTETS = 4_500_000; // par photo, en base64
 
 // Pas de types « ou null » : une valeur inconnue vaut 0 ou "" et redevient null plus bas.
 const nombre = { type: "number", description: "en mètres ou m², 0 si inconnu" };
+// Un point : x le long de la façade à rue (depuis le coin avant gauche), y vers l'arrière.
+const points = {
+  type: "array",
+  items: { type: "object", additionalProperties: false, required: ["x", "y"], properties: { x: { type: "number" }, y: { type: "number" } } },
+};
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -24,18 +29,20 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["etage", "pieces"],
+        required: ["etage", "contour", "pieces"],
         properties: {
           etage: { type: "integer" },
+          contour: { ...points, description: "contour extérieur des murs de ce niveau, coins dans l'ordre, en m (vide si inconnu)" },
           pieces: {
             type: "array",
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["nom", "type", "x", "y", "l", "p", "sol_m2"],
+              required: ["nom", "type", "points", "x", "y", "l", "p", "sol_m2"],
               properties: {
                 nom: { type: "string", description: "nom écrit sur le plan, en français (ex. Séjour, Cuisine, Chambre 1)" },
                 type: { type: "string", enum: ["standard", "cuisine", "sdb", "wc", "garage", "exterieur"] },
+                points: { ...points, description: "coins de la pièce dans l'ordre, en suivant ses murs (4 pour un rectangle, 6 pour un L…), en m" },
                 x: { ...nombre, description: "distance du bord gauche de la maison au bord gauche de la pièce, en m (la façade avant en bas du plan si on ne sait pas)" },
                 y: { ...nombre, description: "distance de la façade avant au bord avant de la pièce, en m" },
                 l: { ...nombre, description: "largeur de la pièce (gauche-droite), en m" },
@@ -51,18 +58,21 @@ const SCHEMA = {
   },
 };
 
-const CONSIGNE = `Tu lis la photo d'un plan de maison (Belgique, en français ou en néerlandais) pour en faire un modèle simple.
-Pour chaque étage dessiné, donne chaque pièce comme un rectangle : position (x, y) depuis le coin avant gauche de la maison, largeur l et profondeur p, en mètres, et sa surface.
-Utilise les cotes écrites (« 4,20 », « 420 » en cm) ou l'échelle si elle existe ; sinon estime d'après les proportions et une porte ≈ 0,9 m, et mets cotes_lues à false.
-Une pièce en L ou de forme irrégulière : prends le rectangle qui l'englobe et la surface réelle dans sol_m2.
-Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée).
-Ignore les meubles, les cotes de détail et le cartouche. Les terrasses et jardins dessinés ont le type exterieur.
-Les nombres belges utilisent la virgule décimale. N'invente pas de pièce qui n'est pas sur le plan.
-Si plusieurs photos sont fournies, elles forment un seul dossier de permis ou d'architecte : vues en plan par niveau (« rez-de-chaussée », « étage », « sous-sol », « combles »), et aussi façades (« façade à rue », « façade arrière ») et coupes (« coupe A-A »).
-- Les pièces se lisent sur les vues en plan uniquement ; chaque niveau et chaque pièce une seule fois, même s'ils apparaissent sur deux photos.
+const CONSIGNE = `Tu lis le plan d'une maison (Belgique, en français ou en néerlandais) pour en faire un modèle 3D fidèle.
+Repère : origine au coin avant gauche extérieur de la maison, x le long de la façade à rue (vers la droite), y vers l'arrière, en mètres. Façade à rue en bas du plan.
+Méthode, dans cet ordre :
+1. Lis d'abord les cotes extérieures totales (largeur de façade, profondeur) : elles donnent largeur, profondeur et l'échelle de tout le reste.
+2. Pour chaque niveau, trace le contour extérieur des murs (coins dans l'ordre, angles droits sauf mur vraiment biais) : une maison en L, avec annexe ou retrait a plus de 4 coins.
+3. Pour chaque pièce, suis ses murs intérieurs et donne ses coins dans l'ordre (points) : 4 pour un rectangle, 6 pour un L, etc. Utilise les cotes intérieures écrites ; les pièces voisines partagent le même mur (même coordonnée, à l'épaisseur du mur près ≈ 0,2 à 0,3 m), elles ne se chevauchent pas et restent dans le contour.
+4. Donne aussi x, y, l, p = le rectangle qui englobe la pièce, et sol_m2 = la surface écrite sur le plan, sinon la surface réelle du contour.
+Cotes : « 4,20 » ou « 420 » (cm) ; sinon l'échelle ; sinon estime (porte ≈ 0,9 m, escalier ≈ 1 m de large) et mets cotes_lues à false.
+Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée, berging → Rangement, kelder → Cave).
+Ignore les meubles et le cartouche. Les terrasses et jardins dessinés ont le type exterieur. Les nombres belges utilisent la virgule décimale. N'invente pas de pièce.
+Si plusieurs photos sont fournies, elles forment un seul dossier : vues en plan par niveau (« rez-de-chaussée », « étage », « sous-sol », « combles »), façades et coupes, parfois un plan d'implantation.
+- Les pièces se lisent sur les vues en plan uniquement ; chaque niveau et chaque pièce une seule fois.
 - Le sous-sol (cave) a l'étage -1, les combles aménagés l'étage suivant le dernier étage.
-- Les façades et les coupes servent à confirmer le nombre de niveaux et l'orientation (la façade à rue = l'avant de la maison) ; n'en tire pas de pièces.
-- Si les vues en plan n'ont pas toutes la même orientation, ramène-les toutes à la même : façade à rue en bas.
+- Façades, coupes et implantation servent à confirmer les niveaux, les dimensions extérieures et l'orientation (façade à rue = avant) ; n'en tire pas de pièces.
+- Ramène toutes les vues en plan à la même orientation (façade à rue en bas) et au même repère : les murs extérieurs des étages se superposent.
 Mets dans « doutes » ce qui est incertain (cote illisible, étage douteux…).`;
 
 const vide = (v: unknown) => (v === "" || v === 0 ? null : v);
@@ -70,7 +80,22 @@ const vide = (v: unknown) => (v === "" || v === 0 ? null : v);
 function nettoyer(lu: any) {
   lu.largeur = vide(lu.largeur); lu.profondeur = vide(lu.profondeur);
   // deno-lint-ignore no-explicit-any
-  lu.niveaux = (lu.niveaux || []).map((n: any) => ({ ...n, pieces: (n.pieces || []).filter((p: any) => p.nom).map((p: any) => ({ ...p, sol_m2: vide(p.sol_m2) ?? (p.l && p.p ? Math.round(p.l * p.p * 10) / 10 : null) })) }));
+  lu.niveaux = (lu.niveaux || []).map((n: any) => ({
+    ...n,
+    contour: (n.contour || []).length >= 3 ? n.contour : [],
+    // deno-lint-ignore no-explicit-any
+    pieces: (n.pieces || []).filter((p: any) => p.nom).map((p: any) => {
+      const pts = (p.points || []).length >= 3 ? p.points : [];
+      if (pts.length) { // le rectangle englobant suit toujours les coins
+        // deno-lint-ignore no-explicit-any
+        const xs = pts.map((q: any) => q.x), ys = pts.map((q: any) => q.y);
+        p.x = Math.min(...xs); p.y = Math.min(...ys); p.l = Math.max(...xs) - p.x; p.p = Math.max(...ys) - p.y;
+      }
+      // deno-lint-ignore no-explicit-any
+      const aire = pts.length ? Math.abs(pts.reduce((s: number, q: any, i: number) => { const r = pts[(i + 1) % pts.length]; return s + q.x * r.y - r.x * q.y; }, 0)) / 2 : p.l * p.p;
+      return { ...p, points: pts, sol_m2: vide(p.sol_m2) ?? (aire ? Math.round(aire * 10) / 10 : null) };
+    }),
+  }));
   return lu;
 }
 function cors(origine: string | null) {
@@ -110,16 +135,16 @@ Deno.serve(async req => {
   try {
     const reponse = await client.beta.messages.create({
       model: "claude-opus-5-5",
-      max_tokens: 16000,
+      max_tokens: 32000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { effort: "high", format: { type: "json_schema", schema: SCHEMA } },
       system: CONSIGNE,
       messages: [{
         role: "user",
         content: [
           ...photos.map(p => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.type as "image/jpeg", data: p.data } })),
-          { type: "text" as const, text: "Lis ce plan et renvoie les pièces avec leur position." },
+          { type: "text" as const, text: "Lis ce plan : contour de chaque niveau puis coins de chaque pièce." },
         ],
       }],
     });

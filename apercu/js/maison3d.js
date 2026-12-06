@@ -40,11 +40,15 @@ function decouper(rect, L) {
   return out;
 }
 
+const dansPoly = (x, y, pp) => { let c = false; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) { const [xi, yi] = pp[i], [xj, yj] = pp[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const aireSignee = pp => pp.reduce((t, [x, y], i) => { const [x2, y2] = pp[(i + 1) % pp.length]; return t + x * y2 - x2 * y; }, 0) / 2;
+const rect = (x, y, w, d) => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
 export function modeleMaison(m, outils) {
   const { chassisNombre } = outils;
   const P = m.pieces || [];
   /* plan lu : chaque pièce a sa position (x, y depuis le coin avant gauche), sa largeur et sa profondeur */
-  const avecPlan = P.some(pc => pc.plan && pc.plan.e >= 0 && pc.type !== "exterieur" && pc.plan.l > 0 && pc.plan.p > 0);
+  const okPlan = pc => pc.plan && pc.type !== "exterieur" && ((pc.plan.pts && pc.plan.pts.length >= 3) || (pc.plan.l > 0 && pc.plan.p > 0));
+  const avecPlan = P.some(pc => okPlan(pc) && pc.plan.e >= 0);
   const D = m.toitDim || {}, nbEt = Math.max(0, +m.etages || 0, avecPlan ? Math.max(...P.filter(pc => pc.plan).map(pc => +pc.plan.e || 0)) : 0);
   const surfaceTot = P.filter(pc => etageDe(pc, nbEt) === 0).reduce((t, pc) => t + (+pc.sol || 0), 0);
   let L = +D.larg, Pr = +D.prof;
@@ -56,15 +60,16 @@ export function modeleMaison(m, outils) {
     /* l'entrée et le séjour du côté de la rue (devant) */
     Pe.sort((a, b) => (/hall|entr/i.test(b.nom) - /hall|entr/i.test(a.nom)) || (b.a - a.a));
     const salles = avecPlan
-      ? P.filter(pc => pc.plan && +pc.plan.e === e && pc.type !== "exterieur" && pc.plan.l > 0 && pc.plan.p > 0).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, x: +pc.plan.x || 0, y: +pc.plan.y || 0, w: +pc.plan.l, d: +pc.plan.p, c: COULEURS[(i + e * 3) % COULEURS.length] }))
-      : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe) : [];
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles });
+      ? P.filter(pc => okPlan(pc) && +pc.plan.e === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, poly: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : rect(+pc.plan.x || 0, +pc.plan.y || 0, +pc.plan.l, +pc.plan.p), c: COULEURS[(i + e * 3) % COULEURS.length] }))
+      : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe).map(r => ({ ...r, poly: rect(r.x, r.y, r.w, r.d) })) : [];
+    const contour = ((m.planContours || {})[e] || []).length >= 3 ? m.planContours[e].map(([x, y]) => [+x, +y]) : null;
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour });
   }
   /* extérieurs : derrière la maison */
   const ext = [];
   let yy = Pr;
   P.filter(pc => etageDe(pc, nbEt) === "ext").forEach(pc => { const d = Math.max(2, Math.min(12, (+pc.sol || 20) / L)); ext.push({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, x: 0, y: yy, w: L, d, c: /jardin/i.test(pc.nom) ? "#BFE3B4" : "#E9DCC6", pc }); yy += d; });
-  if (avecPlan) { const S = niveaux.flatMap(n => n.salles); if (S.length) { L = Math.max(L, ...S.map(r => r.x + r.w)); Pr = Math.max(Pr, ...S.map(r => r.y + r.d)); } }
+  if (avecPlan) { const S = niveaux.flatMap(n => [...n.salles.flatMap(r => r.poly), ...(n.contour || [])]); if (S.length) { L = Math.max(L, ...S.map(q => q[0])); Pr = Math.max(Pr, ...S.map(q => q[1])); } }
   return { L, P: Pr, nbEt, avecPlan, niveaux, ext, espaceDe, chassisNombre, toit: m.toiture || "batiere" };
 }
 
@@ -78,7 +83,7 @@ export function vue3D(canvas, modele, opts = {}) {
   const hauteurMax = (modele.niveaux.length) * (H_ETAGE + 4.2) - 4.2 + H_ETAGE;
 
   function proj([x, y, z]) {
-    const X = x - cx, Y = y - cy, Z = z - hauteurMax / 3;
+    const X = x - cx, Y = cy - y, Z = z - hauteurMax / 3; // y vers l'arrière : la façade à rue face à nous, plan non inversé
     const c = Math.cos(etat.yaw), s = Math.sin(etat.yaw);
     const x1 = X * c - Y * s, y1 = X * s + Y * c;
     const sp = Math.sin(etat.pitch), cp = Math.cos(etat.pitch);
@@ -95,29 +100,30 @@ export function vue3D(canvas, modele, opts = {}) {
     modele.niveaux.filter(voir).forEach(n => {
       /* sans toit, les étages sont écartés (vue éclatée) pour voir chaque niveau */
       const z = etat.niveau === "tout" && !etat.toit ? n.e * (H_ETAGE + 4.2) : etat.niveau === "tout" ? n.z : 0, hm = H_ETAGE;
-      /* dalle de l'étage */
-      faces.push({ pts: [[0, 0, z - 0.02], [modele.L, 0, z - 0.02], [modele.L, modele.P, z - 0.02], [0, modele.P, z - 0.02]], f: "#E6E2DA", t: "dalle", bord: "#C9C2B6" });
+      /* dalle de l'étage : le contour du plan s'il est connu */
+      const base = n.contour || rect(0, 0, modele.L, modele.P);
+      faces.push({ pts: base.map(([x, y]) => [x, y, z - 0.02]), f: "#E6E2DA", t: "dalle", bord: "#C9C2B6" });
+      const dehors = (x, y, soi) => n.contour ? !dansPoly(x, y, n.contour) : (x < 0 || y < 0 || x > modele.L || y > modele.P) && !n.salles.some(o => o !== soi && dansPoly(x, y, o.poly));
       n.salles.forEach(r => {
-        faces.push({ pts: [[r.x, r.y, z], [r.x + r.w, r.y, z], [r.x + r.w, r.y + r.d, z], [r.x, r.y + r.d, z]], f: r.c, t: "sol", salle: r, z });
-        /* murs : 4 côtés ; pas de cloison entre deux pièces d'un même espace ouvert */
+        const pp = r.poly, sens = aireSignee(pp) > 0 ? 1 : -1;
+        faces.push({ pts: pp.map(([x, y]) => [x, y, z]), f: r.c, t: "sol", salle: r, z });
+        /* murs le long du contour de la pièce ; pas de cloison entre deux pièces d'un même espace ouvert */
         const eo = modele.espaceDe(r.id);
-        const cotes = [[[r.x, r.y], [r.x + r.w, r.y], [0, -1]], [[r.x + r.w, r.y], [r.x + r.w, r.y + r.d], [1, 0]], [[r.x + r.w, r.y + r.d], [r.x, r.y + r.d], [0, 1]], [[r.x, r.y + r.d], [r.x, r.y], [-1, 0]]];
-        cotes.forEach(([a, b, [nx, ny]]) => {
-          const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3;
-          const exterieur = mx < 0 || my < 0 || mx > modele.L || my > modele.P;
-          if (!exterieur && eo) { const voisin = n.salles.find(o => o !== r && mx >= o.x && mx <= o.x + o.w && my >= o.y && my <= o.y + o.d); if (voisin && eo.pieces.includes(voisin.id)) return; }
-          /* murs avant (côté caméra) plus bas pour voir l'intérieur */
+        const cotes = pp.map((a, k) => { const b = pp[(k + 1) % pp.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, b, [sens * (b[1] - a[1]) / lg, -sens * (b[0] - a[0]) / lg], lg]; }).filter(c => c[3] > 0.05);
+        const estExt = ([a, b, [nx, ny]]) => dehors((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3, r);
+        cotes.forEach(c => {
+          const [a, b, [nx, ny]] = c, exterieur = estExt(c);
+          if (!exterieur && eo) { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3, voisin = n.salles.find(o => o !== r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
           faces.push({ pts: [[a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], z + hm], [a[0], a[1], z + hm]], f: exterieur ? "#F4EFE6" : "#FFFFFF", t: exterieur ? "ext" : "int", n: [nx, ny], z, haut: hm });
-          /* fenêtres sur le mur extérieur le plus long de la pièce */
         });
+        /* fenêtres sur le mur extérieur le plus long de la pièce */
         const nbF = Math.min(4, Math.max(r.pc && r.pc.chOn ? modele.chassisNombre(r.pc) : 1, 1));
-        const ext = cotes.filter(([a, b, [nx, ny]]) => { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3; return mx < 0 || my < 0 || mx > modele.L || my > modele.P; })
-          .sort((u, v) => Math.hypot(v[1][0] - v[0][0], v[1][1] - v[0][1]) - Math.hypot(u[1][0] - u[0][0], u[1][1] - u[0][1]))[0];
+        const ext = cotes.filter(estExt).sort((u, v) => v[3] - u[3])[0];
         if (ext && !/hall|wc|cave/i.test(r.nom)) {
-          const [a, b, [nx, ny]] = ext, lg = Math.hypot(b[0] - a[0], b[1] - a[1]), lf = Math.min(1.3, lg / (nbF * 1.6));
+          const [a, b, [nx, ny]] = ext, lg = ext[3], lf = Math.min(1.3, lg / (nbF * 1.6));
           for (let i = 0; i < nbF; i++) {
-            const t0 = (i + 0.5) / nbF - lf / 2 / lg, t1 = t0 + lf / lg, p = t => [a[0] + (b[0] - a[0]) * t + nx * 0.01, a[1] + (b[1] - a[1]) * t + ny * 0.01];
-            const [x0, y0] = p(t0), [x1, y1] = p(t1);
+            const t0 = (i + 0.5) / nbF - lf / 2 / lg, t1 = t0 + lf / lg, q = t => [a[0] + (b[0] - a[0]) * t + nx * 0.01, a[1] + (b[1] - a[1]) * t + ny * 0.01];
+            const [x0, y0] = q(t0), [x1, y1] = q(t1);
             faces.push({ pts: [[x0, y0, z + 0.9], [x1, y1, z + 0.9], [x1, y1, z + 2.1], [x0, y0, z + 2.1]], f: "#9CC7EA", t: "fen", n: [nx, ny], z, haut: 2.1 });
           }
         }
@@ -144,7 +150,7 @@ export function vue3D(canvas, modele, opts = {}) {
     ctx.clearRect(0, 0, W, H);
     construire();
     /* vue de l'extérieur vers l'intérieur : les murs tournés vers la caméra sont coupés bas */
-    const cam = [Math.sin(etat.yaw), Math.cos(etat.yaw)];
+    const cam = [Math.sin(etat.yaw), -Math.cos(etat.yaw)];
     const P2 = faces.map(f => {
       let pts = f.pts;
       if ((f.t === "ext" || f.t === "int" || f.t === "fen") && f.n && !etat.toit) {
@@ -165,8 +171,8 @@ export function vue3D(canvas, modele, opts = {}) {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     /* noms : seulement l'étage du dessus (ou l'étage choisi), et pas quand le toit est posé */
     if (!etat.toit) P2.filter(f => f.t === "sol" && f.salle).forEach(f => {
-      const c = f.pp.reduce((t, p) => ({ x: t.x + p.x / 4, y: t.y + p.y / 4 }), { x: 0, y: 0 });
-      const aire = Math.abs(f.pp.reduce((t, p, i) => { const q = f.pp[(i + 1) % 4]; return t + p.x * q.y - q.x * p.y; }, 0) / 2);
+      const N = f.pp.length, c = f.pp.reduce((t, p) => ({ x: t.x + p.x / N, y: t.y + p.y / N }), { x: 0, y: 0 });
+      const aire = Math.abs(f.pp.reduce((t, p, i) => { const q = f.pp[(i + 1) % N]; return t + p.x * q.y - q.x * p.y; }, 0) / 2);
       if (aire < 900) return;
       ctx.font = "700 11px Manrope, system-ui, sans-serif"; ctx.fillStyle = "#022250";
       ctx.fillText(f.salle.nom.length > 16 ? f.salle.nom.slice(0, 15) + "…" : f.salle.nom, c.x, c.y - 6);
@@ -200,6 +206,7 @@ export function vue3D(canvas, modele, opts = {}) {
   dessiner();
   return {
     niveau(n) { etat.niveau = n; if (n !== "tout") etat.toit = false; dessiner(); },
+    dessus(v) { if (v) { etat.avant = { yaw: etat.yaw, pitch: etat.pitch }; etat.yaw = 0; etat.pitch = Math.PI / 2 - 0.001; } else if (etat.avant) { etat.yaw = etat.avant.yaw; etat.pitch = etat.avant.pitch; } dessiner(); },
     toit(v) { etat.toit = v; if (v) etat.niveau = "tout"; dessiner(); },
     etat, dessiner,
   };
