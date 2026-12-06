@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612062235";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612062235";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612062235";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612062235";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612062235";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612062235";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612062235";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612062235";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612062235";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612062235";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612062235";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612062310";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612062310";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612062310";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612062310";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612062310";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612062310";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612062310";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612062310";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612062310";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612062310";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612062310";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1325,6 +1325,8 @@ function appliquerPlan(m, lu) {
   m.pieces.forEach(pc => { delete pc.planVu; });
   m.planContours = {};
   (lu.niveaux || []).forEach(n => { const c = (n.contour || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]); if (c.length >= 3) m.planContours[+n.etage] = c; });
+  m.planEscaliers = {};
+  (lu.niveaux || []).forEach(n => { const es = (n.escaliers || []).map(x => ({ ligne: (x.ligne || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]), larg: +x.largeur || 0.9 })).filter(x => x.ligne.length >= 2); if (es.length) m.planEscaliers[+n.etage] = es; });
   m.planLu = { date: Date.now(), cotes: !!lu.cotes_lues, doutes: lu.doutes || [] };
 }
 /* ---------- la maison en 3D (après la photo du plan) ---------- */

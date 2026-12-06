@@ -63,7 +63,14 @@ export function modeleMaison(m, outils) {
       ? P.filter(pc => okPlan(pc) && +pc.plan.e === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, poly: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : rect(+pc.plan.x || 0, +pc.plan.y || 0, +pc.plan.l, +pc.plan.p), c: COULEURS[(i + e * 3) % COULEURS.length] }))
       : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe).map(r => ({ ...r, poly: rect(r.x, r.y, r.w, r.d) })) : [];
     const contour = ((m.planContours || {})[e] || []).length >= 3 ? m.planContours[e].map(([x, y]) => [+x, +y]) : null;
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour });
+    /* escaliers : la ligne de foulée lue sur le plan (du bas vers le haut) ; sinon la pièce « Escalier » */
+    let escaliers = ((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length >= 2).map(x => ({ ligne: x.ligne.map(([u, v]) => [+u, +v]), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }));
+    if (!escaliers.length && e < nbEt) salles.filter(r => /escalier|trap/i.test(r.nom)).forEach(r => {
+      const xs = r.poly.map(q => q[0]), ys = r.poly.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const lg = x1 - x0 >= y1 - y0, larg = Math.min(1.1, lg ? y1 - y0 : x1 - x0);
+      escaliers.push({ ligne: lg ? [[x0 + 0.1, y0 + larg / 2], [x1 - 0.1, y0 + larg / 2]] : [[x0 + larg / 2, y0 + 0.1], [x0 + larg / 2, y1 - 0.1]], larg });
+    });
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers });
   }
   /* extérieurs : derrière la maison */
   const ext = [];
@@ -126,6 +133,24 @@ export function vue3D(canvas, modele, opts = {}) {
             const [x0, y0] = q(t0), [x1, y1] = q(t1);
             faces.push({ pts: [[x0, y0, z + 0.9], [x1, y1, z + 0.9], [x1, y1, z + 2.1], [x0, y0, z + 2.1]], f: "#9CC7EA", t: "fen", n: [nx, ny], z, haut: 2.1 });
           }
+        }
+      });
+    });
+    /* escaliers : marches le long de la ligne de foulée, jusqu'au niveau du dessus */
+    if (!etat.toit) modele.niveaux.filter(voir).forEach(n => {
+      const z = etat.niveau === "tout" ? n.e * (H_ETAGE + 4.2) : 0;
+      n.escaliers.forEach(es => {
+        const L0 = es.ligne, seg = L0.slice(1).map((b, k) => Math.hypot(b[0] - L0[k][0], b[1] - L0[k][1])), Lt = seg.reduce((t, v) => t + v, 0);
+        if (Lt < 0.5) return;
+        const nb = Math.max(8, Math.min(20, Math.round(Lt / 0.26))), mont = H_ETAGE + 0.25, h = mont / nb, w = es.larg / 2;
+        const en = t => { let d = t * Lt; for (let k = 0; k < seg.length; k++) { if (d <= seg[k] || k === seg.length - 1) { const a = L0[k], b = L0[k + 1], u = [(b[0] - a[0]) / (seg[k] || 1), (b[1] - a[1]) / (seg[k] || 1)], q = Math.min(d, seg[k]); return { p: [a[0] + u[0] * q, a[1] + u[1] * q], n: [-u[1], u[0]] }; } d -= seg[k]; } };
+        for (let i = 0; i < nb; i++) {
+          const A = en(i / nb), B = en((i + 1) / nb), zb = z + i * h, zh = z + (i + 1) * h, zs = Math.max(z, zb - 0.2);
+          const g0 = [A.p[0] + A.n[0] * w, A.p[1] + A.n[1] * w], d0 = [A.p[0] - A.n[0] * w, A.p[1] - A.n[1] * w], g1 = [B.p[0] + A.n[0] * w, B.p[1] + A.n[1] * w], d1 = [B.p[0] - A.n[0] * w, B.p[1] - A.n[1] * w];
+          faces.push({ pts: [[...g0, zh], [...d0, zh], [...d1, zh], [...g1, zh]], f: "#D9C3A0", t: "esc", bord: "#9C8462", z });
+          faces.push({ pts: [[...g0, zs], [...d0, zs], [...d0, zh], [...g0, zh]], f: "#BFA57E", t: "esc", bord: "#9C8462", z });
+          faces.push({ pts: [[...g0, zs], [...g1, zs], [...g1, zh], [...g0, zh]], f: "#C8B08A", t: "esc", z });
+          faces.push({ pts: [[...d0, zs], [...d1, zs], [...d1, zh], [...d0, zh]], f: "#C8B08A", t: "esc", z });
         }
       });
     });
