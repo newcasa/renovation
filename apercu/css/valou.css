@@ -1658,3 +1658,4 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .v3d-n.on{background:var(--bordeaux);color:#fff;border-color:var(--bordeaux)}
 #c3d{display:block;width:100%;height:62vh;min-height:320px;max-height:640px;border-radius:14px;background:linear-gradient(#EAF2FB,#F7F9FC);cursor:grab}
 .v3d-info{text-align:center;font-weight:700;color:var(--bordeaux);margin:8px 0 0;min-height:1.4em}
+.v3d-ok{color:#2E8B57;font-weight:800;margin:6px 0 0}

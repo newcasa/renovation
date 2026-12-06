@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061142";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061142";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061142";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061142";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061142";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061142";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061142";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061142";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612061142";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061142";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061142";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612061158";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061158";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061158";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061158";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612061158";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061158";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061158";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061158";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612061158";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061158";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061158";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1284,6 +1284,43 @@ function blocANePasOublier(m) {
   </details>`;
 }
 
+
+/* ---------- lecture de la photo du plan (fonction Supabase lire-plan, même clé que le questionnaire) ---------- */
+const planEtat = {}; // par maison : { en: true } pendant la lecture, { erreur } ou { ok, doutes }
+async function lirePlan(fichiers) {
+  const cfg = await configServeur();
+  if (!cfg) throw new Error("serveur non configuré");
+  const h = { apikey: cfg.key, "Content-Type": "application/json" };
+  if (!/^sb_/.test(cfg.key)) h.Authorization = "Bearer " + cfg.key;
+  const photos = await Promise.all(fichiers.slice(0, 2).map(photoEnBase64));
+  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), 120000);
+  try {
+    let r;
+    try { r = await fetch(cfg.url.replace(/\/$/, "") + "/functions/v1/lire-plan", { method: "POST", headers: h, body: JSON.stringify({ photos }), signal: ctl.signal }); }
+    catch (e) { if (e.name === "AbortError") throw new Error("la lecture a pris trop de temps"); throw new Error(navigator.onLine === false ? "pas de connexion internet" : "service de lecture du plan pas encore en ligne"); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) throw new Error("service de lecture du plan pas encore en ligne");
+    if (!r.ok || !j.lu) throw new Error(j.erreur || `service indisponible (${r.status})`);
+    return j.lu;
+  } finally { clearTimeout(minuterie); }
+}
+function appliquerPlan(m, lu) {
+  if (!lu.lisible) throw new Error("la photo ne ressemble pas à un plan, ou elle est illisible");
+  if (lu.largeur || lu.profondeur) m.toitDim = { ...(m.toitDim || {}), ...(lu.largeur ? { larg: lu.largeur } : {}), ...(lu.profondeur ? { prof: lu.profondeur } : {}) };
+  const etages = (lu.niveaux || []).map(n => +n.etage).filter(e => e >= 0);
+  if (etages.length) m.etages = Math.max(...etages);
+  m.pieces = m.pieces || [];
+  (lu.niveaux || []).forEach(n => (n.pieces || []).forEach(p => {
+    if (+n.etage < 0 && !/cave/i.test(p.nom)) return;
+    let pc = m.pieces.find(x => memeNom(x.nom, p.nom) && !x.planVu);
+    if (!pc) { ajouterPieceNommee(m, p.nom); pc = m.pieces[m.pieces.length - 1]; if (p.type) pc.type = p.type; }
+    pc.planVu = true;
+    pc.plan = { e: +n.etage, x: +p.x || 0, y: +p.y || 0, l: +p.l || 0, p: +p.p || 0 };
+    if (p.sol_m2 && (!pc.sol || pc.solDuPlan)) { pc.sol = p.sol_m2; pc.solDuPlan = true; }
+  }));
+  m.pieces.forEach(pc => { delete pc.planVu; });
+  m.planLu = { date: Date.now(), cotes: !!lu.cotes_lues, doutes: lu.doutes || [] };
+}
 /* ---------- la maison en 3D (après la photo du plan) ---------- */
 let v3d = null;
 function ecran3D(m) {
@@ -1295,7 +1332,12 @@ function ecran3D(m) {
     <h1>🧊 La maison en 3D</h1>
     <section class="carte v3d-plan">
       <div class="v3d-plan-l">${plans.map(p => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Photo du plan"></a>`).join("")}
-        <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📐 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label></div>
+        <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📐 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
+        ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? "⏳ Lecture du plan…" : "🔍 Lire le plan"}</button>` : ""}</div>
+      ${(() => { const E = planEtat[m.id] || {};
+        if (E.erreur) return `<p class="alerte-mini">Lecture impossible : ${esc(E.erreur)}. La 3D reste construite avec les pièces encodées.</p>`;
+        if (m.planLu) return `<p class="v3d-ok">✓ Plan lu${m.planLu.cotes ? "" : " · dimensions estimées (pas de cotes lisibles)"}</p>${m.planLu.doutes.length ? `<p class="mu petit-t">À vérifier : ${esc(m.planLu.doutes.join(" ; "))}</p>` : ""}`;
+        return ""; })()}
       <small class="mu">${String(mod.L).replace(".", ",")} × ${String(mod.P).replace(".", ",")} m · ${mod.nbEt ? `rez + ${mod.nbEt}` : "plain-pied"} · ${(m.pieces || []).length} pièces</small>
     </section>
     <section class="carte v3d-boite">
@@ -2954,6 +2996,15 @@ document.addEventListener("click", e => {
   if (a === "langue") { changerLangue(langue === "it" ? "fr" : "it"); return; }
   if (a === "eo-ajout" && m) { const E = (m.espacesOuverts = m.espacesOuverts || []); E.push({ id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }); sauver(); afficher(); return; }
   if (a === "ext-type" && m) { const mp = location.hash.match(/\/piece\/(\w+)/), pc = mp && (m.pieces || []).find(x => x.id === mp[1]); if (pc) { pc.ext = el.dataset.k; sauver(); afficher(); } return; }
+  if (a === "lire-plan" && m) {
+    const F = photosDe(m).filter(p => p.nomPiece === "Plan").slice(-2).map(p => p.blob);
+    if (!F.length) return;
+    planEtat[m.id] = { en: true }; afficher();
+    lirePlan(F).then(lu => { appliquerPlan(m, lu); sauver(); planEtat[m.id] = { ok: true }; })
+      .catch(e => { planEtat[m.id] = { erreur: e.message || "erreur" }; })
+      .finally(() => afficher());
+    return;
+  }
   if (a === "v3d-niveau" && v3d) { const n = el.dataset.n === "tout" ? "tout" : +el.dataset.n; v3d.niveau(n); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b === el)); return; }
   if (a === "v3d-toit" && v3d) { const on = !v3d.etat.toit; v3d.toit(on); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b.dataset.action === "v3d-toit" ? on : b.dataset.n === "tout")); return; }
   if (a === "eo-nouveau" && m) { eoNouveau[m.id] = true; afficher(); return; }

@@ -42,8 +42,10 @@ function decouper(rect, L) {
 
 export function modeleMaison(m, outils) {
   const { chassisNombre } = outils;
-  const D = m.toitDim || {}, nbEt = Math.max(0, +m.etages || 0);
   const P = m.pieces || [];
+  /* plan lu : chaque pièce a sa position (x, y depuis le coin avant gauche), sa largeur et sa profondeur */
+  const avecPlan = P.some(pc => pc.plan && pc.plan.e >= 0 && pc.type !== "exterieur" && pc.plan.l > 0 && pc.plan.p > 0);
+  const D = m.toitDim || {}, nbEt = Math.max(0, +m.etages || 0, avecPlan ? Math.max(...P.filter(pc => pc.plan).map(pc => +pc.plan.e || 0)) : 0);
   const surfaceTot = P.filter(pc => etageDe(pc, nbEt) === 0).reduce((t, pc) => t + (+pc.sol || 0), 0);
   let L = +D.larg, Pr = +D.prof;
   if (!(L > 0 && Pr > 0)) { const s = Math.max(40, surfaceTot || (+m.surface || 100) / (nbEt + 1)); L = Math.round(Math.sqrt(s * 0.8) * 10) / 10; Pr = Math.round((s / L) * 10) / 10; }
@@ -53,14 +55,17 @@ export function modeleMaison(m, outils) {
     const Pe = P.filter(pc => etageDe(pc, nbEt) === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, a: Math.max(2, +pc.sol || 8), sol: +pc.sol || 0, pc, c: COULEURS[(i + e * 3) % COULEURS.length] }));
     /* l'entrée et le séjour du côté de la rue (devant) */
     Pe.sort((a, b) => (/hall|entr/i.test(b.nom) - /hall|entr/i.test(a.nom)) || (b.a - a.a));
-    const salles = Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe) : [];
+    const salles = avecPlan
+      ? P.filter(pc => pc.plan && +pc.plan.e === e && pc.type !== "exterieur" && pc.plan.l > 0 && pc.plan.p > 0).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, x: +pc.plan.x || 0, y: +pc.plan.y || 0, w: +pc.plan.l, d: +pc.plan.p, c: COULEURS[(i + e * 3) % COULEURS.length] }))
+      : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe) : [];
     niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles });
   }
   /* extérieurs : derrière la maison */
   const ext = [];
   let yy = Pr;
   P.filter(pc => etageDe(pc, nbEt) === "ext").forEach(pc => { const d = Math.max(2, Math.min(12, (+pc.sol || 20) / L)); ext.push({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, x: 0, y: yy, w: L, d, c: /jardin/i.test(pc.nom) ? "#BFE3B4" : "#E9DCC6", pc }); yy += d; });
-  return { L, P: Pr, nbEt, niveaux, ext, espaceDe, chassisNombre, toit: m.toiture || "batiere" };
+  if (avecPlan) { const S = niveaux.flatMap(n => n.salles); if (S.length) { L = Math.max(L, ...S.map(r => r.x + r.w)); Pr = Math.max(Pr, ...S.map(r => r.y + r.d)); } }
+  return { L, P: Pr, nbEt, avecPlan, niveaux, ext, espaceDe, chassisNombre, toit: m.toiture || "batiere" };
 }
 
 /* ---------- rendu ---------- */
