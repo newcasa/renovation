@@ -169,7 +169,7 @@ Deno.serve(async req => {
   try {
     const reponse = await client.beta.messages.create({
       model: "claude-opus-5-5",
-      max_tokens: 24000,
+      max_tokens: 20000 /* au-delà de ~21 000, le SDK refuse un appel sans streaming */,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
@@ -197,6 +197,7 @@ Deno.serve(async req => {
       return repondre({ erreur: raison }, 502, h);
     }
     if (e instanceof SyntaxError) return repondre({ erreur: "réponse illisible" }, 502, h);
-    throw e;
+    console.error("lire-plan", e);
+    return repondre({ erreur: `erreur interne : ${String((e as Error)?.message || e).slice(0, 160)}` }, 500, h);
   }
 });
