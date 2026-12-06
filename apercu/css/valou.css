@@ -1645,3 +1645,4 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .anpo-l{display:flex;align-items:center;gap:10px;min-height:44px;padding:2px 0;border-bottom:1px solid var(--bord)}
 .anpo-l input{width:22px;height:22px;flex:none}
 .anpo-l.on{color:#5b6b82;text-decoration:line-through}
+.eo-plus{align-self:flex-start;min-height:44px}

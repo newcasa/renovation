@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061055";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061055";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061055";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061055";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061055";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061055";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061055";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061055";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061055";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061055";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612061100";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061100";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061100";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061100";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612061100";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061100";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061100";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061100";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061100";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061100";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1176,8 +1176,11 @@ function zoneEspacesOuverts(m) {
       ${L.length >= 2 ? `<div class="eo-res"><div><small>Sol</small><b>${nf(sol)} m²</b></div><div><small>Murs de l'espace</small><b>${nf(mursEspace(sol))} m²</b></div><div><small>Au lieu de</small><b class="eo-barre">${nf(avant)} m²</b></div></div>` : L.length ? `<p class="mu petit-t">Glissez au moins une autre pièce.</p>` : ""}
     </div>`;
   };
-  return `<div class="eo-zone">${E.filter(e => (e.pieces || []).some(id => P.some(pc => pc.id === id))).map(carte).join("")}
-    <div class="eo-drop eo-nouveau" data-eo-drop="nouveau"><b>🛋️ Espace ouvert</b><small>Appui long sur une pièce, puis glissez-la ici</small></div></div>`;
+  const pleins = E.filter(e => (e.pieces || []).some(id => P.some(pc => pc.id === id)));
+  /* aucune : la grande zone pour créer le premier espace ; sinon un bouton ＋ qui ouvre la zone de l'espace suivant */
+  const zone = !pleins.length || eoNouveau[m.id] ? `<div class="eo-drop eo-nouveau" data-eo-drop="nouveau"><b>🛋️ ${pleins.length ? `Espace ouvert ${pleins.length + 1}` : "Espace ouvert"}</b><small>Appui long sur une pièce, puis glissez-la ici</small></div>`
+    : `<button class="btn sec eo-plus" data-action="eo-nouveau">＋ Espace ouvert ${pleins.length + 1}</button>`;
+  return `<div class="eo-zone">${pleins.map(carte).join("")}${zone}</div>`;
 }
 function deposerDansEspace(m, cible, src) {
   if (cible === "sortir") { if (src.id) { (m.espacesOuverts || []).forEach(e => { e.pieces = (e.pieces || []).filter(i => i !== src.id); }); m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.pieces.length); sauver(); afficher(); } return; }
@@ -1191,6 +1194,7 @@ function deposerDansEspace(m, cible, src) {
   let e = cible === "nouveau" ? null : E.find(x => x.id === cible);
   if (!e) { e = { id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }; E.push(e); }
   e.pieces.push(pid);
+  if (cible === "nouveau") eoNouveau[m.id] = false;
   m.espacesOuverts = E.filter(x => x.pieces.length);
   sauver(); afficher();
 }
@@ -2011,6 +2015,7 @@ function partiesMetier(m, b, x) {
 /* ---------- Contacter : toutes les maisons (couleur = J'achète, Je rénove, Je vends), puis les catégories de pros ---------- */
 const CATS_PRO = { art: ["👷", "Artisans"], neg: ["🧱", "Négociants"], cour: ["🏦", "Courtiers et banques"], agence: ["🏠", "Agences"], inv: ["💼", "Investisseurs"] };
 const proCat = {}; // catégorie de pros ouverte, par maison
+const eoNouveau = {}; // zone d'un nouvel espace ouvert affichée, par maison
 const choixCategoriesPros = (ordre, act) => `<nav class="tech-ico pro-cats" aria-label="Catégories de professionnels">${ordre.map(k => `<button class="${k === act ? "on" : ""}" data-action="pro-cat" data-k="${k}" aria-pressed="${k === act}"><span class="ti">${CATS_PRO[k][0]}</span><small>${CATS_PRO[k][1]}</small></button>`).join("")}</nav>`;
 function listePros(L, contacts, cible, titre) {
   return `<section class="carte"><h2>${esc(titre)}</h2><div class="choix-liste">${L.map(p => { const d = contacts[p.k];
@@ -2920,6 +2925,7 @@ document.addEventListener("click", e => {
   if (a === "langue") { changerLangue(langue === "it" ? "fr" : "it"); return; }
   if (a === "eo-ajout" && m) { const E = (m.espacesOuverts = m.espacesOuverts || []); E.push({ id: nouvelId(), nom: E.length ? `Espace ouvert ${E.length + 1}` : "Espace ouvert", pieces: [] }); sauver(); afficher(); return; }
   if (a === "ext-type" && m) { const mp = location.hash.match(/\/piece\/(\w+)/), pc = mp && (m.pieces || []).find(x => x.id === mp[1]); if (pc) { pc.ext = el.dataset.k; sauver(); afficher(); } return; }
+  if (a === "eo-nouveau" && m) { eoNouveau[m.id] = true; afficher(); return; }
   if (a === "eo-retirer" && m) { const e = (m.espacesOuverts || []).find(x => x.id === el.dataset.e); if (e) e.pieces = (e.pieces || []).filter(i => i !== el.dataset.p); sauver(); afficher(); return; }
   if (a === "eo-suppr" && m) { m.espacesOuverts = (m.espacesOuverts || []).filter(e => e.id !== el.dataset.id); sauver(); afficher(); return; }
   if (a === "piece-auto" && m) { ajouterPieceNommee(m, el.dataset.nom); const x = m.pieces[m.pieces.length - 1]; x.type = typeDeNom(el.dataset.nom); sauver(); location.hash = `#/maison/${m.id}/piece/${x.id}`; return; }
