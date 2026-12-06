@@ -1,14 +1,14 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061051";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061051";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061051";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061051";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061051";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061051";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061051";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061051";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061051";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061051";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612061055";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061055";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061055";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061055";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612061055";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061055";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061055";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061055";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061055";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061055";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1263,6 +1263,7 @@ function blocEspacesOuverts(m) {
 
 /* La visite : la liste « à ne pas oublier », en bloc déroulant, cochée au fil de la visite */
 const A_NE_PAS_OUBLIER = [
+  ["🎒 À emporter", [["laser", "Apporter un mètre laser"]]],
   ["📄 Documents à demander", [["peb", "Le certificat PEB"], ["elec", "Le contrôle de l'installation électrique"], ["plans", "Les plans de la maison"], ["urba", "Les permis : les transformations sont-elles en règle ?"], ["chaudiere", "Les factures d'entretien de la chaudière"], ["citerne", "L'attestation de la citerne à mazout (si citerne)"], ["precompte", "Le montant du précompte immobilier"]]],
   ["🔍 À vérifier sur place", [["chassis", "Châssis : ouverture, joints, buée entre les vitres"], ["toiture", "Toiture : âge, tuiles, gouttières, charpente au grenier"], ["isolation", "Isolation du grenier ou des combles"], ["humidite", "Humidité : cave, bas des murs, plafonds, odeur"], ["fissures", "Fissures dans les murs et la façade"], ["eau", "Robinets et chasse : pression, évacuation"], ["tableau", "Tableau électrique : âge, état"], ["egout", "Égout, fosse septique, citerne d'eau de pluie"], ["amiante", "Maison d'avant 2001 : ce qui pourrait contenir de l'amiante"]]],
   ["❓ Questions au vendeur", [["pourquoi", "Pourquoi vendez-vous ?"], ["depuis", "Depuis quand la maison est-elle en vente ?"], ["travaux", "Quels travaux ont été faits, et quand ? (factures)"], ["energie", "Combien coûtent le chauffage et l'électricité par an ?"]]],
