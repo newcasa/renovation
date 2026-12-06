@@ -70,7 +70,8 @@ export function modeleMaison(m, outils) {
       const lg = x1 - x0 >= y1 - y0, larg = Math.min(1.1, lg ? y1 - y0 : x1 - x0);
       escaliers.push({ ligne: lg ? [[x0 + 0.1, y0 + larg / 2], [x1 - 0.1, y0 + larg / 2]] : [[x0 + larg / 2, y0 + 0.1], [x0 + larg / 2, y1 - 0.1]], larg });
     });
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers });
+    const ouvertures = ((m.planOuvertures || {})[e] || []).map(o => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)) }));
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures });
   }
   /* extérieurs : derrière la maison */
   const ext = [];
@@ -122,11 +123,22 @@ export function vue3D(canvas, modele, opts = {}) {
           const [a, b, [nx, ny]] = c, exterieur = estExt(c);
           if (!exterieur && eo) { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3, voisin = n.salles.find(o => o !== r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
           faces.push({ pts: [[a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], z + hm], [a[0], a[1], z + hm]], f: exterieur ? "#F4EFE6" : "#FFFFFF", t: exterieur ? "ext" : "int", n: [nx, ny], z, haut: hm });
+          /* portes et fenêtres lues sur le plan, posées sur ce mur */
+          const lg = c[3], ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg;
+          n.ouvertures.forEach(o => {
+            const t = (o.x - a[0]) * ux + (o.y - a[1]) * uy, dist = Math.abs((o.x - a[0]) * -uy + (o.y - a[1]) * ux);
+            if (dist > 0.4 || t < -0.2 || t > lg + 0.2) return;
+            const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
+            const q = v => [a[0] + ux * v + nx * 0.015, a[1] + uy * v + ny * 0.015], [x0, y0] = q(t0), [x1, y1] = q(t1);
+            const fen = o.t === "fenetre", bas = fen ? 0.9 : 0, haut = o.t === "porte_garage" ? 2.3 : fen ? 2.1 : o.t === "porte_fenetre" ? 2.2 : 2.1;
+            const coul = fen || o.t === "porte_fenetre" ? "#9CC7EA" : o.t === "porte" ? "#C49A6C" : "#7A4E2D";
+            faces.push({ pts: [[x0, y0, z + bas], [x1, y1, z + bas], [x1, y1, z + haut], [x0, y0, z + haut]], f: coul, t: "fen", n: [nx, ny], z, haut, bord: fen || o.t === "porte_fenetre" ? "#5E8DB8" : "#5A3A20" });
+          });
         });
         /* fenêtres sur le mur extérieur le plus long de la pièce */
         const nbF = Math.min(4, Math.max(r.pc && r.pc.chOn ? modele.chassisNombre(r.pc) : 1, 1));
         const ext = cotes.filter(estExt).sort((u, v) => v[3] - u[3])[0];
-        if (ext && !/hall|wc|cave/i.test(r.nom)) {
+        if (ext && !n.ouvertures.length && !/hall|wc|cave/i.test(r.nom)) {
           const [a, b, [nx, ny]] = ext, lg = ext[3], lf = Math.min(1.3, lg / (nbF * 1.6));
           for (let i = 0; i < nbF; i++) {
             const t0 = (i + 0.5) / nbF - lf / 2 / lg, t1 = t0 + lf / lg, q = t => [a[0] + (b[0] - a[0]) * t + nx * 0.01, a[1] + (b[1] - a[1]) * t + ny * 0.01];
@@ -134,6 +146,16 @@ export function vue3D(canvas, modele, opts = {}) {
             faces.push({ pts: [[x0, y0, z + 0.9], [x1, y1, z + 0.9], [x1, y1, z + 2.1], [x0, y0, z + 2.1]], f: "#9CC7EA", t: "fen", n: [nx, ny], z, haut: 2.1 });
           }
         }
+      });
+    });
+    /* portes et fenêtres marquées au sol (visibles en vue de dessus) */
+    if (!etat.toit) modele.niveaux.filter(voir).forEach(n => {
+      const z = etat.niveau === "tout" ? n.e * (H_ETAGE + 4.2) : 0;
+      n.ouvertures.forEach(o => {
+        let best = null; n.salles.forEach(r => r.poly.forEach((a, k) => { const b = r.poly[(k + 1) % r.poly.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.3) return; const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, t = (o.x - a[0]) * ux + (o.y - a[1]) * uy, d = Math.abs((o.x - a[0]) * -uy + (o.y - a[1]) * ux); if (t > -0.2 && t < lg + 0.2 && d < 0.4 && (!best || d < best.d)) best = { d, ux, uy }; }));
+        if (!best) return;
+        const { ux, uy } = best, h = o.l / 2, e = 0.14, coul = o.t === "porte" ? "#C49A6C" : /fenetre/.test(o.t) ? "#9CC7EA" : "#7A4E2D";
+        faces.push({ pts: [[o.x - ux * h - uy * e, o.y - uy * h + ux * e, z + 0.01], [o.x + ux * h - uy * e, o.y + uy * h + ux * e, z + 0.01], [o.x + ux * h + uy * e, o.y + uy * h - ux * e, z + 0.01], [o.x - ux * h + uy * e, o.y - uy * h - ux * e, z + 0.01]], f: coul, t: "seuil", bord: "#5A3A20" });
       });
     });
     /* escaliers : marches le long de la ligne de foulée, jusqu'au niveau du dessus */
@@ -184,7 +206,7 @@ export function vue3D(canvas, modele, opts = {}) {
       }
       if (etat.toit && (f.t === "int" || f.t === "sol" || f.t === "dalle")) return null; // toit posé : on ne voit que l'extérieur
       const pp = pts.map(proj);
-      return { ...f, pp, d: pp.reduce((t, p) => t + p.d, 0) / pp.length + (f.t === "dalle" ? -1.5 : f.t === "sol" ? -0.6 : 0) + (f.t === "fen" ? 0.05 : 0) };
+      return { ...f, pp, d: pp.reduce((t, p) => t + p.d, 0) / pp.length + (f.t === "dalle" ? -1.5 : f.t === "sol" ? -0.6 : f.t === "seuil" ? -0.5 : 0) + (f.t === "fen" ? 0.05 : 0) };
     }).filter(Boolean).sort((a, b) => a.d - b.d);
     P2.forEach(f => {
       ctx.beginPath(); f.pp.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();

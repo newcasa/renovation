@@ -29,10 +29,25 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["etage", "contour", "escaliers", "pieces"],
+        required: ["etage", "contour", "escaliers", "ouvertures", "pieces"],
         properties: {
           etage: { type: "integer" },
           contour: { ...points, description: "contour extérieur des murs de ce niveau, coins dans l'ordre, en m (vide si inconnu)" },
+          ouvertures: {
+            type: "array",
+            description: "portes et fenêtres de ce niveau",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["type", "x", "y", "largeur"],
+              properties: {
+                type: { type: "string", enum: ["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"] },
+                x: { type: "number", description: "milieu de l'ouverture, sur l'axe du mur, en m" },
+                y: { type: "number", description: "milieu de l'ouverture, sur l'axe du mur, en m" },
+                largeur: { type: "number", description: "largeur de l'ouverture, en m" },
+              },
+            },
+          },
           escaliers: {
             type: "array",
             description: "escaliers qui MONTENT depuis ce niveau",
@@ -79,6 +94,7 @@ Méthode, dans cet ordre :
 3. Pour chaque pièce, suis ses murs intérieurs et donne ses coins dans l'ordre (points) : 4 pour un rectangle, 6 pour un L, etc. Utilise les cotes intérieures écrites ; les pièces voisines partagent le même mur (même coordonnée, à l'épaisseur du mur près ≈ 0,2 à 0,3 m), elles ne se chevauchent pas et restent dans le contour.
 4. Donne aussi x, y, l, p = le rectangle qui englobe la pièce, et sol_m2 = la surface écrite sur le plan, sinon la surface réelle du contour.
 5. Escaliers : pour chaque escalier qui monte depuis un niveau, donne sur ce niveau sa ligne de foulée (la ligne fléchée au milieu des marches, « montée » / « M ») du départ en bas jusqu'à l'arrivée, avec les coins où il tourne, et sa largeur. Ne le répète pas sur le niveau d'arrivée. L'escalier vers la cave se met au niveau -1. Une cage d'escalier fermée par des murs reste aussi une pièce nommée « Escalier ».
+6. Portes et fenêtres : pour chaque niveau, chaque ouverture dessinée (porte = arc d'ouverture ; fenêtre = traits fins dans le mur extérieur ; porte-fenêtre = fenêtre jusqu'au sol, souvent vers le jardin ou la terrasse ; porte d'entrée ; porte de garage), avec le milieu de l'ouverture posé sur l'axe du mur, sa largeur (porte ≈ 0,8 à 0,9 m) et son type. Une porte entre deux pièces ne compte qu'une fois.
 Cotes : « 4,20 » ou « 420 » (cm) ; sinon l'échelle ; sinon estime (porte ≈ 0,9 m, escalier ≈ 1 m de large) et mets cotes_lues à false.
 Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée, berging → Rangement, kelder → Cave).
 Ignore les meubles et le cartouche. Les terrasses et jardins dessinés ont le type exterieur. Les nombres belges utilisent la virgule décimale. N'invente pas de pièce.
@@ -99,6 +115,8 @@ function nettoyer(lu: any) {
     contour: (n.contour || []).length >= 3 ? n.contour : [],
     // deno-lint-ignore no-explicit-any
     escaliers: (n.escaliers || []).filter((e: any) => (e.ligne || []).length >= 2),
+    // deno-lint-ignore no-explicit-any
+    ouvertures: (n.ouvertures || []).filter((o: any) => o.largeur > 0.3),
     // deno-lint-ignore no-explicit-any
     pieces: (n.pieces || []).filter((p: any) => p.nom).map((p: any) => {
       const pts = (p.points || []).length >= 3 ? p.points : [];
@@ -160,7 +178,7 @@ Deno.serve(async req => {
         role: "user",
         content: [
           ...photos.map(p => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.type as "image/jpeg", data: p.data } })),
-          { type: "text" as const, text: "Lis ce plan : contour de chaque niveau, coins de chaque pièce, escaliers." },
+          { type: "text" as const, text: "Lis ce plan : contour de chaque niveau, coins de chaque pièce, escaliers, portes et fenêtres." },
         ],
       }],
     });
