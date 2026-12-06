@@ -4,7 +4,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 const ORIGINES_OK = [/^https:\/\/(www\.)?hoono\.be$/, /^http:\/\/localhost(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.claudeusercontent\.com$/];
-const MAX_PHOTOS = 6; // plusieurs photos du même plan (étages, parties), envoyées ensemble
+const MAX_PHOTOS = 10; // tout le dossier du plan (niveaux, façades, coupes), envoyé ensemble
 const MAX_OCTETS = 4_500_000; // par photo, en base64
 
 // Pas de types « ou null » : une valeur inconnue vaut 0 ou "" et redevient null plus bas.
@@ -58,7 +58,11 @@ Une pièce en L ou de forme irrégulière : prends le rectangle qui l'englobe et
 Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée).
 Ignore les meubles, les cotes de détail et le cartouche. Les terrasses et jardins dessinés ont le type exterieur.
 Les nombres belges utilisent la virgule décimale. N'invente pas de pièce qui n'est pas sur le plan.
-Si plusieurs photos sont fournies, elles forment un seul dossier : ce sont des étages ou des parties du même plan (parfois en double, sous un autre angle). Fusionne-les : chaque pièce une seule fois, chaque étage une seule fois.
+Si plusieurs photos sont fournies, elles forment un seul dossier de permis ou d'architecte : vues en plan par niveau (« rez-de-chaussée », « étage », « sous-sol », « combles »), et aussi façades (« façade à rue », « façade arrière ») et coupes (« coupe A-A »).
+- Les pièces se lisent sur les vues en plan uniquement ; chaque niveau et chaque pièce une seule fois, même s'ils apparaissent sur deux photos.
+- Le sous-sol (cave) a l'étage -1, les combles aménagés l'étage suivant le dernier étage.
+- Les façades et les coupes servent à confirmer le nombre de niveaux et l'orientation (la façade à rue = l'avant de la maison) ; n'en tire pas de pièces.
+- Si les vues en plan n'ont pas toutes la même orientation, ramène-les toutes à la même : façade à rue en bas.
 Mets dans « doutes » ce qui est incertain (cote illisible, étage douteux…).`;
 
 const vide = (v: unknown) => (v === "" || v === 0 ? null : v);
