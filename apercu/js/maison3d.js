@@ -73,6 +73,16 @@ export function modeleMaison(m, outils) {
     const ouvertures = ((m.planOuvertures || {})[e] || []).map(o => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)) }));
     niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures });
   }
+  /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
+  const centre = x => { const q = x.ligne; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
+  for (let k = niveaux.length - 1; k >= 1; k--) {
+    const n = niveaux[k], dessous = niveaux[k - 1];
+    if (n.e < nbEt) continue;
+    n.escaliers.forEach(x => { const [cx0, cy0] = centre(x); if (!dessous.escaliers.some(y => { const [a, b] = centre(y); return Math.hypot(a - cx0, b - cy0) < 2.5; })) dessous.escaliers.push(x); });
+    n.escaliers = [];
+  }
+  /* à l'étage, la trémie (le vide de l'escalier qui arrive) */
+  niveaux.forEach((n, k) => { n.tremies = k ? niveaux[k - 1].escaliers : []; });
   /* extérieurs : derrière la maison */
   const ext = [];
   let yy = Pr;
@@ -157,6 +167,15 @@ export function vue3D(canvas, modele, opts = {}) {
         const { ux, uy } = best, h = o.l / 2, e = 0.14, coul = o.t === "porte" ? "#C49A6C" : /fenetre/.test(o.t) ? "#9CC7EA" : "#7A4E2D";
         faces.push({ pts: [[o.x - ux * h - uy * e, o.y - uy * h + ux * e, z + 0.01], [o.x + ux * h - uy * e, o.y + uy * h + ux * e, z + 0.01], [o.x + ux * h + uy * e, o.y + uy * h - ux * e, z + 0.01], [o.x - ux * h + uy * e, o.y - uy * h - ux * e, z + 0.01]], f: coul, t: "seuil", bord: "#5A3A20" });
       });
+    });
+    /* trémies : le vide au-dessus de l'escalier qui arrive à cet étage */
+    if (!etat.toit) modele.niveaux.filter(voir).forEach(n => {
+      const z = etat.niveau === "tout" ? n.e * (H_ETAGE + 4.2) : 0;
+      n.tremies.forEach(es => es.ligne.slice(1).forEach((b, k) => {
+        const a = es.ligne[k], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.2) return;
+        const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, w = es.larg / 2 + 0.05, a2 = [a[0] - ux * w * (k ? 1 : 0), a[1] - uy * w * (k ? 1 : 0)], b2 = [b[0] + ux * w * (k < es.ligne.length - 2 ? 1 : 0), b[1] + uy * w * (k < es.ligne.length - 2 ? 1 : 0)];
+        faces.push({ pts: [[a2[0] - uy * w, a2[1] + ux * w, z + 0.01], [b2[0] - uy * w, b2[1] + ux * w, z + 0.01], [b2[0] + uy * w, b2[1] - ux * w, z + 0.01], [a2[0] + uy * w, a2[1] - ux * w, z + 0.01]], f: "#8F877B", t: "seuil", bord: "#5F584E" });
+      }));
     });
     /* escaliers : marches le long de la ligne de foulée, jusqu'au niveau du dessus */
     if (!etat.toit) modele.niveaux.filter(voir).forEach(n => {
