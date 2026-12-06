@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612061220";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061220";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061220";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061220";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612061220";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061220";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061220";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061220";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612061220";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061220";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061220";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612061223";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612061223";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612061223";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612061223";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612061223";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612061223";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612061223";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612061223";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612061223";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612061223";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612061223";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1300,6 +1300,7 @@ async function lirePlan(fichiers) {
     catch (e) { if (e.name === "AbortError") throw new Error("la lecture a pris trop de temps"); throw new Error(navigator.onLine === false ? "pas de connexion internet" : "service de lecture du plan pas encore en ligne"); }
     const j = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error("service de lecture du plan pas encore en ligne");
+    if (r.ok && !j.lu && !j.erreur) throw new Error(`la fonction « lire-plan » répond, mais pas avec le code de Valou${j.message ? ` (elle dit : « ${String(j.message).slice(0, 60)} »)` : ""} : dans Supabase, ouvre la fonction lire-plan, remplace tout son code par le fichier index.ts, puis Deploy`);
     if (!r.ok || !j.lu) throw new Error(j.erreur || `service indisponible (${r.status})`);
     return j.lu;
   } finally { clearTimeout(minuterie); }
@@ -1331,7 +1332,7 @@ function ecran3D(m) {
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
     <h1>🧊 La maison en 3D</h1>
     <section class="carte v3d-plan">
-      <div class="v3d-plan-l">${plans.map(p => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Photo du plan"></a>`).join("")}
+      <div class="v3d-plan-l">${plans.map(p => `<a href="${p.url}" target="_blank" rel="noopener" class="v3d-vign"><img src="${p.url}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📐',className:'v3d-vign-x'}))"></a>`).join("")}
         <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📷 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
         <label class="btn sec v3d-btn-plan">🖼️ Choisir dans la galerie<input type="file" accept="image/*" multiple data-plan-photo hidden></label>
         ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? "⏳ Lecture du plan…" : "🔍 Lire le plan"}</button>` : ""}</div>
@@ -3407,5 +3408,6 @@ document.addEventListener("change", e => {
 document.addEventListener("change", e => {
   if (!e.target.matches || !e.target.matches("[data-plan-photo]")) return;
   const m = maisonCourante(), F = [...(e.target.files || [])]; if (!m || !F.length) return;
-  Promise.all(F.map(f => ajouterPhoto(m.id, "Plan", f))).then(() => rechargerPhotos(m)).catch(() => alert("La photo n'a pas pu être enregistrée sur cet appareil."));
+  const prep = async f => { try { await createImageBitmap(f); return f; } catch (e) { try { return await heicEnJpeg(f); } catch (e2) { return f; } } };
+  Promise.all(F.map(async f => ajouterPhoto(m.id, "Plan", await prep(f)))).then(() => rechargerPhotos(m)).catch(() => alert("La photo n'a pas pu être enregistrée sur cet appareil."));
 });
