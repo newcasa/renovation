@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612062340";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612062340";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612062340";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612062340";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612062340";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612062340";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612062340";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612062340";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612062340";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612062340";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612062340";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612070005";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612070005";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612070005";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612070005";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612070005";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612070005";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612070005";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612070005";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612070005";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612070005";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612070005";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1293,11 +1293,11 @@ async function lirePlan(fichiers) {
   const h = { apikey: cfg.key, "Content-Type": "application/json" };
   if (!/^sb_/.test(cfg.key)) h.Authorization = "Bearer " + cfg.key;
   const photos = await Promise.all(fichiers.slice(0, 10).map(f => photoEnBase64(f, fichiers.length > 4 ? 1700 : 2000, 0.8))); // dossier léger : jusqu'à 10 photos en un envoi
-  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), 150000);
+  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), 150000), t0 = Date.now();
   try {
     let r;
     try { r = await fetch(cfg.url.replace(/\/$/, "") + "/functions/v1/lire-plan", { method: "POST", headers: h, body: JSON.stringify({ photos }), signal: ctl.signal }); }
-    catch (e) { if (e.name === "AbortError") throw new Error("la lecture a pris trop de temps"); throw new Error(navigator.onLine === false ? "pas de connexion internet" : "service de lecture du plan pas encore en ligne"); }
+    catch (e) { if (e.name === "AbortError") throw new Error("la lecture a pris trop de temps"); const sec = Math.round((Date.now() - t0) / 1000); throw new Error(navigator.onLine === false ? "pas de connexion internet" : sec > 60 ? `le service a coupé après ${sec} s (lecture trop longue) : réessayez avec moins de photos (les vues en plan d'abord)` : "le service ne répond pas (code pas encore déployé dans Supabase, ou en cours de déploiement)"); }
     const j = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error("service de lecture du plan pas encore en ligne");
     if (r.ok && !j.lu && !j.erreur) throw new Error(`la fonction « lire-plan » répond, mais pas avec le code de Valou${j.message ? ` (elle dit : « ${String(j.message).slice(0, 60)} »)` : ""} : dans Supabase, ouvre la fonction lire-plan, remplace tout son code par le fichier index.ts, puis Deploy`);

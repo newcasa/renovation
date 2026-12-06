@@ -169,10 +169,10 @@ Deno.serve(async req => {
   try {
     const reponse = await client.beta.messages.create({
       model: "claude-opus-5-5",
-      max_tokens: 32000,
+      max_tokens: 24000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "high", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
       system: CONSIGNE,
       messages: [{
         role: "user",
