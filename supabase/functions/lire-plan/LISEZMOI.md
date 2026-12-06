@@ -32,6 +32,6 @@ La largeur et la profondeur de la maison ; pour chaque étage, chaque pièce com
 ## Réglages
 
 - Modèle : `claude-opus-5-5`, avec repli automatique si Claude refuse une demande.
-- 2 photos au plus par lecture (par exemple le rez et l'étage), réduites par l'appli avant l'envoi.
+- Jusqu'à 6 photos par lecture, envoyées ensemble comme un seul dossier (étages, parties du plan), réduites par l'appli avant l'envoi.
 - Coût : de l'ordre de 1 à 3 centimes par lecture, comme le questionnaire.
 - Sites autorisés : hoono.be, localhost (essais) et la page de test privée.

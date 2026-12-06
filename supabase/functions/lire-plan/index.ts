@@ -4,7 +4,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 const ORIGINES_OK = [/^https:\/\/(www\.)?hoono\.be$/, /^http:\/\/localhost(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.claudeusercontent\.com$/];
-const MAX_PHOTOS = 2;
+const MAX_PHOTOS = 6; // plusieurs photos du même plan (étages, parties), envoyées ensemble
 const MAX_OCTETS = 4_500_000; // par photo, en base64
 
 // Pas de types « ou null » : une valeur inconnue vaut 0 ou "" et redevient null plus bas.
@@ -58,7 +58,7 @@ Une pièce en L ou de forme irrégulière : prends le rectangle qui l'englobe et
 Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée).
 Ignore les meubles, les cotes de détail et le cartouche. Les terrasses et jardins dessinés ont le type exterieur.
 Les nombres belges utilisent la virgule décimale. N'invente pas de pièce qui n'est pas sur le plan.
-Si plusieurs photos sont fournies, ce sont des étages ou des parties du même plan : fusionne-les.
+Si plusieurs photos sont fournies, elles forment un seul dossier : ce sont des étages ou des parties du même plan (parfois en double, sous un autre angle). Fusionne-les : chaque pièce une seule fois, chaque étage une seule fois.
 Mets dans « doutes » ce qui est incertain (cote illisible, étage douteux…).`;
 
 const vide = (v: unknown) => (v === "" || v === 0 ? null : v);

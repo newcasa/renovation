@@ -1661,3 +1661,5 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .v3d-ok{color:#2E8B57;font-weight:800;margin:6px 0 0}
 .ess-ph{flex-wrap:wrap}
 .v3d-vign-x{display:grid;place-items:center;width:72px;height:72px;border-radius:10px;border:1px solid var(--bord);background:var(--creme);font-size:1.8rem}
+.v3d-ph{position:relative;display:inline-block}
+.v3d-x{position:absolute;top:-8px;right:-8px;z-index:1;width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--bord);font-size:.75rem;cursor:pointer}
