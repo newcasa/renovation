@@ -301,6 +301,26 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
 }
 const ruban = (a, b, w, z) => { const lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg; return [[a[0] - uy * w, a[1] + ux * w, z], [b[0] - uy * w, b[1] + ux * w, z], [b[0] + uy * w, b[1] - ux * w, z], [a[0] + uy * w, a[1] - ux * w, z]]; };
 
+/* ---------- les mesures affichées : ce qu'on trace et l'élément choisi (modifier et promenade) ---------- */
+function cotesDe(modele, etat) {
+  const C = [], prom = etat.mode === "promenade", hS = prom ? 0.05 : H_ETAGE + 0.1, n = modele.niveaux.find(v => v.e === etat.niveau);
+  if (etat.mode !== "edition" && !prom) return C;
+  const seg = (a, b, z) => C.push([[a[0], a[1], z ?? hS], [b[0], b[1], z ?? hS]]);
+  /* chaque côté d'une cloison avec sa forme : longueurs et hauteurs */
+  const forme = (a, b, coins) => { const P3 = ([t, h]) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, h], F = formeCloison(coins); F.forEach((q, i) => C.push([P3(q), P3(F[(i + 1) % F.length])])); };
+  if (etat.trace) seg(etat.trace[0], etat.trace[1]);
+  if (etat.profil) { const { a, b, pts, cur } = etat.profil, t = cur ? [...pts, cur] : pts; if (t.length) forme(a, b, t); else seg(a, b); }
+  const s = etat.sel;
+  if (s && n) {
+    if (s.k === "mur") seg(s.a, s.b, prom ? 1.2 : undefined);
+    if (s.k === "ajout") { const w = n.ajouts[s.i]; if (w) { if (w[4] && prom) forme([w[0], w[1]], [w[2], w[3]], w[4]); else seg([w[0], w[1]], [w[2], w[3]], prom ? 1.2 : undefined); } }
+    if (s.k === "ouv") { const o = n.ouvertures.find(v => v.i === s.i), m = o && murProche(n, o.x, o.y, true); if (m) seg([o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2], prom ? (/fenetre/.test(o.t) ? 0.8 : 2.2) : undefined); }
+    if (s.k === "esc") { const x = n.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => seg(x.ligne[k], b)); }
+  }
+  return C.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.04);
+}
+const enMetres = v => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",") + " m";
+
 /* ---------- les faces à dessiner (communes aux deux rendus) ---------- */
 function facesDe(modele, etat) {
   const faces = [];
@@ -554,6 +574,22 @@ function renduWebGL(T, canvas, mod, etat) {
     camO.up.set(0, 1, 0); camO.lookAt(cible); camO.updateProjectionMatrix(); camO.updateMatrixWorld();
   }
   function versEcran(p) { const v = new T.Vector3(...W3(p)).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }
+  /* les mesures : un trait orange et une étiquette au milieu de chaque longueur */
+  function cotes() {
+    const L = cotesDe(mod(), etat); if (!L.length) return;
+    cx2.font = "700 12px Manrope, system-ui, sans-serif"; cx2.textAlign = "center"; cx2.textBaseline = "middle";
+    L.forEach(([a, b]) => {
+      const A = new T.Vector3(...W3(a)).project(cam), B = new T.Vector3(...W3(b)).project(cam);
+      if (Math.abs(A.z) > 1 || Math.abs(B.z) > 1) return; // derrière soi
+      const ax = (A.x + 1) / 2 * W, ay = (1 - A.y) / 2 * H, bx = (B.x + 1) / 2 * W, by = (1 - B.y) / 2 * H;
+      cx2.strokeStyle = "#EC8224"; cx2.lineWidth = 2; cx2.beginPath(); cx2.moveTo(ax, ay); cx2.lineTo(bx, by); cx2.stroke();
+      cx2.fillStyle = "#EC8224"; [[ax, ay], [bx, by]].forEach(([x, y]) => { cx2.beginPath(); cx2.arc(x, y, 3, 0, 2 * Math.PI); cx2.fill(); });
+      const txt = enMetres(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])), mx = (ax + bx) / 2, my = (ay + by) / 2, w = cx2.measureText(txt).width + 12;
+      cx2.fillStyle = "#FFFFFF"; cx2.strokeStyle = "#022250"; cx2.lineWidth = 1.2; cx2.beginPath();
+      if (cx2.roundRect) cx2.roundRect(mx - w / 2, my - 10, w, 20, 6); else cx2.rect(mx - w / 2, my - 10, w, 20);
+      cx2.fill(); cx2.stroke(); cx2.fillStyle = "#022250"; cx2.fillText(txt, mx, my + 0.5);
+    });
+  }
   function noms() {
     cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, W, H);
     if (etat.toit || etat.mode === "promenade") return;
@@ -576,7 +612,7 @@ function renduWebGL(T, canvas, mod, etat) {
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
     if (r.width !== W || r.height !== H) { W = r.width; H = r.height; renderer.setSize(W, H, false); calque.width = Math.round(W * dpr); calque.height = Math.round(H * dpr); }
-    construire(); placer(); renderer.render(scene, cam); noms();
+    construire(); placer(); renderer.render(scene, cam); noms(); cotes(); // les mesures par-dessus les noms
   }
   function choisir(x, y) { const s = solSous(x, y); return s ? s.salle : null; }
   function liberer() {
@@ -1058,7 +1094,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072030")
+  import("./vendor/three-valou.min.js?v=202612072100")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
