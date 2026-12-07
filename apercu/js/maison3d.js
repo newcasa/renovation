@@ -772,6 +772,31 @@ function rendu2D(canvas, mod, etat) {
 /* ---------- la vue : boutons, gestes, modes (maquette, promenade, modifier) ---------- */
 let vueActive = null;
 const ZOOM_MAX = 6; // assez pour qu'une petite pièce remplisse l'écran
+/* la place d'un niveau : le contour du plan, sinon les pièces */
+export function boiteNiveau(m, e) {
+  const C = (m.planContours || {})[e];
+  const P = C && C.length >= 3 ? C : (m.pieces || []).filter(pc => pc.plan && +pc.plan.e === +e).flatMap(pc => pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts : [[pc.plan.x, pc.plan.y], [pc.plan.x + pc.plan.l, pc.plan.y + pc.plan.p]]);
+  if (!P.length) return null;
+  const xs = P.map(q => +q[0]), ys = P.map(q => +q[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+/* un quart de tour autour de la place du niveau (le niveau reste calé sur le même coin) */
+export const quartDeTour = b => (x, y) => [b.x0 + (y - b.y0), b.y0 + (b.x1 - x)];
+/* déplace tout ce qui est sur un niveau : f(x, y) → [x, y] pour chaque point ; k multiplie les largeurs (échelle) */
+export function transformerNiveau(m, e, f, k = 1) {
+  const r3 = v => +(+v).toFixed(3), fq = q => f(+q[0], +q[1]).map(r3);
+  (m.pieces || []).forEach(pc => { const P = pc.plan; if (!P || +P.e !== +e) return;
+    const avecPts = P.pts && P.pts.length >= 3, Q = (avecPts ? P.pts : [[P.x, P.y], [P.x + P.l, P.y], [P.x + P.l, P.y + P.p], [P.x, P.y + P.p]]).map(fq);
+    const xs = Q.map(q => q[0]), ys = Q.map(q => q[1]);
+    Object.assign(P, { x: Math.min(...xs), y: Math.min(...ys), l: r3(Math.max(...xs) - Math.min(...xs)), p: r3(Math.max(...ys) - Math.min(...ys)) });
+    if (avecPts) P.pts = Q; });
+  const C = m.planContours || {}; if (C[e]) C[e] = C[e].map(fq);
+  ((m.planEscaliers || {})[e] || []).forEach(x => { x.ligne = x.ligne.map(fq); if (x.larg) x.larg = r3(x.larg * k); });
+  ((m.planOuvertures || {})[e] || []).forEach(o => { [o.x, o.y] = fq([o.x, o.y]); o.l = r3(o.l * k); });
+  const seg = w => { const a = fq([w[0], w[1]]), b = fq([w[2], w[3]]); w.splice(0, 4, a[0], a[1], b[0], b[1]); };
+  ((m.planMursAjoutes || {})[e] || []).forEach(seg); ((m.planMursOuverts || {})[e] || []).forEach(seg);
+}
+
 export function vue3D(canvas, modeleDepart, opts = {}) {
   if (vueActive) vueActive.liberer(); // une seule vue 3D à la fois (le téléphone limite le nombre de contextes WebGL)
   let modele = modeleDepart;
@@ -1133,18 +1158,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     tourner() {
       if (!ed || etat.niveau === "tout") return; const n = niveauCourant(); if (!n) return; const e = n.e;
       avantModif(); figer();
-      const pcs = (ed.m.pieces || []).filter(pc => pc.plan && pc.plan.e === e && pc.plan.pts);
-      const C = (ed.m.planContours || {})[e], tous = C && C.length >= 3 ? C : pcs.flatMap(pc => pc.plan.pts); if (!tous.length) return;
-      const x0 = Math.min(...tous.map(q => q[0])), y0 = Math.min(...tous.map(q => q[1])), x1 = Math.max(...tous.map(q => q[0]));
-      const t = (x, y) => [+(x0 + (y - y0)).toFixed(3), +(y0 + (x1 - x)).toFixed(3)];
-      const tq = q => t(q[0], q[1]);
-      pcs.forEach(pc => { const P = pc.plan.pts.map(tq), xs = P.map(q => q[0]), ys = P.map(q => q[1]);
-        Object.assign(pc.plan, { pts: P, x: Math.min(...xs), y: Math.min(...ys), l: +(Math.max(...xs) - Math.min(...xs)).toFixed(3), p: +(Math.max(...ys) - Math.min(...ys)).toFixed(3) }); });
-      if (C) ed.m.planContours[e] = C.map(tq);
-      ((ed.m.planEscaliers || {})[e] || []).forEach(s => { s.ligne = s.ligne.map(tq); });
-      ((ed.m.planOuvertures || {})[e] || []).forEach(o => { [o.x, o.y] = t(o.x, o.y); });
-      const seg = w => { const a = t(w[0], w[1]), b = t(w[2], w[3]); w.splice(0, 4, a[0], a[1], b[0], b[1]); };
-      ((ed.m.planMursAjoutes || {})[e] || []).forEach(seg); ((ed.m.planMursOuverts || {})[e] || []).forEach(seg);
+      const b = boiteNiveau(ed.m, e); if (!b) return;
+      transformerNiveau(ed.m, e, quartDeTour(b));
       etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
     },
     annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
@@ -1420,7 +1435,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080230")
+  import("./vendor/three-valou.min.js?v=202612080300")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {

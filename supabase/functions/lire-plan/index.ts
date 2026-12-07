@@ -105,6 +105,7 @@ Si plusieurs photos sont fournies, elles forment un seul dossier : vues en plan 
 - Ramène toutes les vues en plan à la même orientation (façade à rue en bas) et au même repère : les murs extérieurs des étages se superposent.
 Mets dans « doutes » ce qui est incertain (cote illisible, étage douteux…).`;
 
+const nomNiveau = (e: number) => (e === 0 ? "rez-de-chaussée" : e < 0 ? "sous-sol" : `étage ${e}`);
 const vide = (v: unknown) => (v === "" || v === 0 ? null : v);
 // deno-lint-ignore no-explicit-any
 function nettoyer(lu: any) {
@@ -153,8 +154,12 @@ Deno.serve(async req => {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return repondre({ erreur: "clé Anthropic non configurée dans Supabase" }, 503, h);
 
   let photos: { type: string; data: string }[];
+  let etages: (number | null)[] = [];
   try {
-    photos = (await req.json()).photos;
+    const corps = await req.json();
+    photos = corps.photos;
+    // l'étage choisi sous chaque photo dans l'appli (null = à deviner)
+    if (Array.isArray(corps.etages)) etages = corps.etages.map((e: unknown) => (Number.isInteger(e) && Math.abs(e as number) <= 5 ? e as number : null));
   } catch {
     return repondre({ erreur: "requête illisible" }, 400, h);
   }
@@ -177,7 +182,10 @@ Deno.serve(async req => {
       messages: [{
         role: "user",
         content: [
-          ...photos.map(p => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.type as "image/jpeg", data: p.data } })),
+          ...photos.flatMap((p, i) => [
+            ...(etages[i] != null ? [{ type: "text" as const, text: `Photo ${i + 1} : vue en plan du niveau ${etages[i]} (${nomNiveau(etages[i]!)}), d'après l'utilisateur. Donne-la comme niveau etage = ${etages[i]}, et seulement ce niveau.` }] : []),
+            { type: "image" as const, source: { type: "base64" as const, media_type: p.type as "image/jpeg", data: p.data } },
+          ]),
           { type: "text" as const, text: "Lis ce plan : contour de chaque niveau, coins de chaque pièce, escaliers, portes et fenêtres." },
         ],
       }],
@@ -186,7 +194,14 @@ Deno.serve(async req => {
     if (reponse.stop_reason === "max_tokens") return repondre({ erreur: "réponse trop longue" }, 502, h);
     const bloc = reponse.content.find(b => b.type === "text");
     if (!bloc || bloc.type !== "text") return repondre({ erreur: "pas de réponse" }, 502, h);
-    return repondre({ lu: nettoyer(JSON.parse(bloc.text)) }, 200, h);
+    const lu = nettoyer(JSON.parse(bloc.text));
+    // une seule photo dont l'étage est connu : un seul niveau, à cet étage
+    if (photos.length === 1 && etages[0] != null && lu.niveaux.length) {
+      // deno-lint-ignore no-explicit-any
+      const n = [...lu.niveaux].sort((a: any, b: any) => (b.pieces || []).length - (a.pieces || []).length)[0];
+      lu.niveaux = [{ ...n, etage: etages[0] }];
+    }
+    return repondre({ lu }, 200, h);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return repondre({ erreur: "trop de demandes, réessayez dans une minute" }, 429, h);
     if (e instanceof Anthropic.AuthenticationError) return repondre({ erreur: "clé Anthropic refusée" }, 503, h);
