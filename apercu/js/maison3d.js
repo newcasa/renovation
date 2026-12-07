@@ -74,12 +74,14 @@ function enRectangle(r, autres) {
   return proches.map(q => ({ q, s: Math.abs(aire(q) - cible) + 3 * recouvre(q, autres) })).sort((u, v) => u.s - v.s)[0].q;
 }
 function verifierSalles(salles) {
-  const douteux = new Set(salles.filter(r => r.poly.length > 4 && ecart(r) > 0.2 || r.poly.length >= 3 && ecart(r) > 0.35));
+  /* une pièce corrigée à la main n'est plus contrôlée */
+  const libre = r => !(r.pc && r.pc.plan && r.pc.plan.manuel);
+  const douteux = new Set(salles.filter(r => libre(r) && (r.poly.length > 4 && ecart(r) > 0.2 || r.poly.length >= 3 && ecart(r) > 0.35)));
   /* deux pièces qui se chevauchent : la fautive est celle dont la surface colle le moins (ou la moins rectangulaire) */
   for (let i = 0; i < salles.length; i++) for (let j = i + 1; j < salles.length; j++) {
     const a = salles[i], b = salles[j];
-    if (douteux.has(a) || douteux.has(b) || recouvre(a.poly, [b.poly]) < 0.5) continue;
-    const note = r => ecart(r) + (r.poly.length > 4 ? 0.05 : 0) + aire(r.poly) / 1000;
+    if (douteux.has(a) || douteux.has(b) || !(libre(a) || libre(b)) || recouvre(a.poly, [b.poly]) < 0.5) continue;
+    const note = r => libre(r) ? ecart(r) + (r.poly.length > 4 ? 0.05 : 0) + aire(r.poly) / 1000 : -1;
     douteux.add(note(a) >= note(b) ? a : b);
   }
   douteux.forEach(r => {
@@ -110,14 +112,16 @@ export function modeleMaison(m, outils) {
     if (avecPlan) verifierSalles(salles);
     const contour = ((m.planContours || {})[e] || []).length >= 3 ? m.planContours[e].map(([x, y]) => [+x, +y]) : null;
     /* escaliers : la ligne de foulée lue sur le plan (du bas vers le haut) ; sinon la pièce « Escalier » */
-    let escaliers = ((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length >= 2).map(x => ({ ligne: x.ligne.map(([u, v]) => [+u, +v]), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }));
-    if (!escaliers.length && e < nbEt) salles.filter(r => /escalier|trap/i.test(r.nom)).forEach(r => {
+    /* src : d'où vient l'élément dans les données de la maison (pour le modifier à la main) */
+    let escaliers = ((m.planEscaliers || {})[e] || []).map((x, i) => ({ x, i })).filter(({ x }) => x.ligne && x.ligne.length >= 2).map(({ x, i }) => ({ ligne: x.ligne.map(([u, v]) => [+u, +v]), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)), src: { e, i } }));
+    if (!escaliers.length && e < nbEt) salles.filter(r => /escalier|trap/i.test(r.nom) && !(r.pc.plan && r.pc.plan.sansMarches)).forEach(r => {
       const xs = r.poly.map(q => q[0]), ys = r.poly.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const lg = x1 - x0 >= y1 - y0, larg = Math.min(1.1, lg ? y1 - y0 : x1 - x0);
-      escaliers.push({ ligne: lg ? [[x0 + 0.1, y0 + larg / 2], [x1 - 0.1, y0 + larg / 2]] : [[x0 + larg / 2, y0 + 0.1], [x0 + larg / 2, y1 - 0.1]], larg });
+      escaliers.push({ ligne: lg ? [[x0 + 0.1, y0 + larg / 2], [x1 - 0.1, y0 + larg / 2]] : [[x0 + larg / 2, y0 + 0.1], [x0 + larg / 2, y1 - 0.1]], larg, src: { piece: r.id } });
     });
-    const ouvertures = ((m.planOuvertures || {})[e] || []).map(o => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)) }));
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures });
+    const ouvertures = ((m.planOuvertures || {})[e] || []).map((o, i) => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)), i }));
+    const mursOuverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts });
   }
   /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
   const centre = x => { const q = x.ligne; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
@@ -137,6 +141,21 @@ export function modeleMaison(m, outils) {
   return { L, P: Pr, nbEt, avecPlan, niveaux, ext, espaceDe, chassisNombre, toit: m.toiture || "batiere" };
 }
 
+/* ---------- petits outils de géométrie du plan ---------- */
+const distSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+const distLigne = (p, L) => Math.min(...L.slice(1).map((b, k) => distSeg(p, L[k], b)));
+/* le mur (côté de pièce) le plus proche d'un point : a, b, direction u, position t le long du mur, distance d */
+function murProche(n, x, y) {
+  let best = null;
+  n.salles.forEach(r => r.poly.forEach((a, k) => {
+    const b = r.poly[(k + 1) % r.poly.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.3) return;
+    const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, t = (x - a[0]) * ux + (y - a[1]) * uy, tc = Math.max(0, Math.min(lg, t)), d = Math.hypot(x - a[0] - ux * tc, y - a[1] - uy * tc);
+    if (!best || d < best.d - 1e-6 || (Math.abs(d - best.d) < 1e-6 && lg < best.lg)) best = { a, b, ux, uy, t: tc, d, lg };
+  }));
+  return best;
+}
+const ruban = (a, b, w, z) => { const lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg; return [[a[0] - uy * w, a[1] + ux * w, z], [b[0] - uy * w, b[1] + ux * w, z], [b[0] + uy * w, b[1] - ux * w, z], [a[0] + uy * w, a[1] - ux * w, z]]; };
+
 /* ---------- les faces à dessiner (communes aux deux rendus) ---------- */
 function facesDe(modele, etat) {
   const faces = [];
@@ -154,45 +173,60 @@ function facesDe(modele, etat) {
     n.salles.forEach(r => {
       const pp = r.poly, sens = aireSignee(pp) > 0 ? 1 : -1;
       faces.push({ pts: pp.map(([x, y]) => [x, y, z]), f: r.aVerifier ? "#F2A7A7" : r.c, t: "sol", salle: r, z, ...(r.aVerifier ? { bord: "#C0392B" } : {}) });
-      /* murs le long du contour de la pièce ; pas de cloison entre deux pièces d'un même espace ouvert */
       const eo = modele.espaceDe(r.id);
       const cotes = pp.map((a, k) => { const b = pp[(k + 1) % pp.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, b, [sens * (b[1] - a[1]) / lg, -sens * (b[0] - a[0]) / lg], lg]; }).filter(c => c[3] > 0.05);
       const estExt = ([a, b, [nx, ny]]) => dehors((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3, r);
-      cotes.forEach(c => {
-        const [a, b, [nx, ny]] = c, exterieur = estExt(c);
-        if (!exterieur && eo) { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3, voisin = n.salles.find(o => o !== r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
-        faces.push({ pts: [[a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], z + hm], [a[0], a[1], z + hm]], f: exterieur ? "#F4EFE6" : "#FFFFFF", t: exterieur ? "ext" : "int", n: [nx, ny], z, haut: hm });
-        /* portes et fenêtres lues sur le plan, posées sur ce mur */
-        const lg = c[3], ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg;
+      /* les trous de chaque mur : portes et fenêtres lues, fenêtres devinées, murs supprimés à la main */
+      const trous = cotes.map(([a, b, , lg]) => {
+        const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, T = [];
         n.ouvertures.forEach(o => {
           const t = (o.x - a[0]) * ux + (o.y - a[1]) * uy, dist = Math.abs((o.x - a[0]) * -uy + (o.y - a[1]) * ux);
           if (dist > 0.4 || t < -0.2 || t > lg + 0.2) return;
           const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
-          const q = v => [a[0] + ux * v + nx * 0.015, a[1] + uy * v + ny * 0.015], [x0, y0] = q(t0), [x1, y1] = q(t1);
-          const fen = o.t === "fenetre", bas = fen ? 0.9 : 0, haut = o.t === "porte_garage" ? 2.3 : fen ? 2.1 : o.t === "porte_fenetre" ? 2.2 : 2.1;
-          const coul = fen || o.t === "porte_fenetre" ? "#9CC7EA" : o.t === "porte" ? "#C49A6C" : "#7A4E2D";
-          faces.push({ pts: [[x0, y0, z + bas], [x1, y1, z + bas], [x1, y1, z + haut], [x0, y0, z + haut]], f: coul, t: "fen", n: [nx, ny], z, haut, bord: fen || o.t === "porte_fenetre" ? "#5E8DB8" : "#5A3A20" });
+          const fen = o.t === "fenetre";
+          T.push({ t0, t1, bas: fen ? 0.9 : 0, haut: o.t === "porte_garage" ? 2.3 : fen ? 2.1 : o.t === "porte_fenetre" ? 2.2 : 2.1, type: o.t });
         });
+        n.mursOuverts.forEach(([x1, y1, x2, y2]) => {
+          if (Math.abs((x1 - a[0]) * -uy + (y1 - a[1]) * ux) > 0.15 || Math.abs((x2 - a[0]) * -uy + (y2 - a[1]) * ux) > 0.15) return;
+          const s1 = (x1 - a[0]) * ux + (y1 - a[1]) * uy, s2 = (x2 - a[0]) * ux + (y2 - a[1]) * uy, t0 = Math.max(0, Math.min(s1, s2)), t1 = Math.min(lg, Math.max(s1, s2));
+          if (t1 - t0 > 0.05) T.push({ t0, t1, ouvert: true });
+        });
+        return T;
       });
-      /* fenêtres sur le mur extérieur le plus long de la pièce */
+      /* fenêtres devinées sur le mur extérieur le plus long, si le plan n'en donne aucune */
       const nbF = Math.min(4, Math.max(r.pc && r.pc.chOn ? modele.chassisNombre(r.pc) : 1, 1));
-      const ext = cotes.filter(estExt).sort((u, v) => v[3] - u[3])[0];
-      if (ext && !n.ouvertures.length && !/hall|wc|cave/i.test(r.nom)) {
-        const [a, b, [nx, ny]] = ext, lg = ext[3], lf = Math.min(1.3, lg / (nbF * 1.6));
-        for (let i = 0; i < nbF; i++) {
-          const t0 = (i + 0.5) / nbF - lf / 2 / lg, t1 = t0 + lf / lg, q = t => [a[0] + (b[0] - a[0]) * t + nx * 0.015, a[1] + (b[1] - a[1]) * t + ny * 0.015];
-          const [x0, y0] = q(t0), [x1, y1] = q(t1);
-          faces.push({ pts: [[x0, y0, z + 0.9], [x1, y1, z + 0.9], [x1, y1, z + 2.1], [x0, y0, z + 2.1]], f: "#9CC7EA", t: "fen", n: [nx, ny], z, haut: 2.1 });
-        }
+      const iExt = cotes.map((c, k) => [c, k]).filter(([c]) => estExt(c)).sort((u, v) => v[0][3] - u[0][3])[0];
+      if (iExt && !n.ouvertures.length && !/hall|wc|cave/i.test(r.nom)) {
+        const lg = iExt[0][3], lf = Math.min(1.3, lg / (nbF * 1.6));
+        for (let i = 0; i < nbF; i++) { const t0 = (i + 0.5) / nbF * lg - lf / 2; trous[iExt[1]].push({ t0, t1: t0 + lf, bas: 0.9, haut: 2.1, type: "fenetre" }); }
       }
+      cotes.forEach((c, k) => {
+        const [a, b, [nx, ny], lg] = c, exterieur = estExt(c);
+        /* pas de cloison entre deux pièces d'un même espace ouvert */
+        if (!exterieur && eo) { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3, voisin = n.salles.find(o => o !== r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
+        const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, P = t => [a[0] + ux * t, a[1] + uy * t];
+        const pan = (t0, t1, z0, z1, extra) => { if (t1 - t0 < 0.01 || z1 - z0 < 0.01) return; const [x0, y0] = P(t0), [x1, y1] = P(t1); faces.push({ pts: [[x0, y0, z + z0], [x1, y1, z + z0], [x1, y1, z + z1], [x0, y0, z + z1]], f: exterieur ? "#F4EFE6" : "#FFFFFF", t: exterieur ? "ext" : "int", n: [nx, ny], z, haut: hm, ...extra }); };
+        let cur = 0;
+        trous[k].sort((u, v) => u.t0 - v.t0).forEach(h => {
+          const t0 = Math.max(h.t0, cur), t1 = h.t1; if (t1 <= t0) return;
+          pan(cur, t0, 0, hm);
+          if (!h.ouvert) {
+            pan(t0, t1, 0, h.bas); pan(t0, t1, h.haut, hm);
+            /* vitre pour les fenêtres, panneau pour la porte d'entrée et le garage ; les portes intérieures restent ouvertes */
+            if (h.type !== "porte") { const verre = h.type === "fenetre" || h.type === "porte_fenetre"; pan(t0, t1, h.bas, h.haut, { f: verre ? "#9CC7EA" : "#7A4E2D", t: "fen", bord: verre ? "#5E8DB8" : "#5A3A20", haut: h.haut }); }
+          }
+          cur = Math.max(cur, t1);
+        });
+        pan(cur, lg, 0, hm);
+      });
     });
   });
   /* portes et fenêtres marquées au sol (visibles en vue de dessus) */
-  if (!etat.toit) modele.niveaux.filter(voir).forEach(n => {
+  if (!etat.toit && etat.mode !== "promenade") modele.niveaux.filter(voir).forEach(n => {
     const z = etat.niveau === "tout" ? n.e * (H_ETAGE + 4.2) : 0;
     n.ouvertures.forEach(o => {
-      let best = null; n.salles.forEach(r => r.poly.forEach((a, k) => { const b = r.poly[(k + 1) % r.poly.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.3) return; const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, t = (o.x - a[0]) * ux + (o.y - a[1]) * uy, d = Math.abs((o.x - a[0]) * -uy + (o.y - a[1]) * ux); if (t > -0.2 && t < lg + 0.2 && d < 0.4 && (!best || d < best.d)) best = { d, ux, uy }; }));
-      if (!best) return;
+      const best = murProche(n, o.x, o.y);
+      if (!best || best.d > 0.4) return;
       const { ux, uy } = best, h = o.l / 2, e = 0.14, coul = o.t === "porte" ? "#C49A6C" : /fenetre/.test(o.t) ? "#9CC7EA" : "#7A4E2D";
       faces.push({ pts: [[o.x - ux * h - uy * e, o.y - uy * h + ux * e, z + 0.01], [o.x + ux * h - uy * e, o.y + uy * h + ux * e, z + 0.01], [o.x + ux * h + uy * e, o.y + uy * h - ux * e, z + 0.01], [o.x - ux * h + uy * e, o.y - uy * h - ux * e, z + 0.01]], f: coul, t: "seuil", bord: "#5A3A20" });
     });
@@ -224,6 +258,14 @@ function facesDe(modele, etat) {
       }
     });
   });
+  /* mode « Modifier » : l'élément choisi, en orange, par-dessus tout (vue de dessus) */
+  const s = etat.mode === "edition" && etat.sel, nS = s && modele.niveaux.find(v => v.e === etat.niveau);
+  if (nS) {
+    const O = "#EC8224";
+    if (s.k === "mur") faces.push({ pts: ruban(s.a, s.b, 0.13, H_ETAGE + 0.05), f: O, t: "sel" });
+    if (s.k === "ouv") { const o = nS.ouvertures.find(v => v.i === s.i), m = o && murProche(nS, o.x, o.y); if (o && m) faces.push({ pts: ruban([o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2], 0.2, H_ETAGE + 0.06), f: O, t: "sel" }); }
+    if (s.k === "esc") { const x = nS.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => faces.push({ pts: ruban(x.ligne[k], b, x.larg / 2, H_ETAGE + 0.32), f: O, t: "sel" })); }
+  }
   /* toit (deux pentes) au-dessus du dernier niveau */
   if (etat.toit && dernier && etat.niveau === "tout") {
     const z0 = dernier.z + H_ETAGE, zf = z0 + Math.max(2.2, modele.P * 0.35), L = modele.L, P = modele.P, f = "#B5523B";
@@ -238,14 +280,19 @@ function facesDe(modele, etat) {
   return faces;
 }
 
-/* vue de l'extérieur vers l'intérieur : les murs tournés vers la caméra sont coupés bas ; toit posé : seulement l'extérieur */
+/* vue de l'extérieur vers l'intérieur : les murs tournés vers la caméra sont coupés bas ; toit posé : seulement l'extérieur.
+   En promenade, rien n'est coupé. */
 function visibles(faces, etat) {
   const cam = [Math.sin(etat.yaw), -Math.cos(etat.yaw)];
   return faces.map(f => {
     let pts = f.pts;
-    if ((f.t === "ext" || f.t === "int" || f.t === "fen") && f.n && !etat.toit) {
+    if ((f.t === "ext" || f.t === "int" || f.t === "fen") && f.n && !etat.toit && etat.mode !== "promenade") {
       const vers = f.n[0] * cam[0] + f.n[1] * cam[1];
-      if (vers > 0.2) { if (f.t === "fen") return null; const hc = f.t === "int" ? 0.35 : 0.5; pts = pts.map(([x, y, z]) => [x, y, Math.min(z, f.z + hc)]); }
+      if (vers > 0.2) {
+        if (f.t === "fen") return null;
+        const hc = f.t === "int" ? 0.35 : 0.5; pts = pts.map(([x, y, z]) => [x, y, Math.min(z, f.z + hc)]);
+        if (Math.max(...pts.map(p => p[2])) - Math.min(...pts.map(p => p[2])) < 0.01) return null;
+      }
     }
     if (etat.toit && (f.t === "int" || f.t === "sol" || f.t === "dalle")) return null;
     return pts === f.pts ? f : { ...f, pts };
@@ -266,13 +313,15 @@ const cadrage = modele => {
 };
 
 /* ---------- rendu WebGL (three.js) : un vrai tampon de profondeur, plus d'erreurs d'ordre ---------- */
-function renduWebGL(T, canvas, modele, etat) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 600);
+function renduWebGL(T, canvas, mod, etat) {
+  const scene = new T.Scene(), camO = new T.OrthographicCamera(-1, 1, 1, -1, 1, 600), camP = new T.PerspectiveCamera(70, 1, 0.05, 300);
+  let cam = camO;
   const matF = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const matL = new T.LineBasicMaterial({ vertexColors: true });
-  const { cx, cy, hauteurMax, taille } = cadrage(modele);
+  /* le contexte WebGL en dernier : si quelque chose échoue avant, le dessin 2D de secours reste possible */
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const { cx, cy, hauteurMax, taille } = cadrage(mod());
   /* repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir */
   const W3 = ([x, y, z]) => [x - cx, z, cy - y];
   const cible = new T.Vector3(0, hauteurMax / 3, 0);
@@ -283,21 +332,30 @@ function renduWebGL(T, canvas, modele, etat) {
   boite.style.cssText = "position:relative";
   canvas.parentNode.insertBefore(boite, canvas); boite.appendChild(canvas); boite.appendChild(calque);
   const cx2 = calque.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1);
-  let mesh = null, lignes = null, triSalle = [], triSol = [], sols = [], W = 0, H = 0, mort = false;
+  let mesh = null, lignes = null, triSalle = [], triSol = [], sols = [], W = 0, H = 0, mort = false, cle = "";
   const ray = new T.Raycaster(), ndc = new T.Vector2();
   /* le premier sol touché sous ce point de l'écran (les murs ne comptent pas) */
   function solSous(x, y) {
     ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, cam);
     const hit = mesh ? ray.intersectObject(mesh).find(h => triSol[h.faceIndex]) : null;
-    return hit ? { salle: triSalle[hit.faceIndex] } : null;
+    return hit ? { salle: triSalle[hit.faceIndex], plan: [hit.point.x + cx, cy - hit.point.z] } : null;
+  }
+  /* le point du plan (à la hauteur z) sous ce point de l'écran */
+  function versPlan(x, y, z = 0) {
+    ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, cam);
+    const o = ray.ray.origin, d = ray.ray.direction; if (Math.abs(d.y) < 1e-6) return null;
+    const t = (z - o.y) / d.y; return [o.x + d.x * t + cx, cy - (o.z + d.z * t)];
   }
   const coul = new T.Color(), fonce = new T.Color("#022250"), lum = [-0.45, -0.75, 0.5];
   const ln = Math.hypot(lum[0], lum[1]);
 
   function construire() {
+    /* on ne refait la géométrie que si quelque chose a changé (pas pendant une promenade) */
+    const k = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.mode !== "promenade" && !etat.toit ? Math.round(etat.yaw * 50) : 0]);
+    if (k === cle && mesh) return; cle = k;
     if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
     if (lignes) { scene.remove(lignes); lignes.geometry.dispose(); }
-    const F = visibles(facesDe(modele, etat), etat), pos = [], col = [], lp = [], lc = [];
+    const F = visibles(facesDe(mod(), etat), etat), pos = [], col = [], lp = [], lc = [];
     triSalle = []; triSol = []; sols = [];
     F.forEach(f => {
       let pts = f.pts;
@@ -330,18 +388,31 @@ function renduWebGL(T, canvas, modele, etat) {
     scene.add(mesh, lignes);
   }
   function placer() {
+    if (etat.mode === "promenade" && etat.pos) {
+      /* à hauteur d'yeux (1,60 m), regard dans la direction [sin h, cos h] du plan */
+      const p = etat.pos, oeil = 1.6, c = Math.cos(p.p);
+      /* etat.fov = champ de vision horizontal (téléphone en hauteur : sinon on ne verrait qu'un bout de mur) */
+      const hf = (etat.fov || 90) * Math.PI / 180;
+      cam = camP; camP.aspect = W / H; camP.fov = Math.min(110, 2 * Math.atan(Math.tan(hf / 2) / camP.aspect) * 180 / Math.PI);
+      camP.position.set(...W3([p.x, p.y, oeil])); camP.up.set(0, 1, 0);
+      camP.lookAt(...W3([p.x + Math.sin(p.h) * c, p.y + Math.cos(p.h) * c, oeil + Math.sin(p.p)]));
+      camP.updateProjectionMatrix(); camP.updateMatrixWorld();
+      return;
+    }
+    cam = camO;
     const sc = Math.min(W, H) / (taille * 1.55) * etat.zoom, hw = W / 2 / sc, hh = H / 2 / sc;
-    cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh;
+    camO.left = -hw; camO.right = hw; camO.top = hh; camO.bottom = -hh;
     const d = 200, cp = Math.cos(etat.pitch), sp = Math.sin(etat.pitch);
     cible.y = etat.niveau === "tout" ? hauteurMax / 3 : H_ETAGE / 3; // un seul niveau : centré à l'écran
+    cible.z = etat.mode === "edition" ? cy - mod().P / 2 : 0; // modifier : la maison au centre (sans le jardin)
     /* caméra du côté [sin yaw, -cos yaw] du plan (yaw 0 = face à la rue) */
-    cam.position.set(cible.x + d * cp * Math.sin(etat.yaw), cible.y + d * sp, cible.z + d * cp * Math.cos(etat.yaw));
-    cam.up.set(0, 1, 0); cam.lookAt(cible); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    camO.position.set(cible.x + d * cp * Math.sin(etat.yaw), cible.y + d * sp, cible.z + d * cp * Math.cos(etat.yaw));
+    camO.up.set(0, 1, 0); camO.lookAt(cible); camO.updateProjectionMatrix(); camO.updateMatrixWorld();
   }
   function versEcran(p) { const v = new T.Vector3(...W3(p)).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }
   function noms() {
     cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, W, H);
-    if (etat.toit) return;
+    if (etat.toit || etat.mode === "promenade") return;
     sols.forEach(({ salle, pts }) => {
       const pp = pts.map(versEcran), N = pp.length;
       const aire = Math.abs(pp.reduce((t, p, i) => { const q = pp[(i + 1) % N]; return t + p.x * q.y - q.x * p.y; }, 0) / 2);
@@ -359,22 +430,20 @@ function renduWebGL(T, canvas, modele, etat) {
     if (r.width !== W || r.height !== H) { W = r.width; H = r.height; renderer.setSize(W, H, false); calque.width = Math.round(W * dpr); calque.height = Math.round(H * dpr); }
     construire(); placer(); renderer.render(scene, cam); noms();
   }
-  function choisir(x, y) {
-    const s = solSous(x, y); return s ? s.salle : null;
-  }
+  function choisir(x, y) { const s = solSous(x, y); return s ? s.salle : null; }
   function liberer() {
     if (mort) return; mort = true;
     if (mesh) mesh.geometry.dispose(); if (lignes) lignes.geometry.dispose(); matF.dispose(); matL.dispose();
     renderer.dispose(); renderer.forceContextLoss();
   }
-  return { dessiner, choisir, liberer };
+  return { dessiner, choisir, liberer, solSous, versPlan, ecran: (x, y, z = 0) => versEcran([x, y, z]) };
 }
 
 /* ---------- rendu de secours sur canvas 2D (si WebGL n'est pas disponible) ---------- */
-function rendu2D(canvas, modele, etat) {
+function rendu2D(canvas, mod, etat) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), { cx, cy, hauteurMax, taille } = cadrage(modele);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), { cx, cy, hauteurMax, taille } = cadrage(mod());
   let W = 0, H = 0, dernier = [];
   function proj([x, y, z]) {
     const X = x - cx, Y = cy - y, Z = z - hauteurMax / 3; // y vers l'arrière : la façade à rue face à nous, plan non inversé
@@ -391,7 +460,7 @@ function rendu2D(canvas, modele, etat) {
     if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const P2 = visibles(facesDe(modele, etat), etat).map(f => {
+    const P2 = visibles(facesDe(mod(), etat), etat).map(f => {
       const pp = f.pts.map(proj);
       return { ...f, pp, d: pp.reduce((t, p) => t + p.d, 0) / pp.length + (f.t === "dalle" ? -1.5 : f.t === "sol" ? -0.6 : f.t === "seuil" ? -0.5 : 0) + (f.t === "fen" ? 0.05 : 0) };
     }).sort((a, b) => a.d - b.d);
@@ -415,44 +484,197 @@ function rendu2D(canvas, modele, etat) {
   return { dessiner, choisir, liberer() {} };
 }
 
-/* ---------- la vue : boutons, gestes, et choix du rendu ---------- */
+/* ---------- la vue : boutons, gestes, modes (maquette, promenade, modifier) ---------- */
 let vueActive = null;
-export function vue3D(canvas, modele, opts = {}) {
+export function vue3D(canvas, modeleDepart, opts = {}) {
   if (vueActive) vueActive.liberer(); // une seule vue 3D à la fois (le téléphone limite le nombre de contextes WebGL)
-  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null };
+  let modele = modeleDepart;
+  const mod = () => modele;
+  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90 };
   let rendu = null, fini = false;
   const dessiner = () => { if (fini) return; if (!canvas.isConnected) { liberer(); return; } if (rendu) rendu.dessiner(); };
+  const signaler = () => { if (opts.surEtat) opts.surEtat(etat); };
   function liberer() { if (fini) return; fini = true; window.removeEventListener("resize", dessiner); if (rendu) rendu.liberer(); if (vueActive === moi) vueActive = null; }
-  /* gestes : glisser = tourner, deux doigts / molette = zoom, toucher une pièce = la nommer */
-  const doigts = new Map(); let ecart0 = 0, zoom0 = 1, bouge = false;
+  const niveauCourant = () => modele.niveaux.find(n => n.e === etat.niveau) || modele.niveaux[0];
+
+  /* ----- promenade ----- */
+  const centre = pp => [pp.reduce((t, q) => t + q[0], 0) / pp.length, pp.reduce((t, q) => t + q[1], 0) / pp.length];
+  function depart() {
+    const n = niveauCourant(), S = n ? n.salles : [];
+    if (!S.length) return { x: modele.L / 2, y: modele.P / 2, h: 0, p: 0 };
+    const piece = S.find(r => /hall|entr/i.test(r.nom)) || [...S].sort((a, b) => aire(b.poly) - aire(a.poly))[0], [px, py] = centre(piece.poly);
+    const porte = n.ouvertures.find(o => o.t === "porte_entree");
+    if (porte) {
+      /* juste derrière la porte d'entrée, en regardant vers l'intérieur */
+      const [hx, hy] = centre(S.flatMap(r => r.poly)), d = Math.hypot(hx - porte.x, hy - porte.y) || 1, x = porte.x + (hx - porte.x) / d * 0.8, y = porte.y + (hy - porte.y) / d * 0.8;
+      return { x, y, h: Math.atan2(px - x, py - y) || 0, p: -0.2 };
+    }
+    return { x: px, y: py, h: 0, p: -0.2 };
+  }
+  let anim = 0;
+  function aller([x, y]) {
+    cancelAnimationFrame(anim);
+    const p0 = { ...etat.pos }, t0 = performance.now(), dur = Math.min(900, 250 + 120 * Math.hypot(x - p0.x, y - p0.y));
+    const pas = t => { const k = Math.min(1, (t - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; etat.pos.x = p0.x + (x - p0.x) * e; etat.pos.y = p0.y + (y - p0.y) * e; dessiner(); if (k < 1 && !fini) anim = requestAnimationFrame(pas); };
+    anim = requestAnimationFrame(pas);
+  }
+
+  /* ----- modifier : murs, portes, fenêtres, escaliers ----- */
+  const ed = opts.edition, pile = [];
+  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours"];
+  const instantane = () => JSON.stringify(CHAMPS.map(k => ed.m[k] ?? null));
+  const remettre = s => JSON.parse(s).forEach((v, i) => { if (v === null) delete ed.m[CHAMPS[i]]; else ed.m[CHAMPS[i]] = v; });
+  function refaire() { modele = ed.refaire(); etat.version++; etat.choisie = null; }
+  /* à la première modification, les pièces gardent la forme affichée (et ne sont plus contrôlées) */
+  function figer() { modele.niveaux.forEach(n => n.salles.forEach(r => { if (r.pc) r.pc.plan = { ...(r.pc.plan || {}), e: n.e, pts: r.poly.map(q => [+q[0].toFixed(3), +q[1].toFixed(3)]), manuel: true }; })); }
+  const pieceDe = id => (ed.m.pieces || []).find(pc => pc.id === id);
+  function choisirElement(p) {
+    const n = niveauCourant(); if (!n || !p) return null;
+    let best = null; const prendre = (d, s) => { if (!best || d < best.d) best = { d, s }; };
+    n.ouvertures.forEach(o => { const d = Math.hypot(p[0] - o.x, p[1] - o.y); if (d < Math.max(0.5, o.l / 2 + 0.1)) prendre(d - 0.3, { k: "ouv", i: o.i, t: o.t }); });
+    n.escaliers.forEach(x => { const d = distLigne(p, x.ligne); if (d < x.larg / 2 + 0.15) prendre(d - 0.1, { k: "esc", src: x.src }); });
+    const m = murProche(n, p[0], p[1]); if (m && m.d < 0.35) prendre(m.d, { k: "mur", a: [...m.a], b: [...m.b] });
+    return best && best.s;
+  }
+  /* un mur droit = tous les côtés de pièces alignés et bout à bout avec celui choisi */
+  function murEntier(n, a, b) {
+    const lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg;
+    const sur = q => Math.abs((q[0] - a[0]) * -uy + (q[1] - a[1]) * ux) < 0.06, t = q => (q[0] - a[0]) * ux + (q[1] - a[1]) * uy;
+    const cotes = n.salles.flatMap(r => r.poly.map((q, k) => [q, r.poly[(k + 1) % r.poly.length]])).filter(([q, w]) => sur(q) && sur(w)).map(([q, w]) => [Math.min(t(q), t(w)), Math.max(t(q), t(w))]);
+    let t0 = 0, t1 = lg, encore = true;
+    while (encore) { encore = false; cotes.forEach(([u, v]) => { if (u <= t1 + 0.06 && v >= t0 - 0.06 && (u < t0 - 1e-6 || v > t1 + 1e-6)) { t0 = Math.min(t0, u); t1 = Math.max(t1, v); encore = true; } }); }
+    return { a, ux, uy, nx: -uy, ny: ux, t0, t1, sur, t };
+  }
+  function deplacerMur(n, w, d) {
+    const bouge = q => { if (w.sur(q)) { const t = w.t(q); if (t >= w.t0 - 0.06 && t <= w.t1 + 0.06) { q[0] += w.nx * d; q[1] += w.ny * d; } } };
+    (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === n.e && pc.plan.pts) pc.plan.pts.forEach(bouge); });
+    ((ed.m.planContours || {})[n.e] || []).forEach(bouge);
+    ((ed.m.planOuvertures || {})[n.e] || []).forEach(o => { const q = [o.x, o.y]; bouge(q); o.x = q[0]; o.y = q[1]; });
+    ((ed.m.planMursOuverts || {})[n.e] || []).forEach(s => { const q1 = [s[0], s[1]], q2 = [s[2], s[3]]; bouge(q1); bouge(q2); s.splice(0, 4, ...q1, ...q2); });
+  }
+  let glisse = null;
+  const arrondi = v => Math.round(v / 0.05) * 0.05;
+  function debutGlisse(p) {
+    const s = etat.sel, n = niveauCourant(); if (!s || !n || !p) return null;
+    const pres = s.k === "mur" ? distSeg(p, s.a, s.b) < 0.6 : s.k === "ouv" ? (o => o && Math.hypot(p[0] - o.x, p[1] - o.y) < Math.max(0.7, o.l / 2 + 0.2))(n.ouvertures.find(o => o.i === s.i)) : (x => x && distLigne(p, x.ligne) < x.larg / 2 + 0.4)(n.escaliers.find(x => JSON.stringify(x.src) === JSON.stringify(s.src)));
+    if (!pres) return null;
+    pile.push(instantane()); figer();
+    if (s.k === "esc" && s.src.piece) {
+      /* l'escalier deviné dans la pièce « Escalier » devient un vrai escalier, qu'on peut déplacer */
+      const x = n.escaliers.find(v => v.src.piece === s.src.piece), pe = ed.m.planEscaliers = ed.m.planEscaliers || {}, L = pe[n.e] = pe[n.e] || [];
+      L.push({ ligne: x.ligne.map(q => [...q]), larg: x.larg }); s.src = { e: n.e, i: L.length - 1 };
+      (ed.m.pieces || []).forEach(pc => { if (pc.plan && /escalier|trap/i.test(pc.nom) && +pc.plan.e === n.e) pc.plan.sansMarches = true; });
+    }
+    refaire();
+    const n2 = niveauCourant();
+    return { p0: p, base: instantane(), n: n2, sel0: JSON.parse(JSON.stringify(etat.sel)), mur: s.k === "mur" ? murEntier(n2, s.a, s.b) : null };
+  }
+  function glisser(p) {
+    if (!glisse || !p) return;
+    remettre(glisse.base);
+    const s = etat.sel = JSON.parse(JSON.stringify(glisse.sel0)), n = glisse.n, dx = p[0] - glisse.p0[0], dy = p[1] - glisse.p0[1];
+    if (s.k === "mur") {
+      const w = glisse.mur, d = arrondi(dx * w.nx + dy * w.ny);
+      deplacerMur(n, w, d); s.a = [s.a[0] + w.nx * d, s.a[1] + w.ny * d]; s.b = [s.b[0] + w.nx * d, s.b[1] + w.ny * d];
+    } else if (s.k === "ouv") {
+      /* la porte ou la fenêtre glisse et se pose sur le mur le plus proche */
+      const o = ed.m.planOuvertures[n.e][s.i], m = murProche(n, p[0], p[1]);
+      if (m) { o.x = +(m.a[0] + m.ux * m.t).toFixed(3); o.y = +(m.a[1] + m.uy * m.t).toFixed(3); }
+    } else if (s.k === "esc") {
+      const x = ed.m.planEscaliers[s.src.e][s.src.i], ddx = arrondi(dx), ddy = arrondi(dy);
+      x.ligne = x.ligne.map(([u, v]) => [+(u + ddx).toFixed(3), +(v + ddy).toFixed(3)]);
+    }
+    refaire(); dessiner();
+  }
+  const api = {
+    supprimer() {
+      const s = etat.sel, n = niveauCourant(); if (!s || !n || !ed) return;
+      pile.push(instantane()); figer();
+      if (s.k === "ouv") ed.m.planOuvertures[n.e].splice(s.i, 1);
+      if (s.k === "esc") { if (s.src.piece) { const pc = pieceDe(s.src.piece); if (pc && pc.plan) pc.plan.sansMarches = true; } else ed.m.planEscaliers[s.src.e].splice(s.src.i, 1); }
+      if (s.k === "mur") { const mo = ed.m.planMursOuverts = ed.m.planMursOuverts || {}; (mo[n.e] = mo[n.e] || []).push([...s.a, ...s.b].map(v => +v.toFixed(3))); }
+      etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler();
+    },
+    annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
+    get peutAnnuler() { return pile.length > 0; },
+  };
+
+  /* ----- gestes ----- */
+  const doigts = new Map(); let ecart0 = 0, zoom0 = 1, fov0 = 70, bouge = false;
   canvas.style.touchAction = "none";
-  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); bouge = false; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ecart0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = etat.zoom; } });
+  const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  canvas.addEventListener("pointerdown", e => {
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); bouge = false;
+    if (doigts.size === 2) { glisse = null; const [a, b] = [...doigts.values()]; ecart0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = etat.zoom; fov0 = etat.fov; return; }
+    if (etat.mode === "edition" && rendu && rendu.versPlan) glisse = debutGlisse(rendu.versPlan(...local(e)));
+  });
   canvas.addEventListener("pointermove", e => {
     const p = doigts.get(e.pointerId); if (!p) return;
-    if (doigts.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()]; etat.zoom = Math.max(0.5, Math.min(3, zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1))); dessiner(); bouge = true; return; }
-    const dx = e.clientX - p.x, dy = e.clientY - p.y; if (Math.abs(dx) + Math.abs(dy) > 2) bouge = true;
-    etat.yaw += dx * 0.008; etat.pitch = Math.max(0.35, Math.min(1.45, etat.pitch - dy * 0.006)); p.x = e.clientX; p.y = e.clientY; dessiner();
+    if (doigts.size === 2) {
+      p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1);
+      if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, fov0 / k)); else etat.zoom = Math.max(0.5, Math.min(3, zoom0 * k));
+      dessiner(); bouge = true; return;
+    }
+    /* un toucher qui bouge de plus de 6 px (au total) est un glissement, pas un simple toucher */
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; if (Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) > 6) bouge = true;
+    p.x = e.clientX; p.y = e.clientY;
+    if (etat.mode === "promenade") { etat.pos.h -= dx * 0.006; etat.pos.p = Math.max(-0.7, Math.min(0.7, etat.pos.p + dy * 0.004)); dessiner(); return; }
+    if (etat.mode === "edition") { if (glisse && bouge) glisser(rendu.versPlan(...local(e))); return; }
+    etat.yaw += dx * 0.008; etat.pitch = Math.max(0.35, Math.min(1.45, etat.pitch - dy * 0.006)); dessiner();
   });
   const fin = e => {
     doigts.delete(e.pointerId);
-    if (!bouge && rendu) {
-      const r = canvas.getBoundingClientRect();
-      etat.choisie = rendu.choisir(e.clientX - r.left, e.clientY - r.top); dessiner(); if (opts.surChoix) opts.surChoix(etat.choisie);
-    }
+    /* fin d'un glissement : on enregistre ; un simple toucher sur l'élément choisi n'a rien changé */
+    if (glisse) { glisse = null; if (bouge) { ed.sauver(); signaler(); return; } remettre(pile.pop()); refaire(); }
+    if (bouge || !rendu) return;
+    const [x, y] = local(e);
+    if (etat.mode === "promenade") { const s = rendu.solSous(x, y); if (s) { aller(s.plan); if (opts.surChoix) opts.surChoix(s.salle); } return; }
+    if (etat.mode === "edition") { etat.sel = choisirElement(rendu.versPlan(x, y)); dessiner(); signaler(); return; }
+    etat.choisie = rendu.choisir(x, y); dessiner(); if (opts.surChoix) opts.surChoix(etat.choisie);
   };
   canvas.addEventListener("pointerup", fin); canvas.addEventListener("pointercancel", fin);
-  canvas.addEventListener("wheel", e => { e.preventDefault(); etat.zoom = Math.max(0.5, Math.min(3, etat.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); dessiner(); }, { passive: false });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, etat.fov * (e.deltaY < 0 ? 0.92 : 1.08)));
+    else etat.zoom = Math.max(0.5, Math.min(3, etat.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+    dessiner();
+  }, { passive: false });
   window.addEventListener("resize", dessiner);
-  /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D */
-  import("./vendor/three-valou.min.js")
-    .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, modele, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, modele, etat); } dessiner(); })
-    .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, modele, etat); dessiner(); });
+  /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
+  import("./vendor/three-valou.min.js?v=202612071230")
+    .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
+    .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
-    niveau(n) { etat.niveau = n; if (n !== "tout") etat.toit = false; dessiner(); },
-    dessus(v) { if (v) { etat.avant = { yaw: etat.yaw, pitch: etat.pitch }; etat.yaw = 0; etat.pitch = Math.PI / 2 - 0.001; } else if (etat.avant) { etat.yaw = etat.avant.yaw; etat.pitch = etat.avant.pitch; } dessiner(); },
-    toit(v) { etat.toit = v; if (v) etat.niveau = "tout"; dessiner(); },
+    niveau(n) {
+      if (n === "tout" && etat.mode !== "maquette") moi.mode("maquette");
+      etat.niveau = n; etat.sel = null; if (n !== "tout") etat.toit = false;
+      if (etat.mode === "promenade") { const keep = etat.pos; etat.pos = depart(); if (keep) { etat.pos.h = keep.h; if (niveauCourant().salles.some(r => dansPoly(keep.x, keep.y, r.poly))) { etat.pos.x = keep.x; etat.pos.y = keep.y; } } }
+      dessiner(); signaler();
+    },
+    dessus(v) { if (etat.mode !== "maquette") moi.mode("maquette"); if (v) { etat.avant = { yaw: etat.yaw, pitch: etat.pitch }; etat.yaw = 0; etat.pitch = Math.PI / 2 - 0.001; } else if (etat.avant) { etat.yaw = etat.avant.yaw; etat.pitch = etat.avant.pitch; } dessiner(); signaler(); },
+    toit(v) { if (etat.mode !== "maquette") moi.mode("maquette"); etat.toit = v; if (v) etat.niveau = "tout"; dessiner(); signaler(); },
+    /* maquette (tourner autour), promenade (à hauteur d'yeux), edition (vue de dessus, murs et ouvertures) */
+    mode(nom) {
+      if (nom !== "maquette" && !(rendu && rendu.versPlan)) return false;
+      if (nom === "edition" && !ed) return false;
+      if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
+      cancelAnimationFrame(anim);
+      etat.mode = nom; etat.sel = null; etat.choisie = null;
+      if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
+      if (nom === "edition") {
+        /* vue de dessus, la maison remplit l'écran */
+        etat.avantEd = { yaw: etat.yaw, pitch: etat.pitch, zoom: etat.zoom }; etat.yaw = 0; etat.pitch = Math.PI / 2 - 0.001;
+        const { taille } = cadrage(modele); etat.zoom = Math.max(0.5, Math.min(3, 0.85 * taille * 1.55 / Math.max(modele.L, modele.P, 1)));
+      }
+      if (nom === "promenade") { etat.pos = depart(); etat.fov = 90; }
+      dessiner(); signaler(); return true;
+    },
+    get disponible() { return !!(rendu && rendu.versPlan); },
+    ...api,
     etat, dessiner, liberer,
   };
+  Object.defineProperty(moi, "peutAnnuler", { get: () => pile.length > 0 });
   vueActive = moi;
+  if (location.hostname === "localhost") window.__vue3d = { moi, rendu: () => rendu }; // pour les tests en local uniquement
   return moi;
 }

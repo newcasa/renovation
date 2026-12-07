@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612071100";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071100";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071100";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071100";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612071100";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071100";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071100";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071100";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612071100";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071100";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071100";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612071230";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071230";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071230";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071230";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612071230";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071230";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071230";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071230";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612071230";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071230";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071230";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1403,16 +1403,48 @@ function ecran3D(m) {
       <small class="mu">${String(mod.L).replace(".", ",")} × ${String(mod.P).replace(".", ",")} m · ${mod.nbEt ? `rez + ${mod.nbEt}` : "plain-pied"} · ${(m.pieces || []).length} pièces</small>
     </section>
     <section class="carte v3d-boite">
-      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button></div>
+      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button><button class="v3d-n" data-action="v3d-promenade">🚶 Se promener</button><button class="v3d-n" data-action="v3d-modifier">✏️ Modifier</button></div>
       <canvas id="c3d" aria-label="Maison en 3D : glissez pour tourner"></canvas>
+      <div class="v3d-edit" id="v3d-edit" hidden><button class="btn sec" data-action="v3d-suppr" disabled>🗑️ Supprimer</button><button class="btn sec" data-action="v3d-annuler" disabled>↩️ Annuler</button><button class="btn" data-action="v3d-fini">✓ Terminé</button></div>
       <p class="v3d-info" id="v3d-info">👆 Glissez pour tourner · deux doigts pour zoomer · touchez une pièce</p>
     </section>
   </main>`;
 }
+/* ce que l'élément choisi en mode « Modifier » s'appelle */
+const NOM_ELEMENT_3D = { mur: "Mur", esc: "Escalier", porte: "Porte", porte_entree: "Porte d'entrée", porte_garage: "Porte de garage", fenetre: "Fenêtre", porte_fenetre: "Porte-fenêtre" };
+function info3D(texte, rouge) {
+  const i = document.getElementById("v3d-info"); if (!i) return;
+  i.textContent = texte;
+  if (rouge) { const v = document.createElement("span"); v.className = "v3d-verif-t"; v.textContent = rouge; i.append(" · ", v); }
+}
+function infoParDefaut3D(et) {
+  if (et.mode === "promenade") return info3D("🚶 Touchez le sol pour avancer · glissez pour regarder autour");
+  if (et.mode === "edition") {
+    if (!et.sel) return info3D("✏️ Touchez un mur, une porte, une fenêtre ou l'escalier");
+    const i = document.getElementById("v3d-info"); if (!i) return;
+    const b = document.createElement("b"); b.textContent = NOM_ELEMENT_3D[et.sel.k === "ouv" ? et.sel.t : et.sel.k] || "Élément";
+    i.textContent = ""; i.append(b, " ", Object.assign(document.createElement("span"), { textContent: "· glissez pour le déplacer, ou supprimez-le" })); return;
+  }
+  info3D("👆 Glissez pour tourner · deux doigts pour zoomer · touchez une pièce");
+}
+/* les boutons de la 3D suivent l'état de la vue (niveau, toit, dessus, promenade, modifier) */
+function majBoutons3D(et) {
+  document.querySelectorAll(".v3d-n[data-n]").forEach(b => b.classList.toggle("on", String(et.niveau) === b.dataset.n));
+  const on = (a, v) => document.querySelector(`[data-action="${a}"]`)?.classList.toggle("on", !!v);
+  on("v3d-toit", et.toit); on("v3d-dessus", et.mode === "maquette" && et.pitch > 1.5); on("v3d-promenade", et.mode === "promenade"); on("v3d-modifier", et.mode === "edition");
+  const ed = document.getElementById("v3d-edit");
+  if (ed) { ed.hidden = et.mode !== "edition"; ed.querySelector('[data-action="v3d-suppr"]').disabled = !et.sel; ed.querySelector('[data-action="v3d-annuler"]').disabled = !(v3d && v3d.peutAnnuler); }
+  infoParDefaut3D(et);
+}
 function init3D() {
   const c = document.getElementById("c3d"); if (!c) { v3d = null; return; }
   const m = maisonCourante(); if (!m) return;
-  v3d = vue3D(c, modeleMaison(m, { chassisNombre }), { surChoix: s => { const i = document.getElementById("v3d-info"); if (!i) return; i.textContent = s ? `${s.nom}${s.sol ? ` · ${String(s.sol).replace(".", ",")} m²` : ""}` : "👆 Glissez pour tourner · deux doigts pour zoomer · touchez une pièce"; if (s && s.aVerifier) { const v = document.createElement("span"); v.className = "v3d-verif-t"; v.textContent = "⚠️ À vérifier"; i.append(" · ", v); } } });
+  v3d = vue3D(c, modeleMaison(m, { chassisNombre }), {
+    surChoix: s => { if (!s) return infoParDefaut3D(v3d.etat); info3D(`${v3d.etat.mode === "promenade" ? "📍 " : ""}${s.nom}${s.sol ? ` · ${String(s.sol).replace(".", ",")} m²` : ""}`, s.aVerifier ? "⚠️ À vérifier" : ""); },
+    surEtat: et => majBoutons3D(et),
+    /* mode « Modifier » : les changements sont enregistrés dans la maison */
+    edition: { m, refaire: () => modeleMaison(m, { chassisNombre }), sauver: () => sauver() },
+  });
 }
 /* ---------- La visite (J'achète) : pièces déjà prêtes en icônes, l'essentiel par pièce ---------- */
 const PIECES_DEFAUT = ["Hall d'entrée", "Séjour / salon", "Salle à manger", "Cuisine", "WC (rez)", "Salle de bain", "Chambre 1", "Chambre 2", "Chambre 3", "Grenier / combles", "Cave", "Garage", "Terrasse", "Jardin", "Passage extérieur"];
@@ -3075,6 +3107,13 @@ document.addEventListener("click", e => {
     if (on && v3d.etat.toit) { v3d.toit(false); document.querySelector('[data-action="v3d-toit"]')?.classList.remove("on"); }
     if (on && v3d.etat.niveau === "tout") { const b = document.querySelector('.v3d-n[data-n="0"]'); v3d.niveau(0); document.querySelectorAll(".v3d-n[data-n]").forEach(x => x.classList.toggle("on", x === b)); }
     v3d.dessus(on); return; }
+  if ((a === "v3d-promenade" || a === "v3d-modifier") && v3d) {
+    const nom = a === "v3d-promenade" ? "promenade" : "edition";
+    if (!v3d.mode(v3d.etat.mode === nom ? "maquette" : nom)) info3D("Ce mode n'est pas disponible sur cet appareil (3D simplifiée).");
+    return; }
+  if (a === "v3d-suppr" && v3d) { v3d.supprimer(); return; }
+  if (a === "v3d-annuler" && v3d) { v3d.annuler(); return; }
+  if (a === "v3d-fini" && v3d) { v3d.mode("maquette"); afficher(); return; }
   if (a === "v3d-toit" && v3d) { const on = !v3d.etat.toit; const d = document.querySelector('[data-action="v3d-dessus"].on'); if (on && d) { d.classList.remove("on"); v3d.dessus(false); } v3d.toit(on); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b.dataset.action === "v3d-toit" ? on : b.dataset.n === "tout")); return; }
   if (a === "eo-nouveau" && m) { eoNouveau[m.id] = true; afficher(); return; }
   if (a === "eo-retirer" && m) { const e = (m.espacesOuverts || []).find(x => x.id === el.dataset.e); if (e) e.pieces = (e.pieces || []).filter(i => i !== el.dataset.p); sauver(); afficher(); return; }

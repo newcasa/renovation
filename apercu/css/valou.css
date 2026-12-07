@@ -1666,3 +1666,7 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 /* 3D : pièces à vérifier (forme lue qui ne colle pas avec la surface du plan) */
 .v3d-verif{margin:6px 0}
 .v3d-verif-t{color:#C0392B}
+/* 3D : barre du mode « Modifier » */
+.v3d-edit{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.v3d-edit[hidden]{display:none}
+.v3d-edit .btn{min-height:44px}
