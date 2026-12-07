@@ -647,6 +647,11 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   /* à la première modification, les pièces gardent la forme affichée (et ne sont plus contrôlées) */
   function figer() { modele.niveaux.forEach(n => n.salles.forEach(r => { if (r.pc) r.pc.plan = { ...(r.pc.plan || {}), e: n.e, pts: r.poly.map(q => [+q[0].toFixed(3), +q[1].toFixed(3)]), manuel: true }; })); }
+  /* le plan tel qu'il a été lu, gardé à la première modification (pour « RAZ ») */
+  function avantModif() {
+    if (!ed.m.planOrigine) ed.m.planOrigine = JSON.parse(JSON.stringify({ pieces: (ed.m.pieces || []).map(pc => ({ id: pc.id, plan: pc.plan ?? null, sol: pc.sol ?? null })), autres: CHAMPS.slice(1).map(k => ed.m[k] ?? null) }));
+    pile.push(instantane());
+  }
   const pieceDe = id => (ed.m.pieces || []).find(pc => pc.id === id);
   function choisirElement(p) {
     const n = niveauCourant(); if (!n || !p) return null;
@@ -702,7 +707,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* pivoter : on tire un bout du mur, il tourne autour de l'autre bout */
     if (s.k === "mur" && etat.outil === "pivoter") {
       if (Math.min(dist(s.ea), dist(s.eb)) > 0.7) return null;
-      pile.push(instantane()); figer();
+      avantModif(); figer();
       /* une pièce voisine dont le mur passe par un bout (sans y avoir de coin) reçoit un coin là, pour suivre le mur */
       (ed.m.pieces || []).forEach(pc => {
         if (!pc.plan || +pc.plan.e !== n.e || !pc.plan.pts) return;
@@ -716,7 +721,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     }
     const pres = s.k === "mur" ? distSeg(p, s.a, s.b) < 0.6 : s.k === "ajout" ? (w => w && distSeg(p, [w[0], w[1]], [w[2], w[3]]) < 0.6)(n.ajouts[s.i]) : s.k === "ouv" ? (o => o && Math.hypot(p[0] - o.x, p[1] - o.y) < Math.max(0.7, o.l / 2 + 0.2))(n.ouvertures.find(o => o.i === s.i)) : (x => x && distLigne(p, x.ligne) < x.larg / 2 + 0.4)(n.escaliers.find(x => JSON.stringify(x.src) === JSON.stringify(s.src)));
     if (!pres) return null;
-    pile.push(instantane()); figer();
+    avantModif(); figer();
     if (s.k === "esc" && s.src.piece) {
       /* l'escalier deviné dans la pièce « Escalier » devient un vrai escalier, qu'on peut déplacer */
       const x = n.escaliers.find(v => v.src.piece === s.src.piece), pe = ed.m.planEscaliers = ed.m.planEscaliers || {}, L = pe[n.e] = pe[n.e] || [];
@@ -770,12 +775,20 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const api = {
     supprimer() {
       const s = etat.sel, n = niveauCourant(); if (!s || !n || !ed) return;
-      pile.push(instantane()); figer();
+      avantModif(); figer();
       if (s.k === "ouv") ed.m.planOuvertures[n.e].splice(s.i, 1);
       if (s.k === "esc") { if (s.src.piece) { const pc = pieceDe(s.src.piece); if (pc && pc.plan) pc.plan.sansMarches = true; } else ed.m.planEscaliers[s.src.e].splice(s.src.i, 1); }
       if (s.k === "ajout") ed.m.planMursAjoutes[n.e].splice(s.i, 1);
       if (s.k === "mur") { const mo = ed.m.planMursOuverts = ed.m.planMursOuverts || {}; (mo[n.e] = mo[n.e] || []).push([...s.a, ...s.b].map(v => +v.toFixed(3))); }
       etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler();
+    },
+    /* RAZ : toutes les modifications effacées, retour au plan lu (« Retour » peut encore l'annuler) */
+    raz() {
+      const o = ed && ed.m.planOrigine; if (!o) return;
+      pile.push(instantane());
+      o.pieces.forEach(v => { const pc = pieceDe(v.id); if (!pc) return; if (v.plan === null) delete pc.plan; else pc.plan = JSON.parse(JSON.stringify(v.plan)); if (v.sol === null) delete pc.sol; else pc.sol = v.sol; });
+      CHAMPS.slice(1).forEach((k, i) => { const v = o.autres[i]; if (v === null) delete ed.m[k]; else ed.m[k] = JSON.parse(JSON.stringify(v)); });
+      etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
     },
     annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
@@ -840,7 +853,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
         /* le mur tracé est enregistré (au moins 30 cm), puis choisi pour pouvoir le déplacer ou le supprimer */
         const [a, b] = etat.trace, n = niveauCourant(); etat.trace = null;
         if (bouge && n && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.3) {
-          pile.push(instantane());
+          avantModif();
           const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
           L.push([...a, ...b]); refaire(); ed.sauver();
           etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
@@ -865,7 +878,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071700")
+  import("./vendor/three-valou.min.js?v=202612071730")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -898,6 +911,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     etat, dessiner, liberer,
   };
   Object.defineProperty(moi, "peutAnnuler", { get: () => pile.length > 0 });
+  Object.defineProperty(moi, "peutRaz", { get: () => !!(ed && ed.m.planOrigine) });
   vueActive = moi;
   if (location.hostname === "localhost") window.__vue3d = { moi, rendu: () => rendu }; // pour les tests en local uniquement
   return moi;
