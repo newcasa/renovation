@@ -907,10 +907,24 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       remettre(g.base);
       const pt = v => [+(B.e0[0] + B.ux * v).toFixed(3), +(B.e0[1] + B.uy * v).toFixed(3)], E = pt(fin), Q = pt(t), dehors = q.bout === "e1" ? t - fin : fin - t;
       const L = k => { const M = ed.m[k] = ed.m[k] || {}; return M[n.e] = M[n.e] || []; };
-      if (dehors > 0.01) L("planMursAjoutes").push([...E, ...Q]);
-      else if (dehors < -0.01) {
+      const lo = Math.min(t, fin), hi = Math.max(t, fin), tq = (x_, y_) => (x_ - B.e0[0]) * B.ux + (y_ - B.e0[1]) * B.uy, surL = (x_, y_) => Math.abs((x_ - B.e0[0]) * -B.uy + (y_ - B.e0[1]) * B.ux) < 0.06;
+      const cotesL = n.salles.flatMap(r => r.poly.map((c, k) => [c, r.poly[(k + 1) % r.poly.length]])).filter(([c, d]) => surL(c[0], c[1]) && surL(d[0], d[1])).map(([c, d]) => [Math.min(tq(c[0], c[1]), tq(d[0], d[1])), Math.max(tq(c[0], c[1]), tq(d[0], d[1]))]);
+      if (dehors > 0.01) {
+        /* allonger : une partie enlevée avant (mur ouvert) est refermée ; une cloison est ajoutée seulement là où il n'y a pas de mur */
+        const O = L("planMursOuverts");
+        for (let i = O.length - 1; i >= 0; i--) {
+          const w = O[i]; if (!surL(w[0], w[1]) || !surL(w[2], w[3])) continue;
+          const a0 = Math.min(tq(w[0], w[1]), tq(w[2], w[3])), a1 = Math.max(tq(w[0], w[1]), tq(w[2], w[3]));
+          if (a1 <= lo + 0.01 || a0 >= hi - 0.01) continue;
+          const reste = []; if (a0 < lo - 0.01) reste.push([a0, lo]); if (a1 > hi + 0.01) reste.push([hi, a1]);
+          O.splice(i, 1, ...reste.map(([u, v]) => [...pt(u), ...pt(v)]));
+        }
+        const A = L("planMursAjoutes"), pleins = cotesL.concat(A.filter(w => surL(w[0], w[1]) && surL(w[2], w[3])).map(w => [Math.min(tq(w[0], w[1]), tq(w[2], w[3])), Math.max(tq(w[0], w[1]), tq(w[2], w[3]))]));
+        const sens = q.bout === "e1" ? 1 : -1; let r = fin, encore = true;
+        while (encore) { encore = false; pleins.forEach(([u, v]) => { const r0 = r; if (sens > 0 && u <= r + 0.06 && v > r) r = Math.min(v, t); if (sens < 0 && v >= r - 0.06 && u < r) r = Math.max(u, t); if (Math.abs(r - r0) > 1e-6) encore = true; }); }
+        if ((t - r) * sens > 0.05) A.push([...pt(r), ...Q]);
+      } else if (dehors < -0.01) {
         /* raccourcir : les cloisons ajoutées dans l'axe sont recoupées ; un côté de pièce est enlevé (mur ouvert) */
-        const lo = Math.min(t, fin), hi = Math.max(t, fin), tq = (x_, y_) => (x_ - B.e0[0]) * B.ux + (y_ - B.e0[1]) * B.uy, surL = (x_, y_) => Math.abs((x_ - B.e0[0]) * -B.uy + (y_ - B.e0[1]) * B.ux) < 0.06;
         const A = L("planMursAjoutes");
         for (let i = A.length - 1; i >= 0; i--) {
           const w = A[i]; if (w[4] || !surL(w[0], w[1]) || !surL(w[2], w[3])) continue;
@@ -920,8 +934,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
           const garde = a0 < lo ? [a0, lo] : [hi, a1], p0 = pt(garde[0]), p1 = pt(garde[1]);
           w.splice(0, 4, ...(u <= v ? [...p0, ...p1] : [...p1, ...p0]));
         }
-        const cotes = n.salles.some(r => r.poly.some((c, k) => { const d = r.poly[(k + 1) % r.poly.length]; if (!surL(c[0], c[1]) || !surL(d[0], d[1])) return false; const u = tq(c[0], c[1]), v = tq(d[0], d[1]); return Math.min(u, v) < hi - 0.01 && Math.max(u, v) > lo + 0.01; }));
-        if (cotes) L("planMursOuverts").push([...Q, ...E]);
+        if (cotesL.some(([u, v]) => u < hi - 0.01 && v > lo + 0.01)) L("planMursOuverts").push([...Q, ...E]);
       }
       refaire(); dessiner(); return;
     }
@@ -1372,7 +1385,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080010")
+  import("./vendor/three-valou.min.js?v=202612080040")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
