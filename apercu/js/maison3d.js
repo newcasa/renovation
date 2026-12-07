@@ -44,6 +44,50 @@ function decouper(rect, L) {
 const dansPoly = (x, y, pp) => { let c = false; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) { const [xi, yi] = pp[i], [xj, yj] = pp[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const aireSignee = pp => pp.reduce((t, [x, y], i) => { const [x2, y2] = pp[(i + 1) % pp.length]; return t + x * y2 - x2 * y; }, 0) / 2;
 const rect = (x, y, w, d) => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
+
+/* ---------- contrôle des pièces lues sur le plan ----------
+   Une pièce dont la forme ne colle pas avec les m² écrits (écart de plus de 20 %), ou qui chevauche
+   une autre pièce, est « à vérifier » : elle repasse en rectangle (le meilleur rectangle trouvé). */
+const PAS = 0.2;
+function points(pp) {
+  const xs = pp.map(q => q[0]), ys = pp.map(q => q[1]), out = [];
+  for (let x = Math.min(...xs) + PAS / 2; x < Math.max(...xs); x += PAS) for (let y = Math.min(...ys) + PAS / 2; y < Math.max(...ys); y += PAS) if (dansPoly(x, y, pp)) out.push([x, y]);
+  return out;
+}
+const recouvre = (pp, autres) => autres.length ? points(pp).filter(([x, y]) => autres.some(o => dansPoly(x, y, o))).length * PAS * PAS : 0;
+const aire = pp => Math.abs(aireSignee(pp));
+const ecart = r => r.sol > 0 ? Math.abs(aire(r.poly) - r.sol) / r.sol : 0;
+function enRectangle(r, autres) {
+  const pp = r.poly, cible = r.sol > 0 ? r.sol : aire(pp);
+  const xs = [...new Set(pp.map(q => +q[0].toFixed(2)))].sort((a, b) => a - b), ys = [...new Set(pp.map(q => +q[1].toFixed(2)))].sort((a, b) => a - b);
+  /* les rectangles tracés sur la grille des coins de la pièce, et entièrement dans sa forme lue */
+  const dedans = xs.slice(1).map((x, i) => ys.slice(1).map((y, j) => dansPoly((xs[i] + x) / 2, (ys[j] + y) / 2, pp)));
+  const cand = [];
+  for (let a = 0; a < xs.length - 1; a++) for (let b = a + 1; b < xs.length; b++) for (let c = 0; c < ys.length - 1; c++) for (let d = c + 1; d < ys.length; d++) {
+    let ok = true; for (let i = a; i < b && ok; i++) for (let j = c; j < d && ok; j++) ok = dedans[i][j];
+    if (ok) cand.push(rect(xs[a], ys[c], xs[b] - xs[a], ys[d] - ys[c]));
+  }
+  /* aussi : le rectangle englobant, et celui donné par la lecture (x, y, l, p) */
+  cand.push(rect(xs[0], ys[0], xs[xs.length - 1] - xs[0], ys[ys.length - 1] - ys[0]));
+  const pl = r.pc && r.pc.plan; if (pl && pl.l > 0 && pl.p > 0) cand.push(rect(+pl.x || 0, +pl.y || 0, +pl.l, +pl.p));
+  const proches = cand.sort((u, v) => Math.abs(aire(u) - cible) - Math.abs(aire(v) - cible)).slice(0, 12);
+  return proches.map(q => ({ q, s: Math.abs(aire(q) - cible) + 3 * recouvre(q, autres) })).sort((u, v) => u.s - v.s)[0].q;
+}
+function verifierSalles(salles) {
+  const douteux = new Set(salles.filter(r => r.poly.length > 4 && ecart(r) > 0.2 || r.poly.length >= 3 && ecart(r) > 0.35));
+  /* deux pièces qui se chevauchent : la fautive est celle dont la surface colle le moins (ou la moins rectangulaire) */
+  for (let i = 0; i < salles.length; i++) for (let j = i + 1; j < salles.length; j++) {
+    const a = salles[i], b = salles[j];
+    if (douteux.has(a) || douteux.has(b) || recouvre(a.poly, [b.poly]) < 0.5) continue;
+    const note = r => ecart(r) + (r.poly.length > 4 ? 0.05 : 0) + aire(r.poly) / 1000;
+    douteux.add(note(a) >= note(b) ? a : b);
+  }
+  douteux.forEach(r => {
+    r.aVerifier = true; r.polyLu = r.poly;
+    r.poly = enRectangle(r, salles.filter(o => o !== r && !douteux.has(o)).map(o => o.poly));
+  });
+}
+
 export function modeleMaison(m, outils) {
   const { chassisNombre } = outils;
   const P = m.pieces || [];
@@ -63,6 +107,7 @@ export function modeleMaison(m, outils) {
     const salles = avecPlan
       ? P.filter(pc => okPlan(pc) && +pc.plan.e === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, poly: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : rect(+pc.plan.x || 0, +pc.plan.y || 0, +pc.plan.l, +pc.plan.p), c: COULEURS[(i + e * 3) % COULEURS.length] }))
       : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe).map(r => ({ ...r, poly: rect(r.x, r.y, r.w, r.d) })) : [];
+    if (avecPlan) verifierSalles(salles);
     const contour = ((m.planContours || {})[e] || []).length >= 3 ? m.planContours[e].map(([x, y]) => [+x, +y]) : null;
     /* escaliers : la ligne de foulée lue sur le plan (du bas vers le haut) ; sinon la pièce « Escalier » */
     let escaliers = ((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length >= 2).map(x => ({ ligne: x.ligne.map(([u, v]) => [+u, +v]), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }));
@@ -108,7 +153,7 @@ function facesDe(modele, etat) {
     const dehors = (x, y, soi) => n.contour ? !dansPoly(x, y, n.contour) : (x < 0 || y < 0 || x > modele.L || y > modele.P) && !n.salles.some(o => o !== soi && dansPoly(x, y, o.poly));
     n.salles.forEach(r => {
       const pp = r.poly, sens = aireSignee(pp) > 0 ? 1 : -1;
-      faces.push({ pts: pp.map(([x, y]) => [x, y, z]), f: r.c, t: "sol", salle: r, z });
+      faces.push({ pts: pp.map(([x, y]) => [x, y, z]), f: r.aVerifier ? "#F2A7A7" : r.c, t: "sol", salle: r, z, ...(r.aVerifier ? { bord: "#C0392B" } : {}) });
       /* murs le long du contour de la pièce ; pas de cloison entre deux pièces d'un même espace ouvert */
       const eo = modele.espaceDe(r.id);
       const cotes = pp.map((a, k) => { const b = pp[(k + 1) % pp.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, b, [sens * (b[1] - a[1]) / lg, -sens * (b[0] - a[0]) / lg], lg]; }).filter(c => c[3] > 0.05);
@@ -207,7 +252,7 @@ function visibles(faces, etat) {
   }).filter(Boolean);
 }
 
-const etiquette = s => s.nom.length > 16 ? s.nom.slice(0, 15) + "…" : s.nom;
+const etiquette = s => (s.aVerifier ? "⚠ " : "") + (s.nom.length > 16 ? s.nom.slice(0, 15) + "…" : s.nom);
 function ecrireNom(ctx, salle, x, y) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.font = "700 11px Manrope, system-ui, sans-serif"; ctx.fillStyle = "#022250";
