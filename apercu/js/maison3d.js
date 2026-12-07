@@ -805,7 +805,17 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const milieu = () => { const r = canvas.getBoundingClientRect(), [a, b] = [...doigts.values()]; return [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]; };
   /* déplacer la vue : le point du plan sous le doigt (ou entre les deux doigts) reste sous le doigt, même en zoomant */
-  let cadre = null;
+  let cadre = null, dernierTap = null, animV = 0;
+  /* viser : le point touché vient au centre et on zoome ×2 (en douceur) */
+  function viser(x, y) {
+    const k = debutCadre([x, y]); if (!k) return;
+    const z0 = etat.zoom, d0 = [...(etat.dec || [0, 0])], z1 = Math.min(ZOOM_MAX, z0 * 2);
+    etat.zoom = z1; suivreCadre(k, [k.W / 2, k.H / 2]); const d1 = [...etat.dec];
+    etat.zoom = z0; etat.dec = d0;
+    cancelAnimationFrame(animV); const t0 = performance.now();
+    const pas = t => { const a = Math.min(1, (t - t0) / 300), e = 1 - Math.pow(1 - a, 3); etat.zoom = z0 + (z1 - z0) * e; etat.dec = [d0[0] + (d1[0] - d0[0]) * e, d0[1] + (d1[1] - d0[1]) * e]; dessiner(); if (a < 1 && !fini) animV = requestAnimationFrame(pas); };
+    animV = requestAnimationFrame(pas);
+  }
   function debutCadre([sx, sy]) {
     if (!rendu || !rendu.versPlan || etat.mode === "promenade") return null;
     rendu.dessiner(); // caméra à jour
@@ -818,7 +828,9 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     const f = k.zoom0 / etat.zoom, ox = (sx - k.W / 2) * f, oy = (sy - k.H / 2) * f;
     const C = [k.p[0] - (k.A[0] * ox + k.A[2] * oy), k.p[1] - (k.A[1] * ox + k.A[3] * oy)];
     const lim = (v, m) => Math.max(-m, Math.min(m, v)), extD = modele.ext.reduce((t, x) => t + x.d, 0);
-    etat.dec = [lim(k.dec0[0] + C[0] - k.c0[0], modele.L / 2 + 1), lim(k.dec0[1] + C[1] - k.c0[1], (modele.P + extD) / 2 + 1)];
+    /* marge large : en vue penchée, le sol sous le centre de l'écran est loin du centre de la maison (étages écartés) */
+    const marge = cadrage(modele).hauteurMax + 2;
+    etat.dec = [lim(k.dec0[0] + C[0] - k.c0[0], modele.L / 2 + marge), lim(k.dec0[1] + C[1] - k.c0[1], (modele.P + extD) / 2 + marge)];
   }
   canvas.addEventListener("pointerdown", e => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); bouge = false; cadre = null;
@@ -865,6 +877,10 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     }
     if (bouge || !rendu) return;
     const [x, y] = local(e);
+    /* deux touchers (ou double-clic) au même endroit : on vise ce point, zoom ×2 et au centre de l'écran */
+    const t = performance.now();
+    if (etat.mode !== "promenade" && dernierTap && t - dernierTap.t < 400 && Math.hypot(x - dernierTap.x, y - dernierTap.y) < 30) { dernierTap = null; viser(x, y); return; }
+    dernierTap = { t, x, y };
     if (etat.mode === "promenade") { const s = rendu.solSous(x, y); if (s) { aller(s.plan); if (opts.surChoix) opts.surChoix(s.salle); } return; }
     if (etat.mode === "edition") { etat.sel = choisirElement(rendu.versPlan(x, y)); dessiner(); signaler(); return; }
     etat.choisie = rendu.choisir(x, y); dessiner(); if (opts.surChoix) opts.surChoix(etat.choisie);
@@ -873,12 +889,16 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   canvas.addEventListener("wheel", e => {
     e.preventDefault();
     if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, etat.fov * (e.deltaY < 0 ? 0.92 : 1.08)));
-    else { const k = debutCadre(local(e)); etat.zoom = Math.max(0.5, Math.min(ZOOM_MAX, etat.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); suivreCadre(k, local(e)); }
+    else {
+      /* le zoom suit la force de la molette (ou du pincement sur le pavé tactile), vers le point sous le curseur */
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY, f = Math.max(0.5, Math.min(2, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0025))));
+      const k = debutCadre(local(e)); etat.zoom = Math.max(0.5, Math.min(ZOOM_MAX, etat.zoom * f)); suivreCadre(k, local(e));
+    }
     dessiner();
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071730")
+  import("./vendor/three-valou.min.js?v=202612071800")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
