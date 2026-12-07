@@ -1129,6 +1129,24 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       CHAMPS.slice(1).forEach((k, i) => { const v = o.autres[i]; if (v === null) delete ed.m[k]; else ed.m[k] = JSON.parse(JSON.stringify(v)); });
       etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
     },
+    /* un étage lu avec la façade du mauvais côté : on le tourne d'un quart de tour (tout ce qui est dessus suit) */
+    tourner() {
+      if (!ed || etat.niveau === "tout") return; const n = niveauCourant(); if (!n) return; const e = n.e;
+      avantModif(); figer();
+      const pcs = (ed.m.pieces || []).filter(pc => pc.plan && pc.plan.e === e && pc.plan.pts);
+      const C = (ed.m.planContours || {})[e], tous = C && C.length >= 3 ? C : pcs.flatMap(pc => pc.plan.pts); if (!tous.length) return;
+      const x0 = Math.min(...tous.map(q => q[0])), y0 = Math.min(...tous.map(q => q[1])), x1 = Math.max(...tous.map(q => q[0]));
+      const t = (x, y) => [+(x0 + (y - y0)).toFixed(3), +(y0 + (x1 - x)).toFixed(3)];
+      const tq = q => t(q[0], q[1]);
+      pcs.forEach(pc => { const P = pc.plan.pts.map(tq), xs = P.map(q => q[0]), ys = P.map(q => q[1]);
+        Object.assign(pc.plan, { pts: P, x: Math.min(...xs), y: Math.min(...ys), l: +(Math.max(...xs) - Math.min(...xs)).toFixed(3), p: +(Math.max(...ys) - Math.min(...ys)).toFixed(3) }); });
+      if (C) ed.m.planContours[e] = C.map(tq);
+      ((ed.m.planEscaliers || {})[e] || []).forEach(s => { s.ligne = s.ligne.map(tq); });
+      ((ed.m.planOuvertures || {})[e] || []).forEach(o => { [o.x, o.y] = t(o.x, o.y); });
+      const seg = w => { const a = t(w[0], w[1]), b = t(w[2], w[3]); w.splice(0, 4, a[0], a[1], b[0], b[1]); };
+      ((ed.m.planMursAjoutes || {})[e] || []).forEach(seg); ((ed.m.planMursOuverts || {})[e] || []).forEach(seg);
+      etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
+    },
     annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
     outil(o) {
@@ -1402,7 +1420,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080200")
+  import("./vendor/three-valou.min.js?v=202612080230")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
