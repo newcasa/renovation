@@ -530,7 +530,11 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours"];
   const instantane = () => JSON.stringify(CHAMPS.map(k => ed.m[k] ?? null));
   const remettre = s => JSON.parse(s).forEach((v, i) => { if (v === null) delete ed.m[CHAMPS[i]]; else ed.m[CHAMPS[i]] = v; });
-  function refaire() { modele = ed.refaire(); etat.version++; etat.choisie = null; }
+  /* les pièces dont la forme a été changée à la main ont leurs m² recalculés (2 décimales) */
+  function refaire() {
+    (ed.m.pieces || []).forEach(pc => { if (pc.plan && pc.plan.retouche && pc.plan.pts && pc.plan.pts.length >= 3) pc.sol = Math.round(aire(pc.plan.pts) * 100) / 100; });
+    modele = ed.refaire(); etat.version++; etat.choisie = null;
+  }
   /* à la première modification, les pièces gardent la forme affichée (et ne sont plus contrôlées) */
   function figer() { modele.niveaux.forEach(n => n.salles.forEach(r => { if (r.pc) r.pc.plan = { ...(r.pc.plan || {}), e: n.e, pts: r.poly.map(q => [+q[0].toFixed(3), +q[1].toFixed(3)]), manuel: true }; })); }
   const pieceDe = id => (ed.m.pieces || []).find(pc => pc.id === id);
@@ -552,8 +556,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     return { a, ux, uy, nx: -uy, ny: ux, t0, t1, sur, t };
   }
   function deplacerMur(n, w, d) {
-    const bouge = q => { if (w.sur(q)) { const t = w.t(q); if (t >= w.t0 - 0.06 && t <= w.t1 + 0.06) { q[0] += w.nx * d; q[1] += w.ny * d; } } };
-    (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === n.e && pc.plan.pts) pc.plan.pts.forEach(bouge); });
+    const bouge = q => { if (w.sur(q)) { const t = w.t(q); if (t >= w.t0 - 0.06 && t <= w.t1 + 0.06) { q[0] += w.nx * d; q[1] += w.ny * d; return d !== 0; } } return false; };
+    (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === n.e && pc.plan.pts) pc.plan.pts.forEach(q => { if (bouge(q)) pc.plan.retouche = true; }); });
     ((ed.m.planContours || {})[n.e] || []).forEach(bouge);
     ((ed.m.planOuvertures || {})[n.e] || []).forEach(o => { const q = [o.x, o.y]; bouge(q); o.x = q[0]; o.y = q[1]; });
     ((ed.m.planMursOuverts || {})[n.e] || []).forEach(s => { const q1 = [s[0], s[1]], q2 = [s[2], s[3]]; bouge(q1); bouge(q2); s.splice(0, 4, ...q1, ...q2); });
@@ -613,7 +617,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const r = Math.hypot(q0[0] - fixe[0], q0[1] - fixe[1]), a0 = Math.atan2(q0[1] - fixe[1], q0[0] - fixe[0]), pas = Math.PI / 36;
       const th = Math.round((Math.atan2(p[1] - fixe[1], p[0] - fixe[0]) - a0) / pas) * pas, q1 = [+(fixe[0] + r * Math.cos(a0 + th)).toFixed(3), +(fixe[1] + r * Math.sin(a0 + th)).toFixed(3)];
       const proche = q => Math.hypot(q[0] - q0[0], q[1] - q0[1]) < 0.06;
-      (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === glisse.n.e && pc.plan.pts) pc.plan.pts.forEach(q => { if (proche(q)) { q[0] = q1[0]; q[1] = q1[1]; } }); });
+      (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === glisse.n.e && pc.plan.pts) pc.plan.pts.forEach(q => { if (proche(q)) { q[0] = q1[0]; q[1] = q1[1]; if (th) pc.plan.retouche = true; } }); });
       ((ed.m.planContours || {})[glisse.n.e] || []).forEach(q => { if (proche(q)) { q[0] = q1[0]; q[1] = q1[1]; } });
       s[glisse.bout] = q1; s.a = [...s.ea]; s.b = [...s.eb];
       refaire(); dessiner(); return;
@@ -693,7 +697,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071330")
+  import("./vendor/three-valou.min.js?v=202612071400")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
