@@ -760,6 +760,12 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     t = t < 0.12 ? 0 : t > lg - 0.12 ? lg : Math.round(t / 0.05) * 0.05; hh = Math.abs(hh - H_ETAGE) < 0.12 ? H_ETAGE : hh < 0.08 ? 0 : Math.round(hh / 0.05) * 0.05;
     return [+(t / lg).toFixed(4), +hh.toFixed(2)];
   }
+  function finTrace(q) {
+    const a = etat.trace[0], b = accroche(q, a);
+    if (!etat.longFixe) return b;
+    let dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy); if (d < 0.05) { dx = 1; dy = 0; d = 1; }
+    return [+(a[0] + dx / d * etat.longFixe).toFixed(3), +(a[1] + dy / d * etat.longFixe).toFixed(3)];
+  }
   function pointSol(x, y) { const h = rendu && rendu.toucher ? rendu.toucher(x, y) : null; return h && h.p ? [h.p[0], h.p[1]] : null; }
   function choisirElement(p) {
     const n = niveauCourant(); if (!n || !p) return null;
@@ -804,7 +810,12 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const arrondi = v => Math.round(v / 0.05) * 0.05;
   function debutGlisse(p) {
     /* ajouter un mur : le doigt trace le mur d'un bout à l'autre */
-    if (etat.outil === "ajouter") { if (!p || !niveauCourant()) return null; const a = accroche(p); etat.trace = [a, a]; return { trace: true, sansDonnees: true }; }
+    if (etat.outil === "ajouter") {
+      if (!p || !niveauCourant()) return null;
+      /* début déjà posé (toucher) : le doigt donne la fin ; sinon il trace d'un bout à l'autre */
+      if (etat.depart && etat.trace) etat.trace = [etat.trace[0], finTrace(p)]; else { const a = accroche(p); etat.trace = [a, a]; }
+      return { trace: true, sansDonnees: true };
+    }
     const s = etat.sel, n = niveauCourant(); if (!s || !n || !p) return null;
     const dist = q => Math.hypot(p[0] - q[0], p[1] - q[1]);
     /* couper : on tire un bout de la partie choisie (rien ne change dans la maison tant qu'on ne supprime pas) */
@@ -842,7 +853,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   function glisser(p) {
     if (!glisse || !p) return;
-    if (glisse.trace) { etat.trace = [etat.trace[0], accroche(p, etat.trace[0])]; dessiner(); return; }
+    if (glisse.trace) { etat.trace = [etat.trace[0], finTrace(p)]; dessiner(); return; }
     if (glisse.sansDonnees) {
       /* couper : la partie choisie raccourcit le long du mur (au moins 20 cm) */
       const s = etat.sel, lg = Math.hypot(s.eb[0] - s.ea[0], s.eb[1] - s.ea[1]) || 1, ux = (s.eb[0] - s.ea[0]) / lg, uy = (s.eb[1] - s.ea[1]) / lg;
@@ -902,9 +913,30 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
     outil(o) {
       /* « Ajouter un mur » se rallume ou s'éteint d'un toucher */
-      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; etat.profil = null; dessiner(); signaler(); return; }
+      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null; dessiner(); signaler(); return; }
       etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
+    /* la longueur tapée : la cloison en cours prend cette longueur (la direction reste celle de la souris ou du doigt) */
+    longueur(v) {
+      etat.longFixe = v > 0.05 ? v : null;
+      if (etat.trace && etat.longFixe) etat.trace = [etat.trace[0], finTrace(etat.trace[1])];
+      dessiner();
+    },
+    /* créer la cloison avec ses mesures : longueur (m) et hauteur (m, vide = jusqu'au plafond) */
+    creerMesure(lg, h) {
+      const n = niveauCourant(); if (!ed || !n) return "aucun";
+      const P = etat.profil, a = P ? P.a : etat.trace ? etat.trace[0] : null; if (!a) return "depart";
+      const b0 = P ? P.b : etat.trace[1];
+      let dx = b0[0] - a[0], dy = b0[1] - a[1], d = Math.hypot(dx, dy); if (d < 0.05) { dx = 1; dy = 0; d = 1; }
+      const L0 = lg > 0.05 ? lg : (d >= 0.3 && Math.hypot(b0[0] - a[0], b0[1] - a[1]) >= 0.3 ? d : 0); if (L0 < 0.3) return "longueur";
+      const b = [+(a[0] + dx / d * L0).toFixed(3), +(a[1] + dy / d * L0).toFixed(3)];
+      avantModif();
+      const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
+      L.push(h > 0.05 ? [...a, ...b, [[1, +h.toFixed(2)], [0, +h.toFixed(2)]]] : [...a, ...b]);
+      etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null;
+      refaire(); ed.sauver(); etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
+      dessiner(); signaler(); return "ok";
+    },
   };
 
   /* ----- gestes ----- */
@@ -963,8 +995,10 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     if (!p) {
       if (etat.mode === "promenade" && etat.outil === "ajouter" && rendu && rendu.toucher) {
         if (etat.profil) { etat.profil = { ...etat.profil, cur: coinVise(...local(e)) }; dessiner(); }
-        else if (etat.trace) { const q = pointSol(...local(e)); if (q) { etat.trace = [etat.trace[0], accroche(q, etat.trace[0])]; dessiner(); } }
+        else if (etat.trace) { const q = pointSol(...local(e)); if (q) { etat.trace = [etat.trace[0], finTrace(q)]; dessiner(); } }
       }
+      /* modifier : le début posé, la fin suit la souris */
+      if (etat.mode === "edition" && etat.outil === "ajouter" && etat.depart && etat.trace && rendu && rendu.versPlan) { const q = rendu.versPlan(...local(e)); if (q) { etat.trace = [etat.trace[0], finTrace(q)]; dessiner(); } }
       return;
     }
     etat.enGeste = true;
@@ -995,8 +1029,11 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const g = glisse; glisse = null;
       if (g.trace) {
         /* le mur tracé est enregistré (au moins 30 cm), puis choisi pour pouvoir le déplacer ou le supprimer */
-        const [a, b] = etat.trace, n = niveauCourant(); etat.trace = null;
-        if (bouge && n && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.3) {
+        const [a, b] = etat.trace, n = niveauCourant();
+        /* un simple toucher pose le début (on peut ensuite toucher la fin, ou taper les mesures) */
+        if (!bouge && !etat.depart) { etat.depart = true; dessiner(); signaler(); return; }
+        etat.trace = null; etat.depart = false; etat.longFixe = null;
+        if (n && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.3) {
           avantModif();
           const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
           L.push([...a, ...b]); refaire(); ed.sauver();
@@ -1031,8 +1068,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const q = pointSol(x, y); if (!q) return;
       if (!etat.trace) { const a = accroche(q); etat.trace = [a, a]; }
       else {
-        const a = etat.trace[0], b = accroche(q, a);
-        etat.trace = null;
+        const a = etat.trace[0], b = finTrace(q);
+        etat.trace = null; etat.longFixe = null;
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3) etat.outil = "deplacer";
         else etat.profil = { a, b, pts: [], cur: null };
       }
@@ -1073,7 +1110,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* Suppr (ou retour arrière) : annule la construction en cours, sinon supprime l'élément choisi ; Échap : annule sans supprimer */
     if (e.type === "keydown" && (e.key === "Delete" || e.key === "Backspace" || e.key === "Escape") && (etat.mode === "edition" || etat.mode === "promenade")) {
       const r = canvas.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
-      if (etat.trace || etat.profil) { etat.trace = null; etat.profil = null; glisse = null; }
+      if (etat.trace || etat.profil) { etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null; glisse = null; }
       else if (etat.sel) { if (e.key === "Escape") etat.sel = null; else { e.preventDefault(); moi.supprimer(); return; } }
       else if (etat.outil !== "deplacer") etat.outil = "deplacer";
       else return;
@@ -1103,7 +1140,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072115")
+  import("./vendor/three-valou.min.js?v=202612072145")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -1121,7 +1158,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (nom === "edition" && !ed) return false;
       if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
       cancelAnimationFrame(anim);
-      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0]; etat.trace = null; etat.profil = null;
+      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0]; etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null;
       if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
       if (nom === "edition") {
         /* vue de dessus, la maison remplit l'écran */

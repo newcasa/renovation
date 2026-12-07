@@ -1672,3 +1672,8 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .v3d-edit .btn{min-height:44px}
 .v3d-outils{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%}
 .v3d-outils[hidden]{display:none}
+
+/* 3D : cloison aux mesures */
+.v3d-mesures{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;justify-content:center}
+.v3d-mesures label{display:flex;align-items:center;gap:4px;font-weight:600;font-size:.9rem;color:#022250}
+.v3d-mesures input{width:72px;padding:6px 8px;border:1px solid #c9d3e3;border-radius:8px;font:inherit;text-align:right}
