@@ -338,7 +338,7 @@ function renduWebGL(T, canvas, mod, etat) {
   boite.style.cssText = "position:relative";
   canvas.parentNode.insertBefore(boite, canvas); boite.appendChild(canvas); boite.appendChild(calque);
   const cx2 = calque.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1);
-  let mesh = null, lignes = null, triSalle = [], triSol = [], sols = [], W = 0, H = 0, mort = false, cle = "";
+  let mesh = null, lignes = null, triSalle = [], triSol = [], sols = [], W = 0, H = 0, mort = false, cle = "", cleF = "", F0 = [];
   const ray = new T.Raycaster(), ndc = new T.Vector2();
   /* le premier sol touché sous ce point de l'écran (les murs ne comptent pas) */
   function solSous(x, y) {
@@ -357,11 +357,17 @@ function renduWebGL(T, canvas, mod, etat) {
 
   function construire() {
     /* on ne refait la géométrie que si quelque chose a changé (pas pendant une promenade) */
-    const k = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.mode !== "promenade" && !etat.toit ? Math.round(etat.yaw * 50) : 0]);
+    /* 1) les faces ne changent qu'avec l'état (étage, toit, modification…), pas quand on tourne */
+    const kF = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.outil]);
+    if (kF !== cleF) { F0 = facesDe(mod(), etat); cleF = kF; }
+    /* 2) en tournant, la géométrie n'est refaite que si un mur passe de « coupé bas » à « entier » (ou l'inverse) */
+    let coupes = "";
+    if (etat.mode !== "promenade" && !etat.toit) { const cx_ = Math.sin(etat.yaw), cy_ = -Math.cos(etat.yaw); coupes = F0.map(f => f.n && (f.t === "ext" || f.t === "int" || f.t === "fen") ? (f.n[0] * cx_ + f.n[1] * cy_ > 0.2 ? 1 : 0) : "").join(""); }
+    const k = kF + coupes;
     if (k === cle && mesh) return; cle = k;
     if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
     if (lignes) { scene.remove(lignes); lignes.geometry.dispose(); }
-    const F = visibles(facesDe(mod(), etat), etat), pos = [], col = [], lp = [], lc = [];
+    const F = visibles(F0, etat), pos = [], col = [], lp = [], lc = [];
     triSalle = []; triSol = []; sols = [];
     F.forEach(f => {
       let pts = f.pts;
@@ -419,16 +425,20 @@ function renduWebGL(T, canvas, mod, etat) {
   function noms() {
     cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, W, H);
     if (etat.toit || etat.mode === "promenade") return;
+    const vus = new Set();
     sols.forEach(({ salle, pts }) => {
       const pp = pts.map(versEcran), N = pp.length;
       const aire = Math.abs(pp.reduce((t, p, i) => { const q = pp[(i + 1) % N]; return t + p.x * q.y - q.x * p.y; }, 0) / 2);
       if (aire < 900) return;
       const c = pp.reduce((t, p) => ({ x: t.x + p.x / N, y: t.y + p.y / N }), { x: 0, y: 0 });
-      /* pas de nom pour une pièce cachée par l'étage du dessus */
-      const s = solSous(c.x, c.y); if (s && s.salle !== salle) return;
+      /* pas de nom pour une pièce cachée par l'étage du dessus (vérifié quand le doigt est levé : trop lent pendant le geste) */
+      if (etat.enGeste) { if (!nomsVus.has(salle)) return; }
+      else { const s = solSous(c.x, c.y); if (s && s.salle !== salle) return; vus.add(salle); }
       ecrireNom(cx2, salle, c.x, c.y);
     });
+    if (!etat.enGeste) nomsVus = vus;
   }
+  let nomsVus = new Set();
   function dessiner() {
     if (mort) return;
     const r = canvas.getBoundingClientRect();
@@ -498,7 +508,10 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const mod = () => modele;
   const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90, outil: "deplacer" };
   let rendu = null, fini = false;
-  const dessiner = () => { if (fini) return; if (!canvas.isConnected) { liberer(); return; } if (rendu) rendu.dessiner(); };
+  /* une seule image par rafraîchissement d'écran, même si le doigt envoie plusieurs mouvements */
+  let rafD = 0;
+  const dessinerTout = () => { rafD = 0; if (fini) return; if (!canvas.isConnected) { liberer(); return; } if (rendu) rendu.dessiner(); };
+  const dessiner = () => { if (!rafD && !fini) rafD = requestAnimationFrame(dessinerTout); };
   const signaler = () => { if (opts.surEtat) opts.surEtat(etat); };
   function liberer() { if (fini) return; fini = true; window.removeEventListener("resize", dessiner); if (rendu) rendu.liberer(); if (vueActive === moi) vueActive = null; }
   const niveauCourant = () => modele.niveaux.find(n => n.e === etat.niveau) || modele.niveaux[0];
@@ -662,6 +675,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   });
   canvas.addEventListener("pointermove", e => {
     const p = doigts.get(e.pointerId); if (!p) return;
+    etat.enGeste = true;
     if (doigts.size === 2) {
       p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1);
       if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, fov0 / k)); else etat.zoom = Math.max(0.5, Math.min(3, zoom0 * k));
@@ -676,6 +690,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   });
   const fin = e => {
     doigts.delete(e.pointerId);
+    if (!doigts.size && etat.enGeste) { etat.enGeste = false; dessiner(); } // doigt levé : les noms sont revérifiés
     /* fin d'un glissement : on enregistre ; un simple toucher sur l'élément choisi n'a rien changé */
     if (glisse) {
       const g = glisse; glisse = null;
@@ -697,7 +712,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071400")
+  import("./vendor/three-valou.min.js?v=202612071445")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
