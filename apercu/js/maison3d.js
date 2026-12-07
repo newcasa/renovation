@@ -368,6 +368,13 @@ function boutsMur(n, a, b) {
   while (encore) { encore = false; ouverts.forEach(([u, v]) => { if (u < t1 - 0.01 && v >= t1 - 0.06 && u > t0 + 0.1) { t1 = u; encore = true; } if (v > t0 + 0.01 && u <= t0 + 0.06 && v < t1 - 0.1) { t0 = v; encore = true; } }); }
   return { ux, uy, t0, t1, e0: [a[0] + ux * t0, a[1] + uy * t0], e1: [a[0] + ux * t1, a[1] + uy * t1] };
 }
+/* de chaque côté d'une porte ou fenêtre : le coin ou la jonction de murs la plus proche sur son mur */
+function bordsOuverture(n, o, m) {
+  const ux = m.ux, uy = m.uy, tq = q => (q[0] - o.x) * ux + (q[1] - o.y) * uy, surL = q => Math.abs((q[0] - o.x) * -uy + (q[1] - o.y) * ux) < 0.06;
+  const pts = n.salles.flatMap(r => r.poly).concat((n.ajouts || []).flatMap(w => [[w[0], w[1]], [w[2], w[3]]])).filter(surL).map(tq);
+  const h = o.l / 2, g = Math.max(-1e9, ...pts.filter(t => t <= -h + 0.01)), d = Math.min(1e9, ...pts.filter(t => t >= h - 0.01)), P = t => [o.x + ux * t, o.y + uy * t];
+  return { a: P(-h), b: P(h), g: g > -1e8 ? P(g) : null, d: d < 1e8 ? P(d) : null };
+}
 /* ---------- les mesures affichées : ce qu'on trace et l'élément choisi (modifier et promenade) ---------- */
 function cotesDe(modele, etat) {
   const C = [], prom = etat.mode === "promenade", hS = prom ? 0.05 : H_ETAGE + 0.1, n = modele.niveaux.find(v => v.e === etat.niveau);
@@ -381,7 +388,9 @@ function cotesDe(modele, etat) {
   if (s && n) {
     if (s.k === "mur") { if (etat.outil === "couper" || etat.outil === "pivoter") seg(s.a, s.b, prom ? 1.2 : undefined); else { const B = boutsMur(n, s.a, s.b); seg(B.e0, B.e1, prom ? 1.2 : undefined); } }
     if (s.k === "ajout") { const w = n.ajouts[s.i]; if (w) { if (w[4] && prom) forme([w[0], w[1]], [w[2], w[3]], w[4]); else seg([w[0], w[1]], [w[2], w[3]], prom ? 1.2 : undefined); } }
-    if (s.k === "ouv") { const o = n.ouvertures.find(v => v.i === s.i), m = o && murProche(n, o.x, o.y, true); if (m) { const D = dimsOuverture(o), a = [o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], b = [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2]; seg(a, b, prom ? D.b + D.h + 0.08 : undefined); if (prom) { C.push([[...a, D.b], [...a, D.b + D.h]]); if (D.b > 0.05) C.push([[...b, 0], [...b, D.b]]); } } }
+    if (s.k === "ouv") { const o = n.ouvertures.find(v => v.i === s.i), m = o && murProche(n, o.x, o.y, true); if (m) { const D = dimsOuverture(o), a = [o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], b = [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2]; seg(a, b, prom ? D.b + D.h + 0.08 : undefined);
+      /* le mur restant de chaque côté, jusqu'au coin le plus proche */
+      const W = bordsOuverture(n, o, m), zW = prom ? D.b + D.h + 0.08 : undefined; if (W.g) seg(W.g, W.a, zW); if (W.d) seg(W.b, W.d, zW); if (prom) { C.push([[...a, D.b], [...a, D.b + D.h]]); if (D.b > 0.05) C.push([[...b, 0], [...b, D.b]]); } } }
     if (s.k === "esc") { const x = n.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => seg(x.ligne[k], b)); }
   }
   return C.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.04);
@@ -1385,7 +1394,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080040")
+  import("./vendor/three-valou.min.js?v=202612080100")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
