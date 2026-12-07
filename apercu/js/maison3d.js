@@ -262,7 +262,13 @@ function facesDe(modele, etat) {
   const s = etat.mode === "edition" && etat.sel, nS = s && modele.niveaux.find(v => v.e === etat.niveau);
   if (nS) {
     const O = "#EC8224";
-    if (s.k === "mur") faces.push({ pts: ruban(s.a, s.b, 0.13, H_ETAGE + 0.05), f: O, t: "sel" });
+    if (s.k === "mur") {
+      faces.push({ pts: ruban(s.a, s.b, 0.13, H_ETAGE + 0.05), f: O, t: "sel" });
+      /* les carrés bleus à tirer : les bouts de la partie choisie (couper) ou les bouts du mur (pivoter) */
+      const poignee = q => faces.push({ pts: rect(q[0] - 0.2, q[1] - 0.2, 0.4, 0.4).map(([x, y]) => [x, y, H_ETAGE + 0.08]), f: "#022250", bord: "#FFFFFF", t: "sel" });
+      if (etat.outil === "couper") { poignee(s.a); poignee(s.b); }
+      if (etat.outil === "pivoter") { poignee(s.ea || s.a); poignee(s.eb || s.b); }
+    }
     if (s.k === "ouv") { const o = nS.ouvertures.find(v => v.i === s.i), m = o && murProche(nS, o.x, o.y); if (o && m) faces.push({ pts: ruban([o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2], 0.2, H_ETAGE + 0.06), f: O, t: "sel" }); }
     if (s.k === "esc") { const x = nS.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => faces.push({ pts: ruban(x.ligne[k], b, x.larg / 2, H_ETAGE + 0.32), f: O, t: "sel" })); }
   }
@@ -490,7 +496,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   if (vueActive) vueActive.liberer(); // une seule vue 3D à la fois (le téléphone limite le nombre de contextes WebGL)
   let modele = modeleDepart;
   const mod = () => modele;
-  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90 };
+  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90, outil: "deplacer" };
   let rendu = null, fini = false;
   const dessiner = () => { if (fini) return; if (!canvas.isConnected) { liberer(); return; } if (rendu) rendu.dessiner(); };
   const signaler = () => { if (opts.surEtat) opts.surEtat(etat); };
@@ -533,7 +539,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     let best = null; const prendre = (d, s) => { if (!best || d < best.d) best = { d, s }; };
     n.ouvertures.forEach(o => { const d = Math.hypot(p[0] - o.x, p[1] - o.y); if (d < Math.max(0.5, o.l / 2 + 0.1)) prendre(d - 0.3, { k: "ouv", i: o.i, t: o.t }); });
     n.escaliers.forEach(x => { const d = distLigne(p, x.ligne); if (d < x.larg / 2 + 0.15) prendre(d - 0.1, { k: "esc", src: x.src }); });
-    const m = murProche(n, p[0], p[1]); if (m && m.d < 0.35) prendre(m.d, { k: "mur", a: [...m.a], b: [...m.b] });
+    const m = murProche(n, p[0], p[1]); if (m && m.d < 0.35) prendre(m.d, { k: "mur", a: [...m.a], b: [...m.b], ea: [...m.a], eb: [...m.b] });
     return best && best.s;
   }
   /* un mur droit = tous les côtés de pièces alignés et bout à bout avec celui choisi */
@@ -556,6 +562,27 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const arrondi = v => Math.round(v / 0.05) * 0.05;
   function debutGlisse(p) {
     const s = etat.sel, n = niveauCourant(); if (!s || !n || !p) return null;
+    const dist = q => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    /* couper : on tire un bout de la partie choisie (rien ne change dans la maison tant qu'on ne supprime pas) */
+    if (s.k === "mur" && etat.outil === "couper") {
+      if (Math.min(dist(s.a), dist(s.b)) > 0.6) return null;
+      return { bout: dist(s.a) <= dist(s.b) ? "a" : "b", sansDonnees: true };
+    }
+    /* pivoter : on tire un bout du mur, il tourne autour de l'autre bout */
+    if (s.k === "mur" && etat.outil === "pivoter") {
+      if (Math.min(dist(s.ea), dist(s.eb)) > 0.7) return null;
+      pile.push(instantane()); figer();
+      /* une pièce voisine dont le mur passe par un bout (sans y avoir de coin) reçoit un coin là, pour suivre le mur */
+      (ed.m.pieces || []).forEach(pc => {
+        if (!pc.plan || +pc.plan.e !== n.e || !pc.plan.pts) return;
+        [s.ea, s.eb].forEach(q => {
+          const P = pc.plan.pts; if (P.some(v => Math.hypot(v[0] - q[0], v[1] - q[1]) < 0.06)) return;
+          for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (distSeg(q, a, b) < 0.06) { P.splice(k + 1, 0, [q[0], q[1]]); return; } }
+        });
+      });
+      refaire();
+      return { pivot: true, bout: dist(s.ea) <= dist(s.eb) ? "ea" : "eb", p0: p, base: instantane(), n: niveauCourant(), sel0: JSON.parse(JSON.stringify(s)) };
+    }
     const pres = s.k === "mur" ? distSeg(p, s.a, s.b) < 0.6 : s.k === "ouv" ? (o => o && Math.hypot(p[0] - o.x, p[1] - o.y) < Math.max(0.7, o.l / 2 + 0.2))(n.ouvertures.find(o => o.i === s.i)) : (x => x && distLigne(p, x.ligne) < x.larg / 2 + 0.4)(n.escaliers.find(x => JSON.stringify(x.src) === JSON.stringify(s.src)));
     if (!pres) return null;
     pile.push(instantane()); figer();
@@ -571,7 +598,26 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   function glisser(p) {
     if (!glisse || !p) return;
+    if (glisse.sansDonnees) {
+      /* couper : la partie choisie raccourcit le long du mur (au moins 20 cm) */
+      const s = etat.sel, lg = Math.hypot(s.eb[0] - s.ea[0], s.eb[1] - s.ea[1]) || 1, ux = (s.eb[0] - s.ea[0]) / lg, uy = (s.eb[1] - s.ea[1]) / lg;
+      const tDe = q => (q[0] - s.ea[0]) * ux + (q[1] - s.ea[1]) * uy, en = t => [s.ea[0] + ux * t, s.ea[1] + uy * t];
+      const t = arrondi(Math.max(0, Math.min(lg, tDe(p)))), ta = tDe(s.a), tb = tDe(s.b);
+      if (glisse.bout === "a") s.a = en(Math.max(0, Math.min(t, tb - 0.2))); else s.b = en(Math.min(lg, Math.max(t, ta + 0.2)));
+      dessiner(); return;
+    }
     remettre(glisse.base);
+    if (glisse.pivot) {
+      /* pivoter : par pas de 5°, les coins des pièces à ce bout suivent */
+      const s = etat.sel = JSON.parse(JSON.stringify(glisse.sel0)), fixe = glisse.bout === "ea" ? s.eb : s.ea, q0 = s[glisse.bout];
+      const r = Math.hypot(q0[0] - fixe[0], q0[1] - fixe[1]), a0 = Math.atan2(q0[1] - fixe[1], q0[0] - fixe[0]), pas = Math.PI / 36;
+      const th = Math.round((Math.atan2(p[1] - fixe[1], p[0] - fixe[0]) - a0) / pas) * pas, q1 = [+(fixe[0] + r * Math.cos(a0 + th)).toFixed(3), +(fixe[1] + r * Math.sin(a0 + th)).toFixed(3)];
+      const proche = q => Math.hypot(q[0] - q0[0], q[1] - q0[1]) < 0.06;
+      (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === glisse.n.e && pc.plan.pts) pc.plan.pts.forEach(q => { if (proche(q)) { q[0] = q1[0]; q[1] = q1[1]; } }); });
+      ((ed.m.planContours || {})[glisse.n.e] || []).forEach(q => { if (proche(q)) { q[0] = q1[0]; q[1] = q1[1]; } });
+      s[glisse.bout] = q1; s.a = [...s.ea]; s.b = [...s.eb];
+      refaire(); dessiner(); return;
+    }
     const s = etat.sel = JSON.parse(JSON.stringify(glisse.sel0)), n = glisse.n, dx = p[0] - glisse.p0[0], dy = p[1] - glisse.p0[1];
     if (s.k === "mur") {
       const w = glisse.mur, d = arrondi(dx * w.nx + dy * w.ny);
@@ -596,6 +642,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler();
     },
     annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
+    /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
+    outil(o) { etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
   };
 
@@ -625,7 +673,11 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const fin = e => {
     doigts.delete(e.pointerId);
     /* fin d'un glissement : on enregistre ; un simple toucher sur l'élément choisi n'a rien changé */
-    if (glisse) { glisse = null; if (bouge) { ed.sauver(); signaler(); return; } remettre(pile.pop()); refaire(); }
+    if (glisse) {
+      const g = glisse; glisse = null;
+      if (g.sansDonnees) { if (bouge) { signaler(); return; } }
+      else { if (bouge) { ed.sauver(); signaler(); return; } remettre(pile.pop()); refaire(); }
+    }
     if (bouge || !rendu) return;
     const [x, y] = local(e);
     if (etat.mode === "promenade") { const s = rendu.solSous(x, y); if (s) { aller(s.plan); if (opts.surChoix) opts.surChoix(s.salle); } return; }
@@ -641,7 +693,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071230")
+  import("./vendor/three-valou.min.js?v=202612071330")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -659,7 +711,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (nom === "edition" && !ed) return false;
       if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
       cancelAnimationFrame(anim);
-      etat.mode = nom; etat.sel = null; etat.choisie = null;
+      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer";
       if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
       if (nom === "edition") {
         /* vue de dessus, la maison remplit l'écran */

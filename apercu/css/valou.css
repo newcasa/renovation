@@ -1670,3 +1670,5 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .v3d-edit{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
 .v3d-edit[hidden]{display:none}
 .v3d-edit .btn{min-height:44px}
+.v3d-outils{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%}
+.v3d-outils[hidden]{display:none}
