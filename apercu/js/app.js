@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612072345";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612072345";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612072345";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612072345";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612072345";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612072345";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612072345";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612072345";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612072345";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612072345";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612072345";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612080010";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080010";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080010";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080010";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612080010";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080010";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080010";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080010";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612080010";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080010";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080010";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1430,7 +1430,7 @@ function infoParDefaut3D(et) {
     if (et.sel.k === "mur" && et.outil === "pivoter") return info3D("🔄 Tirez un carré bleu : le mur tourne autour de l'autre bout");
     const i = document.getElementById("v3d-info"); if (!i) return;
     const b = document.createElement("b"); b.textContent = NOM_ELEMENT_3D[et.sel.k === "ouv" ? et.sel.t : et.sel.k] || "Élément";
-    i.textContent = ""; i.append(b, " ", Object.assign(document.createElement("span"), { textContent: et.sel.k === "ajout" ? "· tirez les points bleus pour changer sa forme, glissez-le pour le déplacer, ou supprimez-le" : "· glissez pour le déplacer, ou supprimez-le" })); return;
+    i.textContent = ""; i.append(b, " ", Object.assign(document.createElement("span"), { textContent: et.sel.k === "ajout" ? "· tirez les points bleus pour changer sa forme, les arêtes bleues pour l'allonger, glissez-le pour le déplacer, ou supprimez-le" : et.sel.k === "mur" ? "· tirez un bout bleu pour l'allonger ou le raccourcir, glissez-le pour le déplacer, ou supprimez-le" : et.sel.k === "ouv" && et.sel.t === "fenetre" && et.mode === "promenade" ? "· glissez-la pour la déplacer, aussi en hauteur, ou supprimez-la" : "· glissez pour le déplacer, ou supprimez-le" })); return;
   }
   info3D("👆 Glissez pour tourner · molette ou deux doigts pour zoomer · touchez deux fois un endroit pour zoomer dessus");
 }
@@ -1449,7 +1449,7 @@ function majBoutons3D(et) {
   if (mes) {
     const aj = v3d && v3d.ajoutChoisi ? v3d.ajoutChoisi() : null, voir = et.outil === "ajouter" || !!aj;
     mes.style.display = voir ? "" : "none";
-    const cle = aj ? JSON.stringify(et.sel) : et.outil === "ajouter" ? "nouveau" : "";
+    const cle = aj ? JSON.stringify(et.sel) + "#" + (et.tire || 0) : et.outil === "ajouter" ? "nouveau" : "";
     if (voir && mes.dataset.cle !== cle) {
       const ecrire = (id, v) => { const i = document.getElementById(id); if (i) i.value = v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","); };
       ecrire("v3d-long", aj ? aj.lg : null); ecrire("v3d-haut", aj ? aj.h : null);
@@ -1462,7 +1462,7 @@ function majBoutons3D(et) {
   if (om) {
     const choisie = v3d && v3d.ouvertureChoisie ? v3d.ouvertureChoisie() : null, pose = et.outil === "porte" || et.outil === "fenetre";
     const voir = !!(choisie || pose); om.style.display = voir ? "" : "none";
-    const cle = choisie ? JSON.stringify(et.sel) : pose ? "pose-" + et.outil : "";
+    const cle = choisie ? JSON.stringify(et.sel) + "#" + (et.tire || 0) : pose ? "pose-" + et.outil : "";
     if (voir && om.dataset.cle !== cle) {
       const d = choisie || (et.outil === "porte" ? { t: "porte", l: 0.9, h: 2.1, b: 0 } : { t: "fenetre", l: 1.2, h: 1.2, b: 0.9 });
       const ecrire = (id, v) => { const i = document.getElementById(id); if (i) i.value = String(Math.round(v * 100) / 100).replace(".", ","); };
