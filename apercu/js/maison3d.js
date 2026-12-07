@@ -1070,6 +1070,15 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   function clavier(e) {
     if (fini || !canvas.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
     const cible = e.target; if (cible && (cible.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName))) return;
+    /* Suppr (ou retour arrière) : annule la construction en cours, sinon supprime l'élément choisi ; Échap : annule sans supprimer */
+    if (e.type === "keydown" && (e.key === "Delete" || e.key === "Backspace" || e.key === "Escape") && (etat.mode === "edition" || etat.mode === "promenade")) {
+      const r = canvas.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+      if (etat.trace || etat.profil) { etat.trace = null; etat.profil = null; glisse = null; }
+      else if (etat.sel) { if (e.key === "Escape") etat.sel = null; else { e.preventDefault(); moi.supprimer(); return; } }
+      else if (etat.outil !== "deplacer") etat.outil = "deplacer";
+      else return;
+      e.preventDefault(); dessiner(); signaler(); return;
+    }
     const k = CLES[e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k) return;
     /* un appui bref compte au moins 0,2 s : chaque appui fait un petit pas */
     if (e.type === "keyup") { const t0 = touches.get(k); if (t0 === undefined) return; const reste = 200 - (performance.now() - t0); if (reste > 0) setTimeout(() => { if (touches.get(k) === t0) touches.delete(k); }, reste); else touches.delete(k); return; }
@@ -1094,7 +1103,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072100")
+  import("./vendor/three-valou.min.js?v=202612072115")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
