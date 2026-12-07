@@ -121,7 +121,8 @@ export function modeleMaison(m, outils) {
     });
     const ouvertures = ((m.planOuvertures || {})[e] || []).map((o, i) => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)), i }));
     const mursOuverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts });
+    const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts, ajouts });
   }
   /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
   const centre = x => { const q = x.ligne; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
@@ -144,15 +145,149 @@ export function modeleMaison(m, outils) {
 /* ---------- petits outils de géométrie du plan ---------- */
 const distSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 const distLigne = (p, L) => Math.min(...L.slice(1).map((b, k) => distSeg(p, L[k], b)));
-/* le mur (côté de pièce) le plus proche d'un point : a, b, direction u, position t le long du mur, distance d */
-function murProche(n, x, y) {
+/* le mur le plus proche d'un point : a, b, direction u, position t le long du mur, distance d
+   (côtés de pièces ; avec avecAjouts, aussi les murs ajoutés à la main) */
+function murProche(n, x, y, avecAjouts) {
   let best = null;
-  n.salles.forEach(r => r.poly.forEach((a, k) => {
-    const b = r.poly[(k + 1) % r.poly.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.3) return;
+  const essai = (a, b, extra) => {
+    const lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg < 0.3) return;
     const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, t = (x - a[0]) * ux + (y - a[1]) * uy, tc = Math.max(0, Math.min(lg, t)), d = Math.hypot(x - a[0] - ux * tc, y - a[1] - uy * tc);
-    if (!best || d < best.d - 1e-6 || (Math.abs(d - best.d) < 1e-6 && lg < best.lg)) best = { a, b, ux, uy, t: tc, d, lg };
-  }));
+    if (!best || d < best.d - 1e-6 || (Math.abs(d - best.d) < 1e-6 && lg < best.lg)) best = { a, b, ux, uy, t: tc, d, lg, ...extra };
+  };
+  n.salles.forEach(r => r.poly.forEach((a, k) => essai(a, r.poly[(k + 1) % r.poly.length])));
+  if (avecAjouts) (n.ajouts || []).forEach((s, i) => essai([s[0], s[1]], [s[2], s[3]], { ajout: i }));
   return best;
+}
+
+/* ---------- les murs d'un niveau ----------
+   Deux pièces voisines ont chacune leur côté, séparés par l'épaisseur du mur (0 à 45 cm) :
+   on en fait UN seul mur plein (une boîte) entre les deux. Les portes y sont des ouvertures vides.
+   Les autres côtés (façades…) restent de simples parois. Les murs ajoutés à la main sont des cloisons de 10 cm. */
+function mursDuNiveau(modele, n, z, hm, dehors, faces) {
+  const C = [];
+  n.salles.forEach(r => {
+    const pp = r.poly, sens = aireSignee(pp) > 0 ? 1 : -1;
+    pp.forEach((a, k) => {
+      const b = pp[(k + 1) % pp.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]); if (lg <= 0.05) return;
+      const u = [(b[0] - a[0]) / lg, (b[1] - a[1]) / lg], nr = [sens * u[1], -sens * u[0]]; // nr : vers l'extérieur de la pièce
+      C.push({ r, a, b, u, nr, lg, ext: dehors((a[0] + b[0]) / 2 + nr[0] * 0.3, (a[1] + b[1]) / 2 + nr[1] * 0.3, r), couvert: [], trous: [] });
+    });
+  });
+  const enLigne = (A, q) => [(q[0] - A.a[0]) * A.u[0] + (q[1] - A.a[1]) * A.u[1], (q[0] - A.a[0]) * A.nr[0] + (q[1] - A.a[1]) * A.nr[1]];
+  const blocs = [];
+  for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
+    const A = C[i], B = C[j];
+    if (A.r === B.r || A.ext || B.ext || A.nr[0] * B.nr[0] + A.nr[1] * B.nr[1] > -0.996) continue;
+    const [ta, da] = enLigne(A, B.a), [tb, db] = enLigne(A, B.b);
+    if (Math.abs(da - db) > 0.03) continue;
+    const d = (da + db) / 2; if (d < -0.03 || d > 0.45) continue;
+    const lo = Math.max(0, Math.min(ta, tb)), hi = Math.min(A.lg, Math.max(ta, tb)); if (hi - lo < 0.05) continue;
+    const sB = t => (A.a[0] + A.u[0] * t - B.a[0]) * B.u[0] + (A.a[1] + A.u[1] * t - B.a[1]) * B.u[1];
+    A.couvert.push([lo, hi]); B.couvert.push([Math.min(sB(lo), sB(hi)), Math.max(sB(lo), sB(hi))]);
+    const eo = modele.espaceDe(A.r.id); if (eo && eo.pieces.includes(B.r.id)) continue; // même espace ouvert : pas de mur
+    const ep = Math.max(d, 0.1), o0 = d < 0.1 ? d / 2 - 0.05 : 0;
+    blocs.push({ a: A.a, u: A.u, nr: A.nr, o0, o1: o0 + ep, t0: lo, t1: hi });
+  }
+  /* au bout d'un mur plein, on prolonge dans le vide entre les pièces (les croisements de murs sont fermés) */
+  const dansPiece = q => n.salles.some(r => dansPoly(q[0], q[1], r.poly));
+  blocs.forEach(B => {
+    const mid = (B.o0 + B.o1) / 2, P = t => [B.a[0] + B.u[0] * t + B.nr[0] * mid, B.a[1] + B.u[1] * t + B.nr[1] * mid];
+    const prolonge = (t, s) => { let r = t; for (let k = 1; k <= 9; k++) { const tt = t + s * 0.05 * k; const q = P(tt); if (dansPiece(q) || dehors(q[0], q[1])) break; r = tt; } return r; };
+    B.t0 = prolonge(B.t0, -1); B.t1 = prolonge(B.t1, 1);
+  });
+  (n.ajouts || []).forEach(s => {
+    const lg = Math.hypot(s[2] - s[0], s[3] - s[1]); if (lg < 0.1) return;
+    const u = [(s[2] - s[0]) / lg, (s[3] - s[1]) / lg];
+    blocs.push({ a: [s[0], s[1]], u, nr: [-u[1], u[0]], o0: -0.05, o1: 0.05, t0: 0, t1: lg, ajout: true });
+  });
+
+  /* les murs pleins, avec leurs ouvertures */
+  blocs.forEach(B => {
+    const mid = (B.o0 + B.o1) / 2, T = [];
+    n.ouvertures.forEach(o => {
+      const [t, off] = enLigne(B, [o.x, o.y]); if (Math.abs(off - mid) > 0.5 || t < B.t0 - 0.2 || t > B.t1 + 0.2) return;
+      const t0 = Math.max(B.t0 + 0.02, t - o.l / 2), t1 = Math.min(B.t1 - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
+      const fen = o.t === "fenetre";
+      T.push({ t0, t1, bas: fen ? 0.9 : 0, haut: o.t === "porte_fenetre" ? 2.2 : 2.1, verre: fen || o.t === "porte_fenetre" });
+    });
+    n.mursOuverts.forEach(([x1, y1, x2, y2]) => {
+      const [s1, f1] = enLigne(B, [x1, y1]), [s2, f2] = enLigne(B, [x2, y2]), dans = f => f >= B.o0 - 0.15 && f <= B.o1 + 0.15;
+      if (!dans(f1) || !dans(f2)) return;
+      const t0 = Math.max(B.t0, Math.min(s1, s2)), t1 = Math.min(B.t1, Math.max(s1, s2)); if (t1 - t0 > 0.05) T.push({ t0, t1, ouvert: true });
+    });
+    const P = (t, o) => [B.a[0] + B.u[0] * t + B.nr[0] * o, B.a[1] + B.u[1] * t + B.nr[1] * o], bloc = { nr: B.nr };
+    const boite = (ta, tb, zb, zh) => {
+      if (tb - ta < 0.01 || zh - zb < 0.01) return;
+      const q = [P(ta, B.o0), P(tb, B.o0), P(tb, B.o1), P(ta, B.o1)], Z = (p, h) => [p[0], p[1], z + h];
+      const F = (pts, extra) => faces.push({ pts, f: "#FFFFFF", t: "int", bloc, z, zb, haut: hm, ...extra });
+      F([Z(q[0], zb), Z(q[1], zb), Z(q[1], zh), Z(q[0], zh)]);
+      F([Z(q[3], zb), Z(q[2], zb), Z(q[2], zh), Z(q[3], zh)]);
+      F([Z(q[0], zh), Z(q[1], zh), Z(q[2], zh), Z(q[3], zh)], { f: "#E4DED4" }); // dessus du mur : on voit son épaisseur
+      if (zb > 0.01) F([Z(q[0], zb), Z(q[1], zb), Z(q[2], zb), Z(q[3], zb)]);
+      F([Z(q[0], zb), Z(q[3], zb), Z(q[3], zh), Z(q[0], zh)]);
+      F([Z(q[1], zb), Z(q[2], zb), Z(q[2], zh), Z(q[1], zh)]);
+    };
+    let cur = B.t0;
+    T.sort((u, v) => u.t0 - v.t0).forEach(h => {
+      const t0 = Math.max(h.t0, cur), t1 = Math.min(h.t1, B.t1); if (t1 <= t0) return;
+      boite(cur, t0, 0, hm);
+      if (!h.ouvert) {
+        boite(t0, t1, 0, h.bas); boite(t0, t1, h.haut, hm);
+        if (h.verre) { const m1 = P(t0, mid), m2 = P(t1, mid); faces.push({ pts: [[...m1, z + h.bas], [...m2, z + h.bas], [...m2, z + h.haut], [...m1, z + h.haut]], f: "#9CC7EA", t: "fen", bloc, z, zb: h.bas, haut: h.haut, bord: "#5E8DB8" }); }
+      }
+      cur = Math.max(cur, t1);
+    });
+    boite(cur, B.t1, 0, hm);
+  });
+
+  /* les autres côtés : simples parois (façades, ou pièce sans voisine collée) */
+  const trousCote = A => {
+    const T = [];
+    n.ouvertures.forEach(o => {
+      const [t, off] = enLigne(A, [o.x, o.y]); if (Math.abs(off) > 0.4 || t < -0.2 || t > A.lg + 0.2) return;
+      const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(A.lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
+      const fen = o.t === "fenetre";
+      T.push({ t0, t1, bas: fen ? 0.9 : 0, haut: o.t === "porte_garage" ? 2.3 : fen ? 2.1 : o.t === "porte_fenetre" ? 2.2 : 2.1, type: A.ext || /fenetre/.test(o.t) ? o.t : "porte" });
+    });
+    n.mursOuverts.forEach(([x1, y1, x2, y2]) => {
+      const [s1, f1] = enLigne(A, [x1, y1]), [s2, f2] = enLigne(A, [x2, y2]); if (Math.abs(f1) > 0.15 || Math.abs(f2) > 0.15) return;
+      const t0 = Math.max(0, Math.min(s1, s2)), t1 = Math.min(A.lg, Math.max(s1, s2)); if (t1 - t0 > 0.05) T.push({ t0, t1, ouvert: true });
+    });
+    return T;
+  };
+  C.forEach(A => { A.trous = trousCote(A); });
+  /* fenêtres devinées sur le mur extérieur le plus long, si le plan n'en donne aucune */
+  if (!n.ouvertures.length) n.salles.forEach(r => {
+    if (/hall|wc|cave/i.test(r.nom)) return;
+    const A = C.filter(c => c.r === r && c.ext).sort((u, v) => v.lg - u.lg)[0]; if (!A) return;
+    const nbF = Math.min(4, Math.max(r.pc && r.pc.chOn ? modele.chassisNombre(r.pc) : 1, 1)), lf = Math.min(1.3, A.lg / (nbF * 1.6));
+    for (let i = 0; i < nbF; i++) { const t0 = (i + 0.5) / nbF * A.lg - lf / 2; A.trous.push({ t0, t1: t0 + lf, bas: 0.9, haut: 2.1, type: "fenetre" }); }
+  });
+  C.forEach(A => {
+    /* pas de cloison entre deux pièces d'un même espace ouvert */
+    const eo = modele.espaceDe(A.r.id);
+    if (!A.ext && eo) { const mx = (A.a[0] + A.b[0]) / 2 + A.nr[0] * 0.3, my = (A.a[1] + A.b[1]) / 2 + A.nr[1] * 0.3, voisin = n.salles.find(o => o !== A.r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
+    /* les morceaux du côté qui ne sont pas déjà dans un mur plein */
+    const libres = []; let c0 = 0;
+    A.couvert.sort((u, v) => u[0] - v[0]).forEach(([u, v]) => { if (u > c0 + 0.02) libres.push([c0, u]); c0 = Math.max(c0, v); });
+    if (A.lg > c0 + 0.02) libres.push([c0, A.lg]);
+    const [nx, ny] = A.nr, P = t => [A.a[0] + A.u[0] * t, A.a[1] + A.u[1] * t];
+    const pan = (t0, t1, z0, z1, extra) => { if (t1 - t0 < 0.01 || z1 - z0 < 0.01) return; const [x0, y0] = P(t0), [x1, y1] = P(t1); faces.push({ pts: [[x0, y0, z + z0], [x1, y1, z + z0], [x1, y1, z + z1], [x0, y0, z + z1]], f: A.ext ? "#F4EFE6" : "#FFFFFF", t: A.ext ? "ext" : "int", n: [nx, ny], z, haut: hm, ...extra }); };
+    libres.forEach(([L0, L1]) => {
+      let cur = L0;
+      A.trous.slice().sort((u, v) => u.t0 - v.t0).forEach(h => {
+        const t0 = Math.max(h.t0, cur), t1 = Math.min(h.t1, L1); if (t1 <= t0) return;
+        pan(cur, t0, 0, hm);
+        if (!h.ouvert) {
+          pan(t0, t1, 0, h.bas); pan(t0, t1, h.haut, hm);
+          /* vitre pour les fenêtres, panneau pour la porte d'entrée et le garage ; les portes intérieures restent ouvertes */
+          if (h.type !== "porte") { const verre = h.type === "fenetre" || h.type === "porte_fenetre"; pan(t0, t1, h.bas, h.haut, { f: verre ? "#9CC7EA" : "#7A4E2D", t: "fen", bord: verre ? "#5E8DB8" : "#5A3A20", haut: h.haut }); }
+        }
+        cur = Math.max(cur, t1);
+      });
+      pan(cur, L1, 0, hm);
+    });
+  });
 }
 const ruban = (a, b, w, z) => { const lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg; return [[a[0] - uy * w, a[1] + ux * w, z], [b[0] - uy * w, b[1] + ux * w, z], [b[0] + uy * w, b[1] - ux * w, z], [a[0] + uy * w, a[1] - ux * w, z]]; };
 
@@ -170,62 +305,14 @@ function facesDe(modele, etat) {
     const base = n.contour || rect(0, 0, modele.L, modele.P);
     faces.push({ pts: base.map(([x, y]) => [x, y, z - 0.02]), f: "#E6E2DA", t: "dalle", bord: "#C9C2B6" });
     const dehors = (x, y, soi) => n.contour ? !dansPoly(x, y, n.contour) : (x < 0 || y < 0 || x > modele.L || y > modele.P) && !n.salles.some(o => o !== soi && dansPoly(x, y, o.poly));
-    n.salles.forEach(r => {
-      const pp = r.poly, sens = aireSignee(pp) > 0 ? 1 : -1;
-      faces.push({ pts: pp.map(([x, y]) => [x, y, z]), f: r.aVerifier ? "#F2A7A7" : r.c, t: "sol", salle: r, z, ...(r.aVerifier ? { bord: "#C0392B" } : {}) });
-      const eo = modele.espaceDe(r.id);
-      const cotes = pp.map((a, k) => { const b = pp[(k + 1) % pp.length], lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, b, [sens * (b[1] - a[1]) / lg, -sens * (b[0] - a[0]) / lg], lg]; }).filter(c => c[3] > 0.05);
-      const estExt = ([a, b, [nx, ny]]) => dehors((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3, r);
-      /* les trous de chaque mur : portes et fenêtres lues, fenêtres devinées, murs supprimés à la main */
-      const trous = cotes.map(([a, b, , lg]) => {
-        const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, T = [];
-        n.ouvertures.forEach(o => {
-          const t = (o.x - a[0]) * ux + (o.y - a[1]) * uy, dist = Math.abs((o.x - a[0]) * -uy + (o.y - a[1]) * ux);
-          if (dist > 0.4 || t < -0.2 || t > lg + 0.2) return;
-          const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
-          const fen = o.t === "fenetre";
-          T.push({ t0, t1, bas: fen ? 0.9 : 0, haut: o.t === "porte_garage" ? 2.3 : fen ? 2.1 : o.t === "porte_fenetre" ? 2.2 : 2.1, type: o.t });
-        });
-        n.mursOuverts.forEach(([x1, y1, x2, y2]) => {
-          if (Math.abs((x1 - a[0]) * -uy + (y1 - a[1]) * ux) > 0.15 || Math.abs((x2 - a[0]) * -uy + (y2 - a[1]) * ux) > 0.15) return;
-          const s1 = (x1 - a[0]) * ux + (y1 - a[1]) * uy, s2 = (x2 - a[0]) * ux + (y2 - a[1]) * uy, t0 = Math.max(0, Math.min(s1, s2)), t1 = Math.min(lg, Math.max(s1, s2));
-          if (t1 - t0 > 0.05) T.push({ t0, t1, ouvert: true });
-        });
-        return T;
-      });
-      /* fenêtres devinées sur le mur extérieur le plus long, si le plan n'en donne aucune */
-      const nbF = Math.min(4, Math.max(r.pc && r.pc.chOn ? modele.chassisNombre(r.pc) : 1, 1));
-      const iExt = cotes.map((c, k) => [c, k]).filter(([c]) => estExt(c)).sort((u, v) => v[0][3] - u[0][3])[0];
-      if (iExt && !n.ouvertures.length && !/hall|wc|cave/i.test(r.nom)) {
-        const lg = iExt[0][3], lf = Math.min(1.3, lg / (nbF * 1.6));
-        for (let i = 0; i < nbF; i++) { const t0 = (i + 0.5) / nbF * lg - lf / 2; trous[iExt[1]].push({ t0, t1: t0 + lf, bas: 0.9, haut: 2.1, type: "fenetre" }); }
-      }
-      cotes.forEach((c, k) => {
-        const [a, b, [nx, ny], lg] = c, exterieur = estExt(c);
-        /* pas de cloison entre deux pièces d'un même espace ouvert */
-        if (!exterieur && eo) { const mx = (a[0] + b[0]) / 2 + nx * 0.3, my = (a[1] + b[1]) / 2 + ny * 0.3, voisin = n.salles.find(o => o !== r && dansPoly(mx, my, o.poly)); if (voisin && eo.pieces.includes(voisin.id)) return; }
-        const ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg, P = t => [a[0] + ux * t, a[1] + uy * t];
-        const pan = (t0, t1, z0, z1, extra) => { if (t1 - t0 < 0.01 || z1 - z0 < 0.01) return; const [x0, y0] = P(t0), [x1, y1] = P(t1); faces.push({ pts: [[x0, y0, z + z0], [x1, y1, z + z0], [x1, y1, z + z1], [x0, y0, z + z1]], f: exterieur ? "#F4EFE6" : "#FFFFFF", t: exterieur ? "ext" : "int", n: [nx, ny], z, haut: hm, ...extra }); };
-        let cur = 0;
-        trous[k].sort((u, v) => u.t0 - v.t0).forEach(h => {
-          const t0 = Math.max(h.t0, cur), t1 = h.t1; if (t1 <= t0) return;
-          pan(cur, t0, 0, hm);
-          if (!h.ouvert) {
-            pan(t0, t1, 0, h.bas); pan(t0, t1, h.haut, hm);
-            /* vitre pour les fenêtres, panneau pour la porte d'entrée et le garage ; les portes intérieures restent ouvertes */
-            if (h.type !== "porte") { const verre = h.type === "fenetre" || h.type === "porte_fenetre"; pan(t0, t1, h.bas, h.haut, { f: verre ? "#9CC7EA" : "#7A4E2D", t: "fen", bord: verre ? "#5E8DB8" : "#5A3A20", haut: h.haut }); }
-          }
-          cur = Math.max(cur, t1);
-        });
-        pan(cur, lg, 0, hm);
-      });
-    });
+    n.salles.forEach(r => faces.push({ pts: r.poly.map(([x, y]) => [x, y, z]), f: r.aVerifier ? "#F2A7A7" : r.c, t: "sol", salle: r, z, ...(r.aVerifier ? { bord: "#C0392B" } : {}) }));
+    mursDuNiveau(modele, n, z, hm, dehors, faces);
   });
   /* portes et fenêtres marquées au sol (visibles en vue de dessus) */
   if (!etat.toit && etat.mode !== "promenade") modele.niveaux.filter(voir).forEach(n => {
     const z = etat.niveau === "tout" ? n.e * (H_ETAGE + 4.2) : 0;
     n.ouvertures.forEach(o => {
-      const best = murProche(n, o.x, o.y);
+      const best = murProche(n, o.x, o.y, true);
       if (!best || best.d > 0.4) return;
       const { ux, uy } = best, h = o.l / 2, e = 0.14, coul = o.t === "porte" ? "#C49A6C" : /fenetre/.test(o.t) ? "#9CC7EA" : "#7A4E2D";
       faces.push({ pts: [[o.x - ux * h - uy * e, o.y - uy * h + ux * e, z + 0.01], [o.x + ux * h - uy * e, o.y + uy * h + ux * e, z + 0.01], [o.x + ux * h + uy * e, o.y + uy * h - ux * e, z + 0.01], [o.x - ux * h + uy * e, o.y - uy * h - ux * e, z + 0.01]], f: coul, t: "seuil", bord: "#5A3A20" });
@@ -269,8 +356,15 @@ function facesDe(modele, etat) {
       if (etat.outil === "couper") { poignee(s.a); poignee(s.b); }
       if (etat.outil === "pivoter") { poignee(s.ea || s.a); poignee(s.eb || s.b); }
     }
-    if (s.k === "ouv") { const o = nS.ouvertures.find(v => v.i === s.i), m = o && murProche(nS, o.x, o.y); if (o && m) faces.push({ pts: ruban([o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2], 0.2, H_ETAGE + 0.06), f: O, t: "sel" }); }
+    if (s.k === "ajout") { const w = nS.ajouts[s.i]; if (w) faces.push({ pts: ruban([w[0], w[1]], [w[2], w[3]], 0.13, H_ETAGE + 0.05), f: O, t: "sel" }); }
+    if (s.k === "ouv") { const o = nS.ouvertures.find(v => v.i === s.i), m = o && murProche(nS, o.x, o.y, true); if (o && m) faces.push({ pts: ruban([o.x - m.ux * o.l / 2, o.y - m.uy * o.l / 2], [o.x + m.ux * o.l / 2, o.y + m.uy * o.l / 2], 0.2, H_ETAGE + 0.06), f: O, t: "sel" }); }
     if (s.k === "esc") { const x = nS.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => faces.push({ pts: ruban(x.ligne[k], b, x.larg / 2, H_ETAGE + 0.32), f: O, t: "sel" })); }
+  }
+  /* le mur en train d'être tracé avec le doigt */
+  if (etat.mode === "edition" && etat.trace) {
+    const [a, b] = etat.trace;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) faces.push({ pts: ruban(a, b, 0.07, H_ETAGE + 0.05), f: "#EC8224", t: "sel" });
+    [a, b].forEach(q => faces.push({ pts: rect(q[0] - 0.12, q[1] - 0.12, 0.24, 0.24).map(([x, y]) => [x, y, H_ETAGE + 0.08]), f: "#022250", bord: "#FFFFFF", t: "sel" }));
   }
   /* toit (deux pentes) au-dessus du dernier niveau */
   if (etat.toit && dernier && etat.niveau === "tout") {
@@ -358,7 +452,7 @@ function renduWebGL(T, canvas, mod, etat) {
   function construire() {
     /* on ne refait la géométrie que si quelque chose a changé (pas pendant une promenade) */
     /* 1) les faces ne changent qu'avec l'état (étage, toit, modification…), pas quand on tourne */
-    const kF = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.outil]);
+    const kF = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.outil, etat.trace]);
     if (kF !== cleF) { F0 = facesDe(mod(), etat); cleF = kF; }
     /* 2) en tournant, la géométrie n'est refaite que si un mur passe de « coupé bas » à « entier » (ou l'inverse) */
     let coupes = "";
@@ -540,7 +634,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
 
   /* ----- modifier : murs, portes, fenêtres, escaliers ----- */
   const ed = opts.edition, pile = [];
-  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours"];
+  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours", "planMursAjoutes"];
   const instantane = () => JSON.stringify(CHAMPS.map(k => ed.m[k] ?? null));
   const remettre = s => JSON.parse(s).forEach((v, i) => { if (v === null) delete ed.m[CHAMPS[i]]; else ed.m[CHAMPS[i]] = v; });
   /* les pièces dont la forme a été changée à la main ont leurs m² recalculés (2 décimales) */
@@ -556,6 +650,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     let best = null; const prendre = (d, s) => { if (!best || d < best.d) best = { d, s }; };
     n.ouvertures.forEach(o => { const d = Math.hypot(p[0] - o.x, p[1] - o.y); if (d < Math.max(0.5, o.l / 2 + 0.1)) prendre(d - 0.3, { k: "ouv", i: o.i, t: o.t }); });
     n.escaliers.forEach(x => { const d = distLigne(p, x.ligne); if (d < x.larg / 2 + 0.15) prendre(d - 0.1, { k: "esc", src: x.src }); });
+    n.ajouts.forEach((w, i) => { const d = distSeg(p, [w[0], w[1]], [w[2], w[3]]); if (d < 0.35) prendre(d - 0.05, { k: "ajout", i }); });
     const m = murProche(n, p[0], p[1]); if (m && m.d < 0.35) prendre(m.d, { k: "mur", a: [...m.a], b: [...m.b], ea: [...m.a], eb: [...m.b] });
     return best && best.s;
   }
@@ -573,11 +668,27 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     (ed.m.pieces || []).forEach(pc => { if (pc.plan && +pc.plan.e === n.e && pc.plan.pts) pc.plan.pts.forEach(q => { if (bouge(q)) pc.plan.retouche = true; }); });
     ((ed.m.planContours || {})[n.e] || []).forEach(bouge);
     ((ed.m.planOuvertures || {})[n.e] || []).forEach(o => { const q = [o.x, o.y]; bouge(q); o.x = q[0]; o.y = q[1]; });
-    ((ed.m.planMursOuverts || {})[n.e] || []).forEach(s => { const q1 = [s[0], s[1]], q2 = [s[2], s[3]]; bouge(q1); bouge(q2); s.splice(0, 4, ...q1, ...q2); });
+    ["planMursOuverts", "planMursAjoutes"].forEach(k => ((ed.m[k] || {})[n.e] || []).forEach(s => { const q1 = [s[0], s[1]], q2 = [s[2], s[3]]; bouge(q1); bouge(q2); s.splice(0, 4, ...q1, ...q2); }));
+  }
+  /* ajouter un mur : les bouts s'accrochent aux coins et aux murs proches ; un mur presque droit devient droit */
+  function accroche(p, depuis) {
+    const n = niveauCourant(); let q = [p[0], p[1]];
+    if (depuis) {
+      const dx = q[0] - depuis[0], dy = q[1] - depuis[1], ang = Math.atan2(dy, dx), droit = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+      if (Math.abs(ang - droit) < 7 * Math.PI / 180) { const lg = Math.hypot(dx, dy); q = [depuis[0] + Math.cos(droit) * lg, depuis[1] + Math.sin(droit) * lg]; }
+    }
+    const coins = n.salles.flatMap(r => r.poly).concat(n.ajouts.flatMap(w => [[w[0], w[1]], [w[2], w[3]]]));
+    let c = null, dc = 0.25; coins.forEach(v => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d < dc) { dc = d; c = v; } });
+    if (c) return [+c[0].toFixed(3), +c[1].toFixed(3)];
+    const m = murProche(n, q[0], q[1], true);
+    if (m && m.d < 0.2) { const r = [m.a[0] + m.ux * m.t, m.a[1] + m.uy * m.t]; return [+r[0].toFixed(3), +r[1].toFixed(3)]; }
+    return depuis ? q.map(v => +v.toFixed(3)) : q.map(v => +arrondi(v).toFixed(3));
   }
   let glisse = null;
   const arrondi = v => Math.round(v / 0.05) * 0.05;
   function debutGlisse(p) {
+    /* ajouter un mur : le doigt trace le mur d'un bout à l'autre */
+    if (etat.outil === "ajouter") { if (!p || !niveauCourant()) return null; const a = accroche(p); etat.trace = [a, a]; return { trace: true, sansDonnees: true }; }
     const s = etat.sel, n = niveauCourant(); if (!s || !n || !p) return null;
     const dist = q => Math.hypot(p[0] - q[0], p[1] - q[1]);
     /* couper : on tire un bout de la partie choisie (rien ne change dans la maison tant qu'on ne supprime pas) */
@@ -600,7 +711,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       refaire();
       return { pivot: true, bout: dist(s.ea) <= dist(s.eb) ? "ea" : "eb", p0: p, base: instantane(), n: niveauCourant(), sel0: JSON.parse(JSON.stringify(s)) };
     }
-    const pres = s.k === "mur" ? distSeg(p, s.a, s.b) < 0.6 : s.k === "ouv" ? (o => o && Math.hypot(p[0] - o.x, p[1] - o.y) < Math.max(0.7, o.l / 2 + 0.2))(n.ouvertures.find(o => o.i === s.i)) : (x => x && distLigne(p, x.ligne) < x.larg / 2 + 0.4)(n.escaliers.find(x => JSON.stringify(x.src) === JSON.stringify(s.src)));
+    const pres = s.k === "mur" ? distSeg(p, s.a, s.b) < 0.6 : s.k === "ajout" ? (w => w && distSeg(p, [w[0], w[1]], [w[2], w[3]]) < 0.6)(n.ajouts[s.i]) : s.k === "ouv" ? (o => o && Math.hypot(p[0] - o.x, p[1] - o.y) < Math.max(0.7, o.l / 2 + 0.2))(n.ouvertures.find(o => o.i === s.i)) : (x => x && distLigne(p, x.ligne) < x.larg / 2 + 0.4)(n.escaliers.find(x => JSON.stringify(x.src) === JSON.stringify(s.src)));
     if (!pres) return null;
     pile.push(instantane()); figer();
     if (s.k === "esc" && s.src.piece) {
@@ -615,6 +726,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   function glisser(p) {
     if (!glisse || !p) return;
+    if (glisse.trace) { etat.trace = [etat.trace[0], accroche(p, etat.trace[0])]; dessiner(); return; }
     if (glisse.sansDonnees) {
       /* couper : la partie choisie raccourcit le long du mur (au moins 20 cm) */
       const s = etat.sel, lg = Math.hypot(s.eb[0] - s.ea[0], s.eb[1] - s.ea[1]) || 1, ux = (s.eb[0] - s.ea[0]) / lg, uy = (s.eb[1] - s.ea[1]) / lg;
@@ -639,9 +751,12 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     if (s.k === "mur") {
       const w = glisse.mur, d = arrondi(dx * w.nx + dy * w.ny);
       deplacerMur(n, w, d); s.a = [s.a[0] + w.nx * d, s.a[1] + w.ny * d]; s.b = [s.b[0] + w.nx * d, s.b[1] + w.ny * d];
+    } else if (s.k === "ajout") {
+      const w = ed.m.planMursAjoutes[n.e][s.i], ddx = arrondi(dx), ddy = arrondi(dy);
+      w.splice(0, 4, ...[w[0] + ddx, w[1] + ddy, w[2] + ddx, w[3] + ddy].map(v => +v.toFixed(3)));
     } else if (s.k === "ouv") {
       /* la porte ou la fenêtre glisse et se pose sur le mur le plus proche */
-      const o = ed.m.planOuvertures[n.e][s.i], m = murProche(n, p[0], p[1]);
+      const o = ed.m.planOuvertures[n.e][s.i], m = murProche(n, p[0], p[1], true);
       if (m) { o.x = +(m.a[0] + m.ux * m.t).toFixed(3); o.y = +(m.a[1] + m.uy * m.t).toFixed(3); }
     } else if (s.k === "esc") {
       const x = ed.m.planEscaliers[s.src.e][s.src.i], ddx = arrondi(dx), ddy = arrondi(dy);
@@ -655,12 +770,16 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       pile.push(instantane()); figer();
       if (s.k === "ouv") ed.m.planOuvertures[n.e].splice(s.i, 1);
       if (s.k === "esc") { if (s.src.piece) { const pc = pieceDe(s.src.piece); if (pc && pc.plan) pc.plan.sansMarches = true; } else ed.m.planEscaliers[s.src.e].splice(s.src.i, 1); }
+      if (s.k === "ajout") ed.m.planMursAjoutes[n.e].splice(s.i, 1);
       if (s.k === "mur") { const mo = ed.m.planMursOuverts = ed.m.planMursOuverts || {}; (mo[n.e] = mo[n.e] || []).push([...s.a, ...s.b].map(v => +v.toFixed(3))); }
       etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler();
     },
     annuler() { if (!pile.length || !ed) return; remettre(pile.pop()); etat.sel = null; refaire(); ed.sauver(); dessiner(); signaler(); },
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
-    outil(o) { etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
+    outil(o) {
+      /* « Ajouter un mur » se rallume ou s'éteint d'un toucher */
+      if (o === "ajouter") { etat.outil = etat.outil === "ajouter" ? "deplacer" : "ajouter"; etat.sel = null; dessiner(); signaler(); return; }
+      etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
   };
 
@@ -694,6 +813,17 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* fin d'un glissement : on enregistre ; un simple toucher sur l'élément choisi n'a rien changé */
     if (glisse) {
       const g = glisse; glisse = null;
+      if (g.trace) {
+        /* le mur tracé est enregistré (au moins 30 cm), puis choisi pour pouvoir le déplacer ou le supprimer */
+        const [a, b] = etat.trace, n = niveauCourant(); etat.trace = null;
+        if (bouge && n && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.3) {
+          pile.push(instantane());
+          const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
+          L.push([...a, ...b]); refaire(); ed.sauver();
+          etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
+        }
+        dessiner(); signaler(); return;
+      }
       if (g.sansDonnees) { if (bouge) { signaler(); return; } }
       else { if (bouge) { ed.sauver(); signaler(); return; } remettre(pile.pop()); refaire(); }
     }
@@ -712,7 +842,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071445")
+  import("./vendor/three-valou.min.js?v=202612071630")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
