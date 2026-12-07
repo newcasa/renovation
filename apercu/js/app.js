@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612072145";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612072145";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612072145";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612072145";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612072145";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612072145";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612072145";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612072145";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612072145";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612072145";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612072145";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612072215";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612072215";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612072215";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612072215";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612072215";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612072215";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612072215";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612072215";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612072215";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612072215";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612072215";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1430,7 +1430,7 @@ function infoParDefaut3D(et) {
     if (et.sel.k === "mur" && et.outil === "pivoter") return info3D("🔄 Tirez un carré bleu : le mur tourne autour de l'autre bout");
     const i = document.getElementById("v3d-info"); if (!i) return;
     const b = document.createElement("b"); b.textContent = NOM_ELEMENT_3D[et.sel.k === "ouv" ? et.sel.t : et.sel.k] || "Élément";
-    i.textContent = ""; i.append(b, " ", Object.assign(document.createElement("span"), { textContent: "· glissez pour le déplacer, ou supprimez-le" })); return;
+    i.textContent = ""; i.append(b, " ", Object.assign(document.createElement("span"), { textContent: et.sel.k === "ajout" ? "· tirez les points bleus pour changer sa forme, glissez-le pour le déplacer, ou supprimez-le" : "· glissez pour le déplacer, ou supprimez-le" })); return;
   }
   info3D("👆 Glissez pour tourner · molette ou deux doigts pour zoomer · touchez deux fois un endroit pour zoomer dessus");
 }
