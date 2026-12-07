@@ -121,7 +121,7 @@ export function modeleMaison(m, outils) {
     });
     const ouvertures = ((m.planOuvertures || {})[e] || []).map((o, i) => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)), i, ...(o.h > 0 ? { h: +o.h } : {}), ...(o.b >= 0 && o.b !== null && o.b !== "" ? { b: +o.b } : {}) }));
     const mursOuverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
-    const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).map(s => { const q = s.slice(0, 4).map(Number); if (Array.isArray(s[4]) && s[4].length) q.push(s[4].map(c => [+c[0], +c[1]])); return q; });
+    const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).map(s => { const q = s.slice(0, 4).map(Number); q.push(Array.isArray(s[4]) && s[4].length ? s[4].map(c => [+c[0], +c[1]]) : null); q.ep = +s[5] >= 0.02 ? +s[5] : 0.1; return q; });
     niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts, ajouts });
   }
   /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
@@ -210,6 +210,7 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
     const lg = Math.hypot(s[2] - s[0], s[3] - s[1]); if (lg < 0.1) return;
     const u = [(s[2] - s[0]) / lg, (s[3] - s[1]) / lg];
     if (s[4]) {
+      const de = s.ep / 2; // la moitié de l'épaisseur
       const nr = [-u[1], u[0]], prof = formeCloison(s[4]), bloc = { nr };
       const P3 = ([t, h], o) => [s[0] + u[0] * t * lg + nr[0] * o, s[1] + u[1] * t * lg + nr[1] * o, z + h];
       const F = (pts, extra) => faces.push({ pts, f: "#FFFFFF", t: "int", bloc, z, zb: 0, haut: hm, ...extra });
@@ -231,15 +232,15 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
         for (let k = 0; k + 1 < coupes.length; k++) {
           const c0 = coupes[k], c1 = coupes[k + 1]; if (c1 - c0 < 0.005) continue;
           const h = trous.find(x => (c0 + c1) / 2 > x.t0 && (c0 + c1) / 2 < x.t1), h0 = haut(c0), h1 = haut(c1);
-          [-0.05, 0.05].forEach(o => {
+          [-de, de].forEach(o => {
             if (!h) { F([Pm(c0, o, 0), Pm(c1, o, 0), Pm(c1, o, h1), Pm(c0, o, h0)]); return; }
             if (h.bas > 0.01) F([Pm(c0, o, 0), Pm(c1, o, 0), Pm(c1, o, Math.min(h.bas, h1)), Pm(c0, o, Math.min(h.bas, h0))]);
             if (h0 > h.haut + 0.01 || h1 > h.haut + 0.01) F([Pm(c0, o, h.haut), Pm(c1, o, h.haut), Pm(c1, o, Math.max(h.haut, h1)), Pm(c0, o, Math.max(h.haut, h0))]);
           });
           if (h) {
             /* dessous du linteau et appui, dans l'épaisseur */
-            if (Math.min(h0, h1) > h.haut) F([Pm(c0, -0.05, h.haut), Pm(c1, -0.05, h.haut), Pm(c1, 0.05, h.haut), Pm(c0, 0.05, h.haut)], { f: "#E4DED4" });
-            if (h.bas > 0.01) F([Pm(c0, -0.05, h.bas), Pm(c1, -0.05, h.bas), Pm(c1, 0.05, h.bas), Pm(c0, 0.05, h.bas)], { f: "#E4DED4" });
+            if (Math.min(h0, h1) > h.haut) F([Pm(c0, -de, h.haut), Pm(c1, -de, h.haut), Pm(c1, de, h.haut), Pm(c0, de, h.haut)], { f: "#E4DED4" });
+            if (h.bas > 0.01) F([Pm(c0, -de, h.bas), Pm(c1, -de, h.bas), Pm(c1, de, h.bas), Pm(c0, de, h.bas)], { f: "#E4DED4" });
             if (h.verre) faces.push({ pts: [Pm(c0, 0, h.bas), Pm(c1, 0, h.bas), Pm(c1, 0, Math.min(h.haut, h1)), Pm(c0, 0, Math.min(h.haut, h0))], f: "#9CC7EA", t: "fen", bloc, z, zb: h.bas, haut: h.haut, bord: "#5E8DB8" });
           }
         }
@@ -247,13 +248,13 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
       /* les côtés du trou (montants) */
       trous.forEach(h => [h.t0, h.t1].forEach(t => {
         const top = Math.min(h.haut, (() => { for (let i = 0; i + 1 < Q.length; i++) { const [tb, hb] = Q[i], [ta, ha] = Q[i + 1]; if (t >= ta && t <= tb && tb > ta) return ha + (hb - ha) * (t - ta) / (tb - ta); } return 0; })());
-        if (top > h.bas + 0.01) F([Pm(t, -0.05, h.bas), Pm(t, 0.05, h.bas), Pm(t, 0.05, top), Pm(t, -0.05, top)], { f: "#EFEAE2" });
+        if (top > h.bas + 0.01) F([Pm(t, -de, h.bas), Pm(t, de, h.bas), Pm(t, de, top), Pm(t, -de, top)], { f: "#EFEAE2" });
       }));
       /* le tour de la cloison, dans l'épaisseur */
-      prof.forEach((q, i) => { const w = prof[(i + 1) % prof.length]; if (Math.abs(w[0] - q[0]) * lg + Math.abs(w[1] - q[1]) < 0.005) return; F([P3(q, -0.05), P3(w, -0.05), P3(w, 0.05), P3(q, 0.05)], i >= 1 && i < prof.length - 1 ? { f: "#E4DED4" } : {}); });
+      prof.forEach((q, i) => { const w = prof[(i + 1) % prof.length]; if (Math.abs(w[0] - q[0]) * lg + Math.abs(w[1] - q[1]) < 0.005) return; F([P3(q, -de), P3(w, -de), P3(w, de), P3(q, de)], i >= 1 && i < prof.length - 1 ? { f: "#E4DED4" } : {}); });
       return;
     }
-    blocs.push({ a: [s[0], s[1]], u, nr: [-u[1], u[0]], o0: -0.05, o1: 0.05, t0: 0, t1: lg, ajout: true });
+    blocs.push({ a: [s[0], s[1]], u, nr: [-u[1], u[0]], o0: -s.ep / 2, o1: s.ep / 2, t0: 0, t1: lg, ajout: true });
   });
 
   /* les murs pleins, avec leurs ouvertures */
@@ -483,7 +484,7 @@ function facesDe(modele, etat) {
         faces.push({ pts: ruban([w[0], w[1]], [w[2], w[3]], 0.13, hS), f: O, t: "sel" }); if (prom) colorer([w[0], w[1]], [w[2], w[3]], 0.1);
         /* les points à tirer, en bleu */
         const lgW = Math.hypot(w[2] - w[0], w[3] - w[1]) || 1, ux = (w[2] - w[0]) / lgW, uy = (w[3] - w[1]) / lgW;
-        if (prom) { arete([w[0], w[1]], ux, uy, 0.09); arete([w[2], w[3]], ux, uy, 0.09); }
+        if (prom) { const lA = Math.max(0.09, (w.ep || 0.1) / 2 + 0.04); arete([w[0], w[1]], ux, uy, lA); arete([w[2], w[3]], ux, uy, lA); }
         poigneesAjout(nS, s.i, prom).forEach(q => {
           const [x, y, z] = q.p3;
           if (q.k !== "c") { const e = prom ? 0.14 : 0.2; faces.push({ pts: rect(x - e, y - e, 2 * e, 2 * e).map(([u, v]) => [u, v, z]), f: "#022250", bord: "#FFFFFF", t: "sel" }); return; }
@@ -860,6 +861,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     t = t < 0.12 ? 0 : t > lg - 0.12 ? lg : Math.round(t / 0.05) * 0.05; hh = Math.abs(hh - H_ETAGE) < 0.12 ? H_ETAGE : hh < 0.08 ? 0 : Math.round(hh / 0.05) * 0.05;
     return [+(t / lg).toFixed(4), +hh.toFixed(2)];
   }
+  /* une nouvelle cloison : ses 2 bouts, sa forme (ou rien) et l'épaisseur choisie (10 cm sinon) */
+  function nouvelle(a, b, forme) { const w = [...a, ...b, forme || null]; if (etat.epNouv && Math.abs(etat.epNouv - 0.1) > 0.001) w[5] = etat.epNouv; else if (!forme) w.length = 4; return w; }
   function finTrace(q) {
     const a = etat.trace[0], b = accroche(q, a);
     if (!etat.longFixe) return b;
@@ -1137,7 +1140,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     ajoutChoisi() {
       const s = etat.sel, n = niveauCourant(); if (!s || s.k !== "ajout" || !n) return null;
       const w = n.ajouts[s.i]; if (!w) return null;
-      return { lg: Math.hypot(w[2] - w[0], w[3] - w[1]), h: w[4] ? Math.max(...w[4].map(c => c[1])) : null };
+      return { lg: Math.hypot(w[2] - w[0], w[3] - w[1]), h: w[4] ? Math.max(...w[4].map(c => c[1])) : null, ep: w.ep };
     },
     /* nouvelles mesures pour la cloison choisie : le début reste, la fin suit ; la forme garde ses proportions */
     mesuresAjout(v) {
@@ -1146,11 +1149,12 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const cle = JSON.stringify(s); if (etat.ajModif !== cle) { avantModif(); etat.ajModif = cle; }
       const lg = Math.hypot(w[2] - w[0], w[3] - w[1]) || 1;
       if (v.lg >= 0.3) { w[2] = +(w[0] + (w[2] - w[0]) / lg * v.lg).toFixed(3); w[3] = +(w[1] + (w[3] - w[1]) / lg * v.lg).toFixed(3); }
-      if (v.h === null) w.length = 4; // vide : jusqu'au plafond
+      if (v.h === null) { if (w.length > 5) w[4] = null; else w.length = 4; } // vide : jusqu'au plafond
       else if (v.h >= 0.1) {
         if (Array.isArray(w[4]) && w[4].length) { const m = Math.max(...w[4].map(c => c[1])) || 1; w[4] = w[4].map(([t, h]) => [t, +(h * v.h / m).toFixed(2)]); }
         else w[4] = [[1, +v.h.toFixed(2)], [0, +v.h.toFixed(2)]];
       }
+      if (v.ep >= 0.02) { while (w.length < 5) w.push(null); w[5] = +v.ep.toFixed(3); }
       refaire(); ed.sauver(); dessiner();
     },
     /* la porte ou fenêtre choisie : son type et ses mesures */
@@ -1169,6 +1173,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       etat.mesOuv = { ...v, t: etat.outil };
     },
     /* la longueur tapée : la cloison en cours prend cette longueur (la direction reste celle de la souris ou du doigt) */
+    /* l'épaisseur tapée (en m) pour les prochaines cloisons */
+    epaisseur(v) { etat.epNouv = v >= 0.02 ? v : null; },
     longueur(v) {
       etat.longFixe = v > 0.05 ? v : null;
       if (etat.trace && etat.longFixe) etat.trace = [etat.trace[0], finTrace(etat.trace[1])];
@@ -1184,7 +1190,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const b = [+(a[0] + dx / d * L0).toFixed(3), +(a[1] + dy / d * L0).toFixed(3)];
       avantModif();
       const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
-      L.push(h > 0.05 ? [...a, ...b, [[1, +h.toFixed(2)], [0, +h.toFixed(2)]]] : [...a, ...b]);
+      L.push(nouvelle(a, b, h > 0.05 ? [[1, +h.toFixed(2)], [0, +h.toFixed(2)]] : null));
       etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null;
       refaire(); ed.sauver(); etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
       dessiner(); signaler(); return "ok";
@@ -1292,7 +1298,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
         if (n && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.3) {
           avantModif();
           const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
-          L.push([...a, ...b]); refaire(); ed.sauver();
+          L.push(nouvelle(a, b)); refaire(); ed.sauver();
           etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
         }
         dessiner(); signaler(); return;
@@ -1316,7 +1322,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
         /* fini : sans coin en hauteur, c'est un mur entier */
         const n = niveauCourant(); avantModif();
         const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
-        L.push(P.pts.length ? [...P.a, ...P.b, P.pts] : [...P.a, ...P.b]);
+        L.push(nouvelle(P.a, P.b, P.pts.length ? P.pts : null));
         etat.profil = null; refaire(); ed.sauver();
         etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
         dessiner(); signaler(); return;
@@ -1396,7 +1402,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080130")
+  import("./vendor/three-valou.min.js?v=202612080200")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
