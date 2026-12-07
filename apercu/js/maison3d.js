@@ -678,6 +678,18 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     if (!h.p || !["int", "ext", "fen", "esc"].includes(h.type)) return null;
     return choisirElement([h.p[0], h.p[1]]);
   }
+  /* poser une porte ou une fenêtre sur le mur le plus proche du point touché */
+  function poserOuverture(p) {
+    const n = niveauCourant(), t = etat.outil; if (!n || !p) return false;
+    const m = murProche(n, p[0], p[1], true); if (!m || m.d > 0.6) return false;
+    const l = Math.min(t === "porte" ? 0.9 : 1.2, Math.max(0.5, m.lg - 0.2)), tc = Math.max(l / 2 + 0.05, Math.min(m.lg - l / 2 - 0.05, m.t));
+    avantModif();
+    const L = ed.m.planOuvertures = ed.m.planOuvertures || {}, arr = L[n.e] = L[n.e] || [];
+    arr.push({ t, x: +(m.a[0] + m.ux * tc).toFixed(3), y: +(m.a[1] + m.uy * tc).toFixed(3), l });
+    refaire(); ed.sauver();
+    etat.outil = "deplacer"; etat.sel = { k: "ouv", i: arr.length - 1, t };
+    dessiner(); signaler(); return true;
+  }
   function choisirElement(p) {
     const n = niveauCourant(); if (!n || !p) return null;
     let best = null; const prendre = (d, s) => { if (!best || d < best.d) best = { d, s }; };
@@ -819,7 +831,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
     outil(o) {
       /* « Ajouter un mur » se rallume ou s'éteint d'un toucher */
-      if (o === "ajouter") { etat.outil = etat.outil === "ajouter" ? "deplacer" : "ajouter"; etat.sel = null; dessiner(); signaler(); return; }
+      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; dessiner(); signaler(); return; }
       etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
   };
@@ -923,6 +935,9 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     const t = performance.now();
     if (etat.mode !== "promenade" && dernierTap && t - dernierTap.t < 400 && Math.hypot(x - dernierTap.x, y - dernierTap.y) < 30) { dernierTap = null; viser(x, y); return; }
     dernierTap = { t, x, y };
+    const pose = etat.outil === "porte" || etat.outil === "fenetre";
+    if (pose && ed && etat.mode === "edition") { poserOuverture(rendu.versPlan(x, y)); return; }
+    if (pose && ed && etat.mode === "promenade" && rendu.toucher) { const h = rendu.toucher(x, y); if (h.p && !h.sol && poserOuverture([h.p[0], h.p[1]])) return; }
     if (etat.mode === "promenade" && ed && rendu.toucher) {
       /* toucher un mur, une porte, une fenêtre ou l'escalier : il est choisi pour le modifier */
       const el = elementVise(rendu.toucher(x, y));
@@ -946,7 +961,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071830")
+  import("./vendor/three-valou.min.js?v=202612071900")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
