@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612071900";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071900";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071900";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071900";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612071900";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071900";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071900";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071900";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612071900";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071900";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071900";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612071930";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071930";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071930";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071930";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612071930";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071930";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071930";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071930";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612071930";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071930";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071930";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1421,7 +1421,7 @@ function info3D(texte, rouge) {
 function infoParDefaut3D(et) {
   if ((et.mode === "promenade" || et.mode === "edition") && et.outil === "porte") return info3D("🚪 Touchez un mur pour y poser la porte");
   if ((et.mode === "promenade" || et.mode === "edition") && et.outil === "fenetre") return info3D("🪟 Touchez un mur pour y poser la fenêtre");
-  if (et.mode === "promenade" && !et.sel) return info3D("🚶 Touchez le sol pour avancer · touchez un mur, une porte ou une fenêtre pour le modifier");
+  if (et.mode === "promenade" && !et.sel) return info3D(matchMedia("(pointer: fine)").matches ? "🚶 Flèches du clavier pour marcher · cliquez le sol pour y aller · cliquez un mur, une porte ou une fenêtre pour le modifier" : "🚶 Touchez le sol pour avancer · touchez un mur, une porte ou une fenêtre pour le modifier");
   if (et.mode === "edition" || et.mode === "promenade") {
     if (et.outil === "ajouter") return info3D("➕ Tracez le mur avec le doigt, d'un bout à l'autre");
     if (!et.sel) return info3D("✏️ Touchez un mur, une porte, une fenêtre ou l'escalier · glissez à côté pour déplacer la vue");

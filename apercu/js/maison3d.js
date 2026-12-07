@@ -623,7 +623,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const dessinerTout = () => { rafD = 0; if (fini) return; if (!canvas.isConnected) { liberer(); return; } if (rendu) rendu.dessiner(); };
   const dessiner = () => { if (!rafD && !fini) rafD = requestAnimationFrame(dessinerTout); };
   const signaler = () => { if (opts.surEtat) opts.surEtat(etat); };
-  function liberer() { if (fini) return; fini = true; window.removeEventListener("resize", dessiner); if (rendu) rendu.liberer(); if (vueActive === moi) vueActive = null; }
+  function liberer() { if (fini) return; fini = true; window.removeEventListener("resize", dessiner); window.removeEventListener("keydown", clavier); window.removeEventListener("keyup", clavier); window.removeEventListener("blur", lacher); if (rendu) rendu.liberer(); if (vueActive === moi) vueActive = null; }
   const niveauCourant = () => modele.niveaux.find(n => n.e === etat.niveau) || modele.niveaux[0];
 
   /* ----- promenade ----- */
@@ -960,8 +960,38 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     dessiner();
   }, { passive: false });
   window.addEventListener("resize", dessiner);
+  /* ----- clavier (ordinateur) : flèches ou Z Q S D ----- 
+     promenade : haut/bas = avancer/reculer, gauche/droite = tourner ; maquette : tourner autour ; modifier : déplacer la vue */
+  const touches = new Map(); let rafK = 0, tK = 0; // touche → moment où elle a été enfoncée
+  const CLES = { ArrowUp: "av", ArrowDown: "ar", ArrowLeft: "g", ArrowRight: "d", z: "av", w: "av", s: "ar", q: "g", a: "g", d: "d" };
+  function clavier(e) {
+    if (fini || !canvas.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
+    const cible = e.target; if (cible && (cible.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName))) return;
+    const k = CLES[e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k) return;
+    /* un appui bref compte au moins 0,2 s : chaque appui fait un petit pas */
+    if (e.type === "keyup") { const t0 = touches.get(k); if (t0 === undefined) return; const reste = 200 - (performance.now() - t0); if (reste > 0) setTimeout(() => { if (touches.get(k) === t0) touches.delete(k); }, reste); else touches.delete(k); return; }
+    const r = canvas.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; // la 3D n'est pas à l'écran
+    e.preventDefault();
+    if (!touches.has(k)) { touches.set(k, performance.now()); if (!rafK) { tK = performance.now(); rafK = requestAnimationFrame(marche); } }
+  }
+  function lacher() { touches.clear(); }
+  function marche(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - tK) / 1000)); tK = t;
+    if (!touches.size || fini) { rafK = 0; if (etat.enGeste) { etat.enGeste = false; dessiner(); } return; }
+    etat.enGeste = true; // les noms ne sont revérifiés qu'à l'arrêt
+    const av = (touches.has("av") ? 1 : 0) - (touches.has("ar") ? 1 : 0), tr = (touches.has("d") ? 1 : 0) - (touches.has("g") ? 1 : 0);
+    if (etat.mode === "promenade" && etat.pos) {
+      cancelAnimationFrame(anim);
+      etat.pos.h += tr * 1.8 * dt; const v = 2 * av * dt;
+      etat.pos.x += Math.sin(etat.pos.h) * v; etat.pos.y += Math.cos(etat.pos.h) * v;
+    } else if (etat.mode === "edition") {
+      const v = 6 * dt / Math.max(0.5, etat.zoom), d = etat.dec || [0, 0]; etat.dec = [d[0] + tr * v, d[1] + av * v];
+    } else { etat.yaw += tr * 1.5 * dt; etat.pitch = Math.max(0.35, Math.min(1.45, etat.pitch + av * dt)); }
+    dessiner(); rafK = requestAnimationFrame(marche);
+  }
+  window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071900")
+  import("./vendor/three-valou.min.js?v=202612071930")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
