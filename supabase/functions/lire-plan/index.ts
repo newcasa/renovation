@@ -99,7 +99,9 @@ Méthode, dans cet ordre :
 3. Pour chaque pièce, suis ses murs intérieurs et donne ses coins dans l'ordre (points) : 4 pour un rectangle, 6 pour un L, etc. Utilise les cotes intérieures écrites ; les pièces voisines partagent le même mur (même coordonnée, à l'épaisseur du mur près ≈ 0,2 à 0,3 m), elles ne se chevauchent pas et restent dans le contour.
 4. Donne aussi x, y, l, p = le rectangle qui englobe la pièce, et sol_m2 = la surface écrite sur le plan, sinon la surface réelle du contour.
 5. Escaliers : pour chaque escalier qui monte depuis un niveau, donne sur ce niveau sa ligne de foulée (la ligne fléchée au milieu des marches, « montée » / « M ») du départ en bas jusqu'à l'arrivée, avec les coins où il tourne, et sa largeur. Ne le répète pas sur le niveau d'arrivée : l'escalier dessiné sur un étage est le plus souvent le même que celui du niveau du dessous (son arrivée), et le dernier niveau (rez + 1 sans combles aménagés, par exemple) n'a jamais d'escalier qui monte, donc escaliers vide. L'escalier vers la cave se met au niveau -1. Une cage d'escalier fermée par des murs reste aussi une pièce nommée « Escalier ».
+   Pour tracer la ligne de foulée, suis les numéros écrits sur les marches (1, 2, 3…) dans l'ordre, du bas vers le haut, et le mot écrit sur l'escalier (« étage », « cave », « grenier ») qui dit où il mène. Chaque changement de direction est un point de la ligne, même s'il est fait par 2 ou 3 marches tournantes tout en bas ou tout en haut : un escalier qui tourne en bas puis encore en haut a deux quarts tournants, donc 4 points. Un escalier marqué « cave » qui descend depuis le rez appartient au niveau -1 (ne le mets pas dans les escaliers du rez). Regarde de près : un petit palier ou des marches tournantes en bas donnent souvent accès à une porte (WC, cave).
 6. Portes et fenêtres : pour chaque niveau, chaque ouverture dessinée (porte = arc d'ouverture ; fenêtre = traits fins dans le mur extérieur ; porte-fenêtre = fenêtre jusqu'au sol, souvent vers le jardin ou la terrasse ; porte d'entrée ; porte de garage), avec le milieu de l'ouverture posé sur l'axe du mur, sa largeur (porte ≈ 0,8 à 0,9 m) et son type. Une porte entre deux pièces ne compte qu'une fois.
+   Pour chaque porte, regarde où commence son arc (le côté des charnières) et quelles deux pièces elle relie : pose-la exactement dans le mur qui sépare ces deux pièces, à l'endroit dessiné (pas dans un autre mur de la pièce). Une porte de WC ou de réduit peut s'ouvrir sur un palier ou face à l'escalier.
 Cotes : « 4,20 » ou « 420 » (cm) ; sinon l'échelle ; sinon estime (porte ≈ 0,9 m, escalier ≈ 1 m de large) et mets cotes_lues à false.
 Les noms néerlandais se traduisent (keuken → Cuisine, woonkamer → Séjour, slaapkamer → Chambre, badkamer → Salle de bain, inkom → Hall d'entrée, berging → Rangement, kelder → Cave).
 Ignore les meubles et le cartouche. Les terrasses et jardins dessinés ont le type exterieur. Les nombres belges utilisent la virgule décimale. N'invente pas de pièce.
@@ -182,7 +184,8 @@ Deno.serve(async req => {
       max_tokens: 20000 /* au-delà de ~21 000, le SDK refuse un appel sans streaming */,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      // une photo à la fois : on peut lire plus attentivement (Supabase coupe à 150 s, pas d'effort « high » avec plusieurs photos)
+      output_config: { effort: photos.length === 1 ? "high" : "medium", format: { type: "json_schema", schema: SCHEMA } },
       system: CONSIGNE,
       messages: [{
         role: "user",

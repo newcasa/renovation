@@ -825,6 +825,16 @@ export function transformerNiveau(m, e, f, k = 1) {
 }
 /* la photo posée sur le plan : la meilleure similitude (tourner, agrandir, déplacer, sans miroir) qui envoie
    les coins vus sur la photo sur les coins du plan. Rend les 4 coins de la photo dans le repère du plan, et l'écart moyen (m). */
+/* de quel côté de la photo se trouve la rue (le devant du plan), d'après les coins calés */
+export function coteRuePhoto(paires, W, H) {
+  if (!paires || paires.length < 2) return null; W = W || 1; H = H || 1;
+  const Z = paires.map(p => [p[0], p[1]]), Q = paires.map(p => [p[2] * W, -p[3] * H]), n = Z.length;
+  const mz = [Z.reduce((t, z) => t + z[0], 0) / n, Z.reduce((t, z) => t + z[1], 0) / n], mq = [Q.reduce((t, q) => t + q[0], 0) / n, Q.reduce((t, q) => t + q[1], 0) / n];
+  let ar = 0, ai = 0; Z.forEach((z, k) => { const zx = z[0] - mz[0], zy = z[1] - mz[1], qx = Q[k][0] - mq[0], qy = Q[k][1] - mq[1]; ar += zx * qx + zy * qy; ai += zy * qx - zx * qy; });
+  /* le devant du plan (0, -1) ramené sur la photo : on tourne de -θ */
+  const th = Math.atan2(ai, ar), ux = Math.sin(-th), uy = -Math.cos(-th); // (0,-1) tourné de -θ
+  return Math.abs(ux) > Math.abs(uy) ? (ux > 0 ? "droite" : "gauche") : (uy > 0 ? "haut" : "bas");
+}
 export function calerPhoto(paires, W, H) {
   if (!paires || paires.length < 2 || !(W > 0 && H > 0)) return null;
   const Z = paires.map(p => [p[0], p[1]]), Q = paires.map(p => [p[2] * W, -p[3] * H]), n = Z.length;
@@ -1476,7 +1486,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080430")
+  import("./vendor/three-valou.min.js?v=202612080500")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {

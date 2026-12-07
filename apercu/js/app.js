@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612080430";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080430";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080430";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080430";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612080430";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080430";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080430";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080430";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau } from "./maison3d.js?v=202612080430";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080430";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080430";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612080500";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080500";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080500";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080500";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612080500";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080500";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080500";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080500";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612080500";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080500";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080500";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1421,19 +1421,46 @@ function appliquerPlan(m, lu) {
 const COTE_QUARTS = { bas: 0, gauche: 1, haut: 2, droite: 3 };
 const QUARTS = ["", "d'un quart de tour", "d'un demi-tour", "de trois quarts de tour"];
 function orienterParEcritures(m, niveaux) {
-  const L = niveaux.filter(n => n.fixe && COTE_QUARTS[n.rue] != null);
-  const sur = L.filter(n => String(n.indice || "").trim()), ref = sur.find(n => +n.etage === 0) || sur[0];
-  const fixes = new Set(sur.map(n => +n.etage)), dits = [];
+  const choix = m.planPhotoRue || {}, L = niveaux.filter(n => n.fixe && COTE_QUARTS[n.rue] != null);
+  /* le vrai côté de la rue sur la photo : choisi sous la photo, sinon prouvé par une écriture */
+  const vrai = n => (COTE_QUARTS[choix[n.photo]] != null ? choix[n.photo] : String(n.indice || "").trim() ? n.rue : null);
+  const surs = L.filter(vrai), ref = surs.find(n => +n.etage === 0) || surs[0];
+  const fixes = new Set(), dits = [];
   if (!ref) return { fixes, dits };
   const deRef = +ref.etage === 0 ? "du rez" : +ref.etage < 0 ? "du sous-sol" : `de l'étage ${ref.etage}`;
-  L.filter(n => !fixes.has(+n.etage)).forEach(n => {
-    const e = +n.etage, k = ((COTE_QUARTS[n.rue] - COTE_QUARTS[ref.rue]) % 4 + 4) % 4;
+  L.forEach(n => {
+    const e = +n.etage, T = vrai(n) || vrai(ref), k = ((COTE_QUARTS[n.rue] - COTE_QUARTS[T]) % 4 + 4) % 4;
     fixes.add(e);
     if (!k) return;
     for (let i = 0; i < k; i++) { const b = boiteNiveau(m, e); if (b) transformerNiveau(m, e, quartDeTour(b)); }
-    dits.push(`${NOM_NIV(e)} a été tourné ${QUARTS[k]} : sa photo est prise dans le même sens que celle ${deRef} (« ${String(ref.indice).slice(0, 40)} »)`);
+    dits.push(COTE_QUARTS[choix[n.photo]] != null ? `${NOM_NIV(e)} a été tourné ${QUARTS[k]} : la rue est du côté choisi sous sa photo`
+      : vrai(n) ? `${NOM_NIV(e)} a été tourné ${QUARTS[k]} d'après l'écriture « ${String(n.indice).slice(0, 40)} »`
+      : `${NOM_NIV(e)} a été tourné ${QUARTS[k]} : sa photo est prise dans le même sens que celle ${deRef}`);
   });
   return { fixes, dits };
+}
+/* le côté de la rue changé sous une photo déjà lue : son étage tourne tout de suite (sans relire) */
+/* les photos sans choix à elles sont supposées prises dans le même sens (même dossier) */
+async function tournerSelonRue(m, id) {
+  const choix = m.planPhotoRue || {}, T = choix[id];
+  if (COTE_QUARTS[T] == null || !Object.values(m.planFonds || {}).some(f => f.photo === id)) return null;
+  const dits = []; let total = 0;
+  for (const [cle, f] of Object.entries(m.planFonds || {})) {
+    const cible = f.photo === id ? T : COTE_QUARTS[choix[f.photo]] == null ? T : null; if (!cible) continue;
+    const e = +cle, ph = photosDe(m).find(p => p.id === f.photo);
+    let W = 1, H = 1; try { const b = await createImageBitmap(ph.blob); W = b.width; H = b.height; } catch (err) { /* proportions inconnues */ }
+    const S = coteRuePhoto(f.paires, W, H), k = ((COTE_QUARTS[S] - COTE_QUARTS[cible]) % 4 + 4) % 4;
+    if (!k) continue;
+    for (let i = 0; i < k; i++) { const b = boiteNiveau(m, e); if (b) transformerNiveau(m, e, quartDeTour(b)); }
+    total += k;
+    dits.push(f.photo === id ? `${NOM_NIV(e)} a été tourné ${QUARTS[k]} : la rue est du côté choisi sous sa photo` : `${NOM_NIV(e)} a été tourné ${QUARTS[k]} : sa photo est prise dans le même sens`);
+  }
+  if (!total) return 0;
+  /* puis les étages sont recalés l'un sur l'autre par l'escalier, sans les tourner */
+  const c = calerEtages(m, new Set(Object.keys(m.planFonds || {}).map(Number)));
+  m.planLu = m.planLu || { date: Date.now(), cotes: false, doutes: [] };
+  m.planLu.cale = [...dits, ...c];
+  return total;
 }
 function posEscalier(m, e) {
   const moy = L => [L.reduce((a, q) => a + q[0], 0) / L.length, L.reduce((a, q) => a + q[1], 0) / L.length];
@@ -1503,6 +1530,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   return { k, E };
 }
 /* ---------- la maison en 3D (après la photo du plan) ---------- */
+const RUE_PHOTO = [["", "Rue ?"], ["bas", "Rue en bas"], ["gauche", "Rue à gauche"], ["haut", "Rue en haut"], ["droite", "Rue à droite"]];
 const ETAGES_PHOTO = [["", "Étage ?"], ["-1", "Sous-sol"], ["0", "Rez"], ["1", "Étage 1"], ["2", "Étage 2"], ["3", "Étage 3"], ["x", "Façade, coupe"]];
 let v3d = null;
 function ecran3D(m) {
@@ -1519,11 +1547,11 @@ function ecran3D(m) {
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
     <h1>🧊 La maison en 3D</h1>
     <section class="carte v3d-plan">
-      <div class="v3d-plan-l">${plans.map(p => `<span class="v3d-ph"><button class="x v3d-x" data-action="plan-suppr" data-id="${p.id}" aria-label="Retirer cette photo du plan">✕</button><a href="${p.url}" target="_blank" rel="noopener" class="v3d-vign"><img src="${p.url}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📐',className:'v3d-vign-x'}))"></a><select class="v3d-ph-e" data-plan-etage="${p.id}" aria-label="Étage de cette photo">${ETAGES_PHOTO.map(([v, t]) => `<option value="${v}" ${String((m.planPhotoEtage || {})[p.id] ?? "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></span>`).join("")}
+      <div class="v3d-plan-l">${plans.map(p => `<span class="v3d-ph"><button class="x v3d-x" data-action="plan-suppr" data-id="${p.id}" aria-label="Retirer cette photo du plan">✕</button><a href="${p.url}" target="_blank" rel="noopener" class="v3d-vign"><img src="${p.url}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📐',className:'v3d-vign-x'}))"></a><select class="v3d-ph-e" data-plan-etage="${p.id}" aria-label="Étage de cette photo">${ETAGES_PHOTO.map(([v, t]) => `<option value="${v}" ${String((m.planPhotoEtage || {})[p.id] ?? "") === v ? "selected" : ""}>${t}</option>`).join("")}</select><select class="v3d-ph-e" data-plan-rue="${p.id}" aria-label="Côté de la rue sur cette photo">${RUE_PHOTO.map(([v, t]) => `<option value="${v}" ${String((m.planPhotoRue || {})[p.id] ?? "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></span>`).join("")}
         <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📷 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
         <label class="btn sec v3d-btn-plan">🖼️ Choisir dans la galerie<input type="file" accept="image/*" multiple data-plan-photo hidden></label>
         ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? `⏳ Lecture du plan…${(planEtat[m.id] || {}).tot ? ` ${planEtat[m.id].fait}/${planEtat[m.id].tot}` : ""}` : (() => { const EP = m.planPhotoEtage || {}, L = plans.slice(-10), a = L.filter(p => String(EP[p.id] ?? "") !== "x").length || L.length; return a > 1 ? (L.some(p => EP[p.id] != null) ? `🔍 Lire les ${a} photos` : `🔍 Lire les ${a} photos ensemble`) : "🔍 Lire le plan"; })()}</button>` : ""}</div>
-      ${plans.length ? `<p class="mu petit-t v3d-ph-aide">Sous chaque photo, choisis l'étage : chaque étage est lu à part, puis les étages sont calés l'un sur l'autre par l'escalier.</p>` : ""}
+      ${plans.length ? `<p class="mu petit-t v3d-ph-aide">Sous chaque photo, choisis l'étage et le côté de la rue sur la photo : chaque étage est lu à part, puis tourné dans le bon sens.</p>` : ""}
       ${(() => { const E = planEtat[m.id] || {};
         if (E.erreur) return `<p class="alerte-mini">Lecture impossible : ${esc(E.erreur)}. La 3D reste construite avec les pièces encodées.</p>`;
         if (m.planLu) return `${E.partiel ? `<p class="alerte-mini">${esc(E.partiel)}</p>` : ""}<p class="v3d-ok">✓ Plan lu${m.planLu.cotes ? "" : " · dimensions estimées (pas de cotes lisibles)"}</p>${(m.planLu.cale || []).map(x => `<p class="v3d-ok">🧭 ${esc(x)}</p>`).join("")}${E.echelle ? `<p class="v3d-ok">${esc(E.echelle)}</p>` : ""}${m.planLu.doutes.length ? `<p class="mu petit-t">À vérifier : ${esc(m.planLu.doutes.join(" ; "))}</p>` : ""}`;
@@ -3744,6 +3772,15 @@ document.addEventListener("change", e => {
   const P = m.planPhotoEtage = m.planPhotoEtage || {};
   if (e.target.value === "") delete P[e.target.dataset.planEtage]; else P[e.target.dataset.planEtage] = e.target.value;
   sauver(); afficher();
+});
+/* côté de la rue sur une photo du plan */
+document.addEventListener("change", e => {
+  if (!e.target.matches || !e.target.matches("[data-plan-rue]")) return;
+  const m = maisonCourante(); if (!m) return;
+  const P = m.planPhotoRue = m.planPhotoRue || {}, id = e.target.dataset.planRue;
+  if (e.target.value === "") delete P[id]; else P[id] = e.target.value;
+  sauver();
+  tournerSelonRue(m, id).then(k => { if (k) sauver(); afficher(); });
 });
 /* photo du plan (écran 3D) */
 document.addEventListener("change", e => {
