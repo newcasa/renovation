@@ -1205,6 +1205,12 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       CHAMPS.slice(1).forEach((k, i) => { const v = o.autres[i]; if (v === undefined) return; if (v === null) delete ed.m[k]; else ed.m[k] = JSON.parse(JSON.stringify(v)); });
       etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
     },
+    /* l'escalier choisi monte dans l'autre sens (le départ devient l'arrivée) */
+    inverserEscalier() {
+      const s = etat.sel; if (!ed || !s || s.k !== "esc" || !s.src || s.src.piece) return;
+      const x = ((ed.m.planEscaliers || {})[s.src.e] || [])[s.src.i]; if (!x || !x.ligne) return;
+      avantModif(); x.ligne.reverse(); refaire(); ed.sauver(); dessiner(); signaler();
+    },
     /* un étage lu avec la façade du mauvais côté : on le tourne d'un quart de tour (tout ce qui est dessus suit) */
     tourner() {
       if (!ed || etat.niveau === "tout") return; const n = niveauCourant(); if (!n) return; const e = n.e;
@@ -1486,7 +1492,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080500")
+  import("./vendor/three-valou.min.js?v=202612080530")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {

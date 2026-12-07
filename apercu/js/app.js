@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612080500";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080500";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080500";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080500";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612080500";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080500";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080500";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080500";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612080500";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080500";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080500";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612080530";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080530";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080530";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080530";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612080530";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080530";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080530";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080530";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612080530";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080530";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080530";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1568,7 +1568,7 @@ function ecran3D(m) {
     <section class="carte v3d-boite">
       <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button>${m.planFonds && Object.keys(m.planFonds).length ? `<button class="v3d-n" data-action="v3d-fond">🖼️ Plan en fond</button>` : ""}<button class="v3d-n" data-action="v3d-promenade">🚶 Se promener</button><button class="v3d-n" data-action="v3d-modifier">✏️ Modifier</button></div>
       <canvas id="c3d" aria-label="Maison en 3D : glissez pour tourner"></canvas>
-      <div class="v3d-edit" id="v3d-edit" hidden><div class="v3d-outils" id="v3d-outils" hidden><button class="v3d-n on" data-action="v3d-outil" data-o="deplacer">↔️ Déplacer</button><button class="v3d-n" data-action="v3d-outil" data-o="couper">✂️ Couper</button><button class="v3d-n" data-action="v3d-outil" data-o="pivoter">🔄 Pivoter</button></div><button class="v3d-n" id="v3d-ajout" data-action="v3d-outil" data-o="ajouter">➕ Ajouter un mur</button><button class="v3d-n" id="v3d-porte" data-action="v3d-outil" data-o="porte">🚪 Ajouter une porte</button><button class="v3d-n" id="v3d-fen" data-action="v3d-outil" data-o="fenetre">🪟 Ajouter une fenêtre</button><div class="v3d-mesures" id="v3d-mesures" style="display:none"><label>Longueur <input type="text" id="v3d-long" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-haut" inputmode="decimal" autocomplete="off" placeholder="plafond"> m</label><label>Épaisseur <input type="text" id="v3d-ep" inputmode="decimal" autocomplete="off" placeholder="10"> cm</label><button class="btn" data-action="v3d-creer">✓ Créer</button></div><div class="v3d-mesures" id="v3d-ouvmes" style="display:none"><label>Largeur <input type="text" id="v3d-ol" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-oh" inputmode="decimal" autocomplete="off"> m</label><label id="v3d-ob-l">Allège <input type="text" id="v3d-ob" inputmode="decimal" autocomplete="off"> m</label></div><button class="btn sec" data-action="v3d-tourner" id="v3d-tourner">🔄 Tourner l'étage</button><button class="btn sec" data-action="v3d-suppr" disabled>🗑️ Supprimer</button><button class="btn sec" data-action="v3d-annuler" disabled>↩️ Retour</button><button class="btn sec" data-action="v3d-raz" disabled>🧹 RAZ</button><button class="btn" data-action="v3d-fini">✓ Terminé</button></div>
+      <div class="v3d-edit" id="v3d-edit" hidden><div class="v3d-outils" id="v3d-outils" hidden><button class="v3d-n on" data-action="v3d-outil" data-o="deplacer">↔️ Déplacer</button><button class="v3d-n" data-action="v3d-outil" data-o="couper">✂️ Couper</button><button class="v3d-n" data-action="v3d-outil" data-o="pivoter">🔄 Pivoter</button></div><button class="v3d-n" id="v3d-ajout" data-action="v3d-outil" data-o="ajouter">➕ Ajouter un mur</button><button class="v3d-n" id="v3d-porte" data-action="v3d-outil" data-o="porte">🚪 Ajouter une porte</button><button class="v3d-n" id="v3d-fen" data-action="v3d-outil" data-o="fenetre">🪟 Ajouter une fenêtre</button><div class="v3d-mesures" id="v3d-mesures" style="display:none"><label>Longueur <input type="text" id="v3d-long" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-haut" inputmode="decimal" autocomplete="off" placeholder="plafond"> m</label><label>Épaisseur <input type="text" id="v3d-ep" inputmode="decimal" autocomplete="off" placeholder="10"> cm</label><button class="btn" data-action="v3d-creer">✓ Créer</button></div><div class="v3d-mesures" id="v3d-ouvmes" style="display:none"><label>Largeur <input type="text" id="v3d-ol" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-oh" inputmode="decimal" autocomplete="off"> m</label><label id="v3d-ob-l">Allège <input type="text" id="v3d-ob" inputmode="decimal" autocomplete="off"> m</label></div><button class="btn sec" data-action="v3d-inverser" id="v3d-inverser" style="display:none">⇅ Inverser la montée</button><button class="btn sec" data-action="v3d-tourner" id="v3d-tourner">🔄 Tourner l'étage</button><button class="btn sec" data-action="v3d-suppr" disabled>🗑️ Supprimer</button><button class="btn sec" data-action="v3d-annuler" disabled>↩️ Retour</button><button class="btn sec" data-action="v3d-raz" disabled>🧹 RAZ</button><button class="btn" data-action="v3d-fini">✓ Terminé</button></div>
       <p class="v3d-info" id="v3d-info">👆 Glissez pour tourner · molette ou deux doigts pour zoomer · touchez deux fois un endroit pour zoomer dessus</p>
     </section>
   </main>`;
@@ -1635,7 +1635,7 @@ function majBoutons3D(et) {
   }
   document.getElementById("v3d-porte")?.classList.toggle("on", et.outil === "porte");
   document.getElementById("v3d-fen")?.classList.toggle("on", et.outil === "fenetre");
-  if (ed) { ed.hidden = et.mode !== "edition" && !(prom && v3d && v3d.disponible); ed.querySelector('[data-action="v3d-fini"]').style.display = prom ? "none" : ""; ed.querySelector('[data-action="v3d-suppr"]').disabled = !et.sel; ed.querySelector('[data-action="v3d-annuler"]').disabled = !(v3d && v3d.peutAnnuler); ed.querySelector('[data-action="v3d-raz"]').disabled = !(v3d && v3d.peutRaz); const tn = document.getElementById("v3d-tourner"); if (tn) tn.style.display = prom || et.niveau === "tout" ? "none" : ""; }
+  if (ed) { ed.hidden = et.mode !== "edition" && !(prom && v3d && v3d.disponible); ed.querySelector('[data-action="v3d-fini"]').style.display = prom ? "none" : ""; ed.querySelector('[data-action="v3d-suppr"]').disabled = !et.sel; ed.querySelector('[data-action="v3d-annuler"]').disabled = !(v3d && v3d.peutAnnuler); ed.querySelector('[data-action="v3d-raz"]').disabled = !(v3d && v3d.peutRaz); const tn = document.getElementById("v3d-tourner"); if (tn) tn.style.display = prom || et.niveau === "tout" ? "none" : ""; const iv = document.getElementById("v3d-inverser"); if (iv) iv.style.display = et.sel && et.sel.k === "esc" && et.sel.src && !et.sel.src.piece ? "" : "none"; }
   infoParDefaut3D(et);
 }
 function init3D() {
@@ -3346,6 +3346,7 @@ document.addEventListener("click", e => {
   if (a === "v3d-outil" && v3d) { v3d.outil(el.dataset.o); return; }
   if (a === "v3d-suppr" && v3d) { v3d.supprimer(); return; }
   if (a === "v3d-tourner" && v3d) { v3d.tourner(); return; }
+  if (a === "v3d-inverser" && v3d) { v3d.inverserEscalier(); return; }
   if (a === "v3d-echelle" && m) {
     const k = document.getElementById("v3d-ech-m")?.value, v = parseFloat(String(document.getElementById("v3d-ech-v")?.value || "").replace(",", "."));
     const it = document.documentElement.lang === "it";
