@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612071015";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071015";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071015";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071015";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612071015";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071015";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071015";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071015";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612071015";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071015";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071015";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612071100";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612071100";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612071100";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612071100";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612071100";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612071100";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612071100";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612071100";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612071100";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612071100";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612071100";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1287,12 +1287,57 @@ function blocANePasOublier(m) {
 
 /* ---------- lecture de la photo du plan (fonction Supabase lire-plan, même clé que le questionnaire) ---------- */
 const planEtat = {}; // par maison : { en: true } pendant la lecture, { erreur } ou { ok, doutes }
+/* Beaucoup de photos en un seul envoi = une très longue lecture (Supabase coupe à 150 s).
+   À partir de 3 photos, chaque photo est lue à part, toutes en même temps, puis les niveaux sont rassemblés :
+   l'attente est celle d'une seule photo. */
+async function lirePlanDossier(fichiers, progres) {
+  const F = fichiers.slice(0, 10);
+  if (F.length <= 2) return lirePlan(F);
+  let fait = 0;
+  const une = async f => { let e1;
+    for (let essai = 0; essai < 2; essai++) {
+      try { return await lirePlan([f]); }
+      catch (e) { e1 = e; if (!/trop de demandes|indisponible/.test(e.message || "")) break; await new Promise(r => setTimeout(r, 4000 + Math.random() * 4000)); }
+    }
+    throw e1; };
+  const R = await Promise.all(F.map(f => une(f).then(lu => ({ lu }), erreur => ({ erreur })).finally(() => progres && progres(++fait, F.length))));
+  const ok = R.filter(r => r.lu).map(r => r.lu);
+  if (!ok.length) throw R[0].erreur;
+  const lu = fusionnerLectures(ok);
+  const rates = R.length - ok.length;
+  if (rates) lu.partiel = `${ok.length} photos lues sur ${R.length} (${rates} sans réponse : réessayez pour les compléter)`;
+  return lu;
+}
+/* rassemble les lectures photo par photo : un niveau par étage (la vue la plus complète), dimensions les plus grandes */
+function fusionnerLectures(L) {
+  const ok = L.filter(lu => lu && lu.lisible);
+  if (!ok.length) return { lisible: false };
+  const noms = n => new Set((n.pieces || []).map(p => String(p.nom || "").toLowerCase()));
+  const parEtage = {};
+  ok.flatMap(lu => lu.niveaux || []).filter(n => (n.pieces || []).length).forEach(n => {
+    let e = +n.etage || 0;
+    const deja = parEtage[e];
+    if (deja) {
+      /* deux vues différentes lues au même étage (titre illisible) : celle avec des chambres monte d'un étage */
+      const a = noms(deja), b = noms(n), communs = [...b].filter(x => a.has(x)).length;
+      if (communs < Math.min(a.size, b.size) / 2 && e >= 0) {
+        const ch = x => (x.pieces || []).some(p => /chambre|sdb|bain/i.test(p.nom + " " + p.type));
+        if (ch(n) && !ch(deja) && !parEtage[e + 1]) { parEtage[e + 1] = { ...n, etage: e + 1 }; return; }
+        if (ch(deja) && !ch(n) && !parEtage[e + 1]) { parEtage[e + 1] = { ...deja, etage: e + 1 }; parEtage[e] = n; return; }
+      }
+      if ((n.pieces || []).length <= (deja.pieces || []).length) return;
+    }
+    parEtage[e] = { ...n, etage: e };
+  });
+  const max = k => Math.max(0, ...ok.map(l => +l[k] || 0)) || null;
+  return { lisible: true, cotes_lues: ok.some(l => l.cotes_lues), largeur: max("largeur"), profondeur: max("profondeur"), niveaux: Object.values(parEtage), doutes: [...new Set(ok.flatMap(l => l.doutes || []))] };
+}
 async function lirePlan(fichiers) {
   const cfg = await configServeur();
   if (!cfg) throw new Error("serveur non configuré");
   const h = { apikey: cfg.key, "Content-Type": "application/json" };
   if (!/^sb_/.test(cfg.key)) h.Authorization = "Bearer " + cfg.key;
-  const photos = await Promise.all(fichiers.slice(0, 10).map(f => photoEnBase64(f, fichiers.length > 4 ? 1700 : 2000, 0.8))); // dossier léger : jusqu'à 10 photos en un envoi
+  const photos = await Promise.all(fichiers.slice(0, 10).map(f => photoEnBase64(f, fichiers.length > 4 ? 1700 : 2000, 0.8)));
   const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), 150000), t0 = Date.now();
   try {
     let r;
@@ -1349,7 +1394,7 @@ function ecran3D(m) {
       <div class="v3d-plan-l">${plans.map(p => `<span class="v3d-ph"><button class="x v3d-x" data-action="plan-suppr" data-id="${p.id}" aria-label="Retirer cette photo du plan">✕</button><a href="${p.url}" target="_blank" rel="noopener" class="v3d-vign"><img src="${p.url}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📐',className:'v3d-vign-x'}))"></a></span>`).join("")}
         <label class="btn ${plans.length ? "sec" : ""} v3d-btn-plan">📷 ${plans.length ? "Autre photo du plan" : "Photo du plan"}<input type="file" accept="image/*" capture="environment" multiple data-plan-photo hidden></label>
         <label class="btn sec v3d-btn-plan">🖼️ Choisir dans la galerie<input type="file" accept="image/*" multiple data-plan-photo hidden></label>
-        ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? "⏳ Lecture du plan…" : plans.length > 1 ? `🔍 Lire les ${Math.min(plans.length, 10)} photos ensemble` : "🔍 Lire le plan"}</button>` : ""}</div>
+        ${plans.length ? `<button class="btn" data-action="lire-plan" ${(planEtat[m.id] || {}).en ? "disabled" : ""}>${(planEtat[m.id] || {}).en ? `⏳ Lecture du plan…${(planEtat[m.id] || {}).tot ? ` ${planEtat[m.id].fait}/${planEtat[m.id].tot}` : ""}` : plans.length > 1 ? `🔍 Lire les ${Math.min(plans.length, 10)} photos ensemble` : "🔍 Lire le plan"}</button>` : ""}</div>
       ${(() => { const E = planEtat[m.id] || {};
         if (E.erreur) return `<p class="alerte-mini">Lecture impossible : ${esc(E.erreur)}. La 3D reste construite avec les pièces encodées.</p>`;
         if (m.planLu) return `${E.partiel ? `<p class="alerte-mini">${esc(E.partiel)}</p>` : ""}<p class="v3d-ok">✓ Plan lu${m.planLu.cotes ? "" : " · dimensions estimées (pas de cotes lisibles)"}</p>${m.planLu.doutes.length ? `<p class="mu petit-t">À vérifier : ${esc(m.planLu.doutes.join(" ; "))}</p>` : ""}`;
@@ -3018,8 +3063,9 @@ document.addEventListener("click", e => {
     const F = photosDe(m).filter(p => p.nomPiece === "Plan").slice(-10).map(p => p.blob);
     if (!F.length) return;
     planEtat[m.id] = { en: true }; afficher();
-    lirePlan(F).catch(e => { if (e.maxPhotos && F.length > e.maxPhotos) { planEtat[m.id] = { en: true, partiel: `${e.maxPhotos} photos lues sur ${F.length} (Supabase en accepte ${e.maxPhotos} : recolle le dernier index.ts pour toutes les envoyer)` }; return lirePlan(F.slice(-e.maxPhotos)); } throw e; })
-      .then(lu => { appliquerPlan(m, lu); sauver(); planEtat[m.id] = { ok: true, partiel: (planEtat[m.id] || {}).partiel }; })
+    const progres = (fait, tot) => { if (!(planEtat[m.id] || {}).en) return; planEtat[m.id] = { ...planEtat[m.id], fait, tot }; const b = document.querySelector('[data-action="lire-plan"]'); if (b) b.textContent = `⏳ Lecture du plan… ${fait}/${tot}`; };
+    lirePlanDossier(F, progres).catch(e => { if (e.maxPhotos && F.length > e.maxPhotos) { planEtat[m.id] = { en: true, partiel: `${e.maxPhotos} photos lues sur ${F.length} (Supabase en accepte ${e.maxPhotos} : recolle le dernier index.ts pour toutes les envoyer)` }; return lirePlan(F.slice(-e.maxPhotos)); } throw e; })
+      .then(lu => { appliquerPlan(m, lu); sauver(); planEtat[m.id] = { ok: true, partiel: lu.partiel || (planEtat[m.id] || {}).partiel }; })
       .catch(e => { planEtat[m.id] = { erreur: e.message || "erreur" }; })
       .finally(() => afficher());
     return;
