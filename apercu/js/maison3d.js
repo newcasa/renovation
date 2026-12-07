@@ -126,7 +126,9 @@ export function modeleMaison(m, outils) {
     const ouvertures = ((m.planOuvertures || {})[e] || []).map((o, i) => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)), i, ...(o.h > 0 ? { h: +o.h } : {}), ...(o.b >= 0 && o.b !== null && o.b !== "" ? { b: +o.b } : {}) }));
     const mursOuverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
     const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).map(s => { const q = s.slice(0, 4).map(Number); q.push(Array.isArray(s[4]) && s[4].length ? s[4].map(c => [+c[0], +c[1]]) : null); q.ep = +s[5] >= 0.02 ? +s[5] : 0.1; return q; });
-    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts, ajouts });
+    /* la photo du plan de ce niveau, calée par les coins du contour (repère du plan ↔ fraction de la photo) */
+    const F = (m.planFonds || {})[e], fond = F && F.photo && (F.paires || []).length >= 2 ? { photo: F.photo, paires: F.paires.map(p => p.map(Number)) } : null;
+    niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts, ajouts, fond });
   }
   /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
   const centre = x => { const q = x.ligne; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
@@ -680,6 +682,23 @@ function renduWebGL(T, canvas, mod, etat) {
     camO.position.set(cible.x + d * cp * Math.sin(etat.yaw), cible.y + d * sp, cible.z + d * cp * Math.cos(etat.yaw));
     camO.up.set(0, 1, 0); camO.lookAt(cible); camO.updateProjectionMatrix(); camO.updateMatrixWorld();
   }
+  /* la photo du plan sous le niveau affiché (un seul niveau), à moitié transparente */
+  let fondMesh = null, cleFond = "";
+  function fond() {
+    const n = etat.fond && etat.niveau !== "tout" && etat.mode !== "promenade" ? mod().niveaux.find(v => v.e === etat.niveau) : null;
+    const img = n && n.fond && etat.images && etat.images.get(n.fond.photo);
+    const C = img && img.naturalWidth ? calerPhoto(n.fond.paires, img.naturalWidth, img.naturalHeight) : null;
+    const k = C ? JSON.stringify([n.fond.photo, C.coins]) : "";
+    if (k === cleFond) return; cleFond = k;
+    if (fondMesh) { scene.remove(fondMesh); fondMesh.geometry.dispose(); fondMesh.material.map.dispose(); fondMesh.material.dispose(); fondMesh = null; }
+    if (!C) return;
+    const tex = new T.Texture(img); tex.colorSpace = T.SRGBColorSpace; tex.needsUpdate = true;
+    const g = new T.BufferGeometry(), P = C.coins.map(([x, y]) => W3([x, y, 0.03]));
+    g.setAttribute("position", new T.Float32BufferAttribute([...P[0], ...P[1], ...P[2], ...P[0], ...P[2], ...P[3]], 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0], 2));
+    fondMesh = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.6, depthWrite: false, side: T.DoubleSide }));
+    fondMesh.renderOrder = 1; scene.add(fondMesh);
+  }
   function versEcran(p) { const v = new T.Vector3(...W3(p)).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }
   /* les mesures : un trait orange et une étiquette au milieu de chaque longueur */
   function cotes() {
@@ -719,12 +738,13 @@ function renduWebGL(T, canvas, mod, etat) {
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
     if (r.width !== W || r.height !== H) { W = r.width; H = r.height; renderer.setSize(W, H, false); calque.width = Math.round(W * dpr); calque.height = Math.round(H * dpr); }
-    construire(); placer(); renderer.render(scene, cam); noms(); cotes(); // les mesures par-dessus les noms
+    construire(); fond(); placer(); renderer.render(scene, cam); noms(); cotes(); // les mesures par-dessus les noms
   }
   function choisir(x, y) { const s = solSous(x, y); return s ? s.salle : null; }
   function liberer() {
     if (mort) return; mort = true;
     if (mesh) mesh.geometry.dispose(); if (lignes) lignes.geometry.dispose(); matF.dispose(); matL.dispose();
+    if (fondMesh) { fondMesh.geometry.dispose(); fondMesh.material.map.dispose(); fondMesh.material.dispose(); }
     renderer.dispose(); renderer.forceContextLoss();
   }
   return { dessiner, choisir, liberer, solSous, versPlan, toucher, ecran: (x, y, z = 0) => versEcran([x, y, z]) };
@@ -801,13 +821,28 @@ export function transformerNiveau(m, e, f, k = 1) {
   ((m.planOuvertures || {})[e] || []).forEach(o => { [o.x, o.y] = fq([o.x, o.y]); o.l = r3(o.l * k); });
   const seg = w => { const a = fq([w[0], w[1]]), b = fq([w[2], w[3]]); w.splice(0, 4, a[0], a[1], b[0], b[1]); };
   ((m.planMursAjoutes || {})[e] || []).forEach(seg); ((m.planMursOuverts || {})[e] || []).forEach(seg);
+  (((m.planFonds || {})[e] || {}).paires || []).forEach(p => { const q = fq([p[0], p[1]]); p[0] = q[0]; p[1] = q[1]; });
+}
+/* la photo posée sur le plan : la meilleure similitude (tourner, agrandir, déplacer, sans miroir) qui envoie
+   les coins vus sur la photo sur les coins du plan. Rend les 4 coins de la photo dans le repère du plan, et l'écart moyen (m). */
+export function calerPhoto(paires, W, H) {
+  if (!paires || paires.length < 2 || !(W > 0 && H > 0)) return null;
+  const Z = paires.map(p => [p[0], p[1]]), Q = paires.map(p => [p[2] * W, -p[3] * H]), n = Z.length;
+  const mz = [Z.reduce((t, z) => t + z[0], 0) / n, Z.reduce((t, z) => t + z[1], 0) / n], mq = [Q.reduce((t, q) => t + q[0], 0) / n, Q.reduce((t, q) => t + q[1], 0) / n];
+  let ar = 0, ai = 0, den = 0;
+  Z.forEach((z, k) => { const zx = z[0] - mz[0], zy = z[1] - mz[1], qx = Q[k][0] - mq[0], qy = Q[k][1] - mq[1]; ar += zx * qx + zy * qy; ai += zy * qx - zx * qy; den += qx * qx + qy * qy; });
+  if (!den) return null; ar /= den; ai /= den;
+  const t = ([x, y]) => [mz[0] + ar * (x - mq[0]) - ai * (y - mq[1]), mz[1] + ai * (x - mq[0]) + ar * (y - mq[1])];
+  const coins = [[0, 0], [W, 0], [W, -H], [0, -H]].map(t);
+  const ecart = Math.sqrt(Q.reduce((s, q, k) => { const p = t(q); return s + (p[0] - Z[k][0]) ** 2 + (p[1] - Z[k][1]) ** 2; }, 0) / n);
+  return { coins, ecart };
 }
 
 export function vue3D(canvas, modeleDepart, opts = {}) {
   if (vueActive) vueActive.liberer(); // une seule vue 3D à la fois (le téléphone limite le nombre de contextes WebGL)
   let modele = modeleDepart;
   const mod = () => modele;
-  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90, outil: "deplacer" };
+  const etat = { yaw: -0.65, pitch: 0.78, zoom: 1.15, niveau: opts.niveau ?? "tout", toit: !!opts.toit, choisie: null, mode: "maquette", sel: null, version: 0, pos: null, fov: 90, outil: "deplacer", fond: false, images: opts.images || null };
   let rendu = null, fini = false;
   /* une seule image par rafraîchissement d'écran, même si le doigt envoie plusieurs mouvements */
   let rafD = 0;
@@ -841,7 +876,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
 
   /* ----- modifier : murs, portes, fenêtres, escaliers ----- */
   const ed = opts.edition, pile = [];
-  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours", "planMursAjoutes", "planSalles"];
+  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours", "planMursAjoutes", "planSalles", "planFonds"];
   const instantane = () => JSON.stringify(CHAMPS.map(k => ed.m[k] ?? null));
   const remettre = s => JSON.parse(s).forEach((v, i) => { if (v === null) delete ed.m[CHAMPS[i]]; else ed.m[CHAMPS[i]] = v; });
   /* les pièces dont la forme a été changée à la main ont leurs m² recalculés (2 décimales) */
@@ -1441,7 +1476,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080400")
+  import("./vendor/three-valou.min.js?v=202612080430")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -1452,6 +1487,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       dessiner(); signaler();
     },
     dessus(v) { if (etat.mode !== "maquette") moi.mode("maquette"); if (v) { etat.avant = { yaw: etat.yaw, pitch: etat.pitch }; etat.yaw = 0; etat.pitch = Math.PI / 2 - 0.001; } else if (etat.avant) { etat.yaw = etat.avant.yaw; etat.pitch = etat.avant.pitch; } dessiner(); signaler(); },
+    /* la photo du plan en fond (un seul niveau à la fois) */
+    fond(v) { etat.fond = !!v; dessiner(); signaler(); },
     toit(v) { if (etat.mode !== "maquette") moi.mode("maquette"); etat.toit = v; if (v) etat.niveau = "tout"; dessiner(); signaler(); },
     /* maquette (tourner autour), promenade (à hauteur d'yeux), edition (vue de dessus, murs et ouvertures) */
     mode(nom) {

@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612080400";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080400";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080400";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080400";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612080400";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080400";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080400";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080400";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau } from "./maison3d.js?v=202612080400";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080400";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080400";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612080430";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080430";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080430";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080430";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612080430";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080430";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080430";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080430";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau } from "./maison3d.js?v=202612080430";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080430";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080430";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1290,17 +1290,20 @@ const planEtat = {}; // par maison : { en: true } pendant la lecture, { erreur }
 /* Beaucoup de photos en un seul envoi = une très longue lecture (Supabase coupe à 150 s).
    À partir de 3 photos, chaque photo est lue à part, toutes en même temps, puis les niveaux sont rassemblés :
    l'attente est celle d'une seule photo. */
-async function lirePlanDossier(fichiers, progres, etages = []) {
+async function lirePlanDossier(fichiers, progres, etages = [], ids = []) {
   const F = fichiers.slice(0, 10), E = etages.slice(0, 10), connus = E.some(e => e != null);
   if (F.length <= 2 && !connus) return lirePlan(F);
   let fait = 0;
   /* l'étage choisi sous la photo est imposé : le niveau le plus complet lu sur cette photo devient cet étage */
-  const fixer = (lu, e) => { if (e == null || !lu || !lu.lisible) return lu;
-    const n = (lu.niveaux || []).slice().sort((a, b) => (b.pieces || []).length - (a.pieces || []).length)[0];
-    return { ...lu, niveaux: n ? [{ ...n, etage: e, fixe: true, rue: lu.rue_photo, indice: lu.indice_rue }] : [] }; };
+  /* la vue principale de la photo garde le nom de sa photo et la place de ses coins sur la photo (pour la mettre en fond) */
+  const fixer = (lu, e, id) => { if (!lu || !lu.lisible) return lu;
+    const L = lu.niveaux || [], n = L.slice().sort((a, b) => (b.pieces || []).length - (a.pieces || []).length)[0];
+    const marque = n ? { ...n, photo: id || null, contourPhoto: lu.contour_photo || null } : null;
+    if (e == null) return { ...lu, niveaux: L.map(x => (x === n ? marque : x)) };
+    return { ...lu, niveaux: marque ? [{ ...marque, etage: e, fixe: true, rue: lu.rue_photo, indice: lu.indice_rue }] : [] }; };
   const une = async (f, i) => { let e1;
     for (let essai = 0; essai < 2; essai++) {
-      try { return fixer(await lirePlan([f], [E[i] ?? null]), E[i]); }
+      try { return fixer(await lirePlan([f], [E[i] ?? null]), E[i], ids[i]); }
       catch (e) { e1 = e; if (!/trop de demandes|indisponible/.test(e.message || "")) break; await new Promise(r => setTimeout(r, 4000 + Math.random() * 4000)); }
     }
     throw e1; };
@@ -1396,6 +1399,14 @@ function appliquerPlan(m, lu) {
   m.planOuvertures = {};
   (lu.niveaux || []).forEach(n => { const o = (n.ouvertures || []).filter(q => q && isFinite(q.x) && isFinite(q.y) && q.largeur > 0.3).map(q => ({ t: q.type, x: +q.x, y: +q.y, l: +q.largeur })); if (o.length) m.planOuvertures[+n.etage] = o; });
   m.planLu = { date: Date.now(), cotes: !!lu.cotes_lues, doutes: lu.doutes || [] };
+  /* la photo de chaque étage, calée par les coins de son contour */
+  m.planFonds = {};
+  (lu.niveaux || []).forEach(n => {
+    const c = (n.contour || []).filter(q => q && isFinite(q.x) && isFinite(q.y)), cp = n.contourPhoto || [];
+    if (n.photo && c.length >= 3 && cp.length === c.length && cp.every(q => q && isFinite(q.x) && isFinite(q.y)))
+      m.planFonds[+n.etage] = { photo: n.photo, paires: c.map((q, i) => [+q.x, +q.y, +cp[i].x, +cp[i].y]) };
+  });
+  if (!Object.keys(m.planFonds).length) delete m.planFonds;
   delete m.planEchelle;
   const or = orienterParEcritures(m, lu.niveaux || []);
   const cale = [...or.dits, ...calerEtages(m, or.fixes)]; if (cale.length) m.planLu.cale = cale;
@@ -1527,7 +1538,7 @@ function ecran3D(m) {
       <small class="mu">${String(mod.L).replace(".", ",")} × ${String(mod.P).replace(".", ",")} m · ${mod.nbEt ? `rez + ${mod.nbEt}` : "plain-pied"} · ${(m.pieces || []).length} pièces</small>
     </section>
     <section class="carte v3d-boite">
-      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button><button class="v3d-n" data-action="v3d-promenade">🚶 Se promener</button><button class="v3d-n" data-action="v3d-modifier">✏️ Modifier</button></div>
+      <div class="v3d-barre">${niv.map(([k, t]) => `<button class="v3d-n ${k === "tout" ? "on" : ""}" data-action="v3d-niveau" data-n="${k}">${t}</button>`).join("")}<button class="v3d-n" data-action="v3d-toit">🏠 Toit</button><button class="v3d-n" data-action="v3d-dessus">📐 Vue de dessus</button>${m.planFonds && Object.keys(m.planFonds).length ? `<button class="v3d-n" data-action="v3d-fond">🖼️ Plan en fond</button>` : ""}<button class="v3d-n" data-action="v3d-promenade">🚶 Se promener</button><button class="v3d-n" data-action="v3d-modifier">✏️ Modifier</button></div>
       <canvas id="c3d" aria-label="Maison en 3D : glissez pour tourner"></canvas>
       <div class="v3d-edit" id="v3d-edit" hidden><div class="v3d-outils" id="v3d-outils" hidden><button class="v3d-n on" data-action="v3d-outil" data-o="deplacer">↔️ Déplacer</button><button class="v3d-n" data-action="v3d-outil" data-o="couper">✂️ Couper</button><button class="v3d-n" data-action="v3d-outil" data-o="pivoter">🔄 Pivoter</button></div><button class="v3d-n" id="v3d-ajout" data-action="v3d-outil" data-o="ajouter">➕ Ajouter un mur</button><button class="v3d-n" id="v3d-porte" data-action="v3d-outil" data-o="porte">🚪 Ajouter une porte</button><button class="v3d-n" id="v3d-fen" data-action="v3d-outil" data-o="fenetre">🪟 Ajouter une fenêtre</button><div class="v3d-mesures" id="v3d-mesures" style="display:none"><label>Longueur <input type="text" id="v3d-long" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-haut" inputmode="decimal" autocomplete="off" placeholder="plafond"> m</label><label>Épaisseur <input type="text" id="v3d-ep" inputmode="decimal" autocomplete="off" placeholder="10"> cm</label><button class="btn" data-action="v3d-creer">✓ Créer</button></div><div class="v3d-mesures" id="v3d-ouvmes" style="display:none"><label>Largeur <input type="text" id="v3d-ol" inputmode="decimal" autocomplete="off"> m</label><label>Hauteur <input type="text" id="v3d-oh" inputmode="decimal" autocomplete="off"> m</label><label id="v3d-ob-l">Allège <input type="text" id="v3d-ob" inputmode="decimal" autocomplete="off"> m</label></div><button class="btn sec" data-action="v3d-tourner" id="v3d-tourner">🔄 Tourner l'étage</button><button class="btn sec" data-action="v3d-suppr" disabled>🗑️ Supprimer</button><button class="btn sec" data-action="v3d-annuler" disabled>↩️ Retour</button><button class="btn sec" data-action="v3d-raz" disabled>🧹 RAZ</button><button class="btn" data-action="v3d-fini">✓ Terminé</button></div>
       <p class="v3d-info" id="v3d-info">👆 Glissez pour tourner · molette ou deux doigts pour zoomer · touchez deux fois un endroit pour zoomer dessus</p>
@@ -1561,7 +1572,7 @@ function infoParDefaut3D(et) {
 function majBoutons3D(et) {
   document.querySelectorAll(".v3d-n[data-n]").forEach(b => b.classList.toggle("on", String(et.niveau) === b.dataset.n));
   const on = (a, v) => document.querySelector(`[data-action="${a}"]`)?.classList.toggle("on", !!v);
-  on("v3d-toit", et.toit); on("v3d-dessus", et.mode === "maquette" && et.pitch > 1.5); on("v3d-promenade", et.mode === "promenade"); on("v3d-modifier", et.mode === "edition");
+  on("v3d-toit", et.toit); on("v3d-fond", et.fond); on("v3d-dessus", et.mode === "maquette" && et.pitch > 1.5); on("v3d-promenade", et.mode === "promenade"); on("v3d-modifier", et.mode === "edition");
   const ed = document.getElementById("v3d-edit");
   const ou = document.getElementById("v3d-outils");
   const prom = et.mode === "promenade";
@@ -1602,7 +1613,12 @@ function majBoutons3D(et) {
 function init3D() {
   const c = document.getElementById("c3d"); if (!c) { v3d = null; return; }
   const m = maisonCourante(); if (!m) return;
+  /* les photos du plan, chargées pour être posées en fond */
+  const images = new Map();
+  photosDe(m).filter(p => p.nomPiece === "Plan" && (m.planFonds ? Object.values(m.planFonds).some(f => f.photo === p.id) : false)).forEach(p => {
+    const img = new Image(); img.onload = () => { images.set(p.id, img); if (v3d) v3d.dessiner(); }; img.src = p.url; });
   v3d = vue3D(c, modeleMaison(m, { chassisNombre }), {
+    images,
     surChoix: s => { if (!s) return infoParDefaut3D(v3d.etat); info3D(`${v3d.etat.mode === "promenade" ? "📍 " : ""}${s.nom}${s.sol ? ` · ${String(s.sol).replace(".", ",")} m²` : ""}`, s.aVerifier ? "⚠️ À vérifier" : ""); },
     surEtat: et => majBoutons3D(et),
     /* mode « Modifier » : les changements sont enregistrés dans la maison */
@@ -3277,14 +3293,14 @@ document.addEventListener("click", e => {
   if (a === "plan-suppr" && m) { supprimerPhoto(el.dataset.id).then(() => rechargerPhotos(m)); return; }
   if (a === "lire-plan" && m) {
     const EP = m.planPhotoEtage || {};
-    let P = photosDe(m).filter(p => p.nomPiece === "Plan").slice(-10).map(p => ({ blob: p.blob, e: String(EP[p.id] ?? "") }));
+    let P = photosDe(m).filter(p => p.nomPiece === "Plan").slice(-10).map(p => ({ id: p.id, blob: p.blob, e: String(EP[p.id] ?? "") }));
     /* façades et coupes ne sont pas relues quand des vues en plan sont là */
     if (P.some(x => x.e !== "x")) P = P.filter(x => x.e !== "x");
     const F = P.map(x => x.blob), ET = P.map(x => (x.e === "" || x.e === "x" ? null : +x.e));
     if (!F.length) return;
     planEtat[m.id] = { en: true }; afficher();
     const progres = (fait, tot) => { if (!(planEtat[m.id] || {}).en) return; planEtat[m.id] = { ...planEtat[m.id], fait, tot }; const b = document.querySelector('[data-action="lire-plan"]'); if (b) b.textContent = `⏳ Lecture du plan… ${fait}/${tot}`; };
-    lirePlanDossier(F, progres, ET).catch(e => { if (e.maxPhotos && F.length > e.maxPhotos) { planEtat[m.id] = { en: true, partiel: `${e.maxPhotos} photos lues sur ${F.length} (Supabase en accepte ${e.maxPhotos} : recolle le dernier index.ts pour toutes les envoyer)` }; return lirePlan(F.slice(-e.maxPhotos)); } throw e; })
+    lirePlanDossier(F, progres, ET, P.map(x => x.id)).catch(e => { if (e.maxPhotos && F.length > e.maxPhotos) { planEtat[m.id] = { en: true, partiel: `${e.maxPhotos} photos lues sur ${F.length} (Supabase en accepte ${e.maxPhotos} : recolle le dernier index.ts pour toutes les envoyer)` }; return lirePlan(F.slice(-e.maxPhotos)); } throw e; })
       .then(lu => { appliquerPlan(m, lu); sauver(); planEtat[m.id] = { ok: true, partiel: lu.partiel || (planEtat[m.id] || {}).partiel }; })
       .catch(e => { planEtat[m.id] = { erreur: e.message || "erreur" }; })
       .finally(() => afficher());
@@ -3315,6 +3331,16 @@ document.addEventListener("click", e => {
   if (a === "v3d-raz" && v3d) { if (confirm(document.documentElement.lang === "it" ? "Cancellare tutte le modifiche e tornare alla pianta letta?" : "Effacer toutes les modifications et revenir au plan lu ?")) v3d.raz(); return; }
   if (a === "v3d-creer") { creer3D(); return; }
   if (a === "v3d-fini" && v3d) { v3d.mode("maquette"); afficher(); return; }
+  if (a === "v3d-fond" && v3d && m) {
+    const on = !v3d.etat.fond; v3d.fond(on);
+    if (on) {
+      /* un seul étage, vu de dessus */
+      if (v3d.etat.toit) { v3d.toit(false); document.querySelector('[data-action="v3d-toit"]')?.classList.remove("on"); }
+      if (v3d.etat.niveau === "tout" || !(m.planFonds || {})[v3d.etat.niveau]) { const e = (m.planFonds || {})[0] ? 0 : +Object.keys(m.planFonds || {})[0]; v3d.niveau(e); document.querySelectorAll(".v3d-n[data-n]").forEach(x => x.classList.toggle("on", x.dataset.n === String(e))); }
+      const d = document.querySelector('[data-action="v3d-dessus"]'); if (d && !d.classList.contains("on")) { d.classList.add("on"); v3d.dessus(true); }
+    }
+    return;
+  }
   if (a === "v3d-toit" && v3d) { const on = !v3d.etat.toit; const d = document.querySelector('[data-action="v3d-dessus"].on'); if (on && d) { d.classList.remove("on"); v3d.dessus(false); } v3d.toit(on); document.querySelectorAll(".v3d-n").forEach(b => b.classList.toggle("on", b.dataset.action === "v3d-toit" ? on : b.dataset.n === "tout")); return; }
   if (a === "eo-nouveau" && m) { eoNouveau[m.id] = true; afficher(); return; }
   if (a === "eo-retirer" && m) { const e = (m.espacesOuverts || []).find(x => x.id === el.dataset.e); if (e) e.pieces = (e.pieces || []).filter(i => i !== el.dataset.p); sauver(); afficher(); return; }
