@@ -359,9 +359,11 @@ function poigneesAjout(n, i, prom) {
 function boutsMur(n, a, b) {
   const lg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / lg, uy = (b[1] - a[1]) / lg;
   const sur = q => Math.abs((q[0] - a[0]) * -uy + (q[1] - a[1]) * ux) < 0.06, t = q => (q[0] - a[0]) * ux + (q[1] - a[1]) * uy;
-  const seg = L => L.filter(([q, w]) => sur(q) && sur(w)).map(([q, w]) => [Math.min(t(q), t(w)), Math.max(t(q), t(w))]);
+  /* une partie enlevée compte jusqu'à 20 cm du mur (comme au dessin, qui l'applique dans cette marge) */
+  const pres = q => Math.abs((q[0] - a[0]) * -uy + (q[1] - a[1]) * ux) < 0.2;
+  const seg = (L, f = sur) => L.filter(([q, w]) => f(q) && f(w)).map(([q, w]) => [Math.min(t(q), t(w)), Math.max(t(q), t(w))]);
   const pleins = seg(n.salles.flatMap(r => r.poly.map((q, k) => [q, r.poly[(k + 1) % r.poly.length]])).concat((n.ajouts || []).map(w => [[w[0], w[1]], [w[2], w[3]]])));
-  const ouverts = seg((n.mursOuverts || []).map(w => [[w[0], w[1]], [w[2], w[3]]]));
+  const ouverts = seg((n.mursOuverts || []).map(w => [[w[0], w[1]], [w[2], w[3]]]), pres);
   let t0 = 0, t1 = lg, encore = true;
   while (encore) { encore = false; pleins.forEach(([u, v]) => { if (u <= t1 + 0.06 && v >= t0 - 0.06 && (u < t0 - 1e-6 || v > t1 + 1e-6)) { t0 = Math.min(t0, u); t1 = Math.max(t1, v); encore = true; } }); }
   encore = true;
@@ -920,9 +922,9 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const cotesL = n.salles.flatMap(r => r.poly.map((c, k) => [c, r.poly[(k + 1) % r.poly.length]])).filter(([c, d]) => surL(c[0], c[1]) && surL(d[0], d[1])).map(([c, d]) => [Math.min(tq(c[0], c[1]), tq(d[0], d[1])), Math.max(tq(c[0], c[1]), tq(d[0], d[1]))]);
       if (dehors > 0.01) {
         /* allonger : une partie enlevée avant (mur ouvert) est refermée ; une cloison est ajoutée seulement là où il n'y a pas de mur */
-        const O = L("planMursOuverts");
+        const O = L("planMursOuverts"), presL = (x_, y_) => Math.abs((x_ - B.e0[0]) * -B.uy + (y_ - B.e0[1]) * B.ux) < 0.2;
         for (let i = O.length - 1; i >= 0; i--) {
-          const w = O[i]; if (!surL(w[0], w[1]) || !surL(w[2], w[3])) continue;
+          const w = O[i]; if (!presL(w[0], w[1]) || !presL(w[2], w[3])) continue;
           const a0 = Math.min(tq(w[0], w[1]), tq(w[2], w[3])), a1 = Math.max(tq(w[0], w[1]), tq(w[2], w[3]));
           if (a1 <= lo + 0.01 || a0 >= hi - 0.01) continue;
           const reste = []; if (a0 < lo - 0.01) reste.push([a0, lo]); if (a1 > hi + 0.01) reste.push([hi, a1]);
@@ -1394,7 +1396,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080100")
+  import("./vendor/three-valou.min.js?v=202612080130")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
