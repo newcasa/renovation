@@ -365,10 +365,14 @@ function facesDe(modele, etat) {
     if (s.k === "esc") { const x = nS.escaliers.find(v => JSON.stringify(v.src) === JSON.stringify(s.src)); if (x) x.ligne.slice(1).forEach((b, k) => faces.push({ pts: ruban(x.ligne[k], b, x.larg / 2 + (prom ? 0.1 : 0), prom ? 0.015 : H_ETAGE + 0.32), f: O, t: "sel" })); }
   }
   /* le mur en train d'être tracé avec le doigt */
-  if (etat.mode === "edition" && etat.trace) {
-    const [a, b] = etat.trace;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) faces.push({ pts: ruban(a, b, 0.07, H_ETAGE + 0.05), f: "#EC8224", t: "sel" });
-    [a, b].forEach(q => faces.push({ pts: rect(q[0] - 0.12, q[1] - 0.12, 0.24, 0.24).map(([x, y]) => [x, y, H_ETAGE + 0.08]), f: "#022250", bord: "#FFFFFF", t: "sel" }));
+  if ((etat.mode === "edition" || prom) && etat.trace) {
+    const [a, b] = etat.trace, zT = prom ? 0.02 : H_ETAGE + 0.05;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) faces.push({ pts: ruban(a, b, 0.07, zT), f: "#EC8224", t: "sel" });
+    [a, b].forEach(q => {
+      faces.push({ pts: rect(q[0] - 0.12, q[1] - 0.12, 0.24, 0.24).map(([x, y]) => [x, y, zT + 0.01]), f: "#022250", bord: "#FFFFFF", t: "sel" });
+      /* en promenade : un piquet bleu à chaque point */
+      if (prom) { const c = rect(q[0] - 0.04, q[1] - 0.04, 0.08, 0.08); c.forEach((u, i) => { const v = c[(i + 1) % 4]; faces.push({ pts: [[...u, 0], [...v, 0], [...v, 1.1], [...u, 1.1]], f: "#022250", t: "sel" }); }); }
+    });
   }
   /* toit (deux pentes) au-dessus du dernier niveau */
   if (etat.toit && dernier && etat.niveau === "tout") {
@@ -690,6 +694,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     etat.outil = "deplacer"; etat.sel = { k: "ouv", i: arr.length - 1, t };
     dessiner(); signaler(); return true;
   }
+  function pointSol(x, y) { const h = rendu && rendu.toucher ? rendu.toucher(x, y) : null; return h && h.p ? [h.p[0], h.p[1]] : null; }
   function choisirElement(p) {
     const n = niveauCourant(); if (!n || !p) return null;
     let best = null; const prendre = (d, s) => { if (!best || d < best.d) best = { d, s }; };
@@ -831,7 +836,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
     outil(o) {
       /* « Ajouter un mur » se rallume ou s'éteint d'un toucher */
-      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; dessiner(); signaler(); return; }
+      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; dessiner(); signaler(); return; }
       etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
   };
@@ -888,7 +893,8 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     }
   });
   canvas.addEventListener("pointermove", e => {
-    const p = doigts.get(e.pointerId); if (!p) return;
+    const p = doigts.get(e.pointerId);
+    if (!p) { if (etat.mode === "promenade" && etat.outil === "ajouter" && etat.trace && rendu && rendu.toucher) { const q = pointSol(...local(e)); if (q) { etat.trace = [etat.trace[0], accroche(q, etat.trace[0])]; dessiner(); } } return; }
     etat.enGeste = true;
     if (doigts.size === 2) {
       p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1);
@@ -935,6 +941,17 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     const t = performance.now();
     if (etat.mode !== "promenade" && dernierTap && t - dernierTap.t < 400 && Math.hypot(x - dernierTap.x, y - dernierTap.y) < 30) { dernierTap = null; viser(x, y); return; }
     dernierTap = { t, x, y };
+    /* promenade : un mur se pose point par point (début, puis chaque coin) ; deux fois le même point = fini */
+    if (etat.mode === "promenade" && etat.outil === "ajouter" && ed && rendu.toucher) {
+      const q = pointSol(x, y); if (!q) return;
+      if (!etat.trace) { const a = accroche(q); etat.trace = [a, a]; }
+      else {
+        const a = etat.trace[0], b = accroche(q, a), n = niveauCourant();
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3) { etat.trace = null; etat.outil = "deplacer"; }
+        else { avantModif(); const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || []; L.push([...a, ...b]); refaire(); ed.sauver(); etat.trace = [b, b]; }
+      }
+      dessiner(); signaler(); return;
+    }
     const pose = etat.outil === "porte" || etat.outil === "fenetre";
     if (pose && ed && etat.mode === "edition") { poserOuverture(rendu.versPlan(x, y)); return; }
     if (pose && ed && etat.mode === "promenade" && rendu.toucher) { const h = rendu.toucher(x, y); if (h.p && !h.sol && poserOuverture([h.p[0], h.p[1]])) return; }
@@ -991,7 +1008,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071930")
+  import("./vendor/three-valou.min.js?v=202612072000")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -1009,7 +1026,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (nom === "edition" && !ed) return false;
       if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
       cancelAnimationFrame(anim);
-      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0];
+      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0]; etat.trace = null;
       if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
       if (nom === "edition") {
         /* vue de dessus, la maison remplit l'écran */
