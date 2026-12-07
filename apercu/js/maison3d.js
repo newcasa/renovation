@@ -511,6 +511,8 @@ function renduWebGL(T, canvas, mod, etat) {
     const d = 200, cp = Math.cos(etat.pitch), sp = Math.sin(etat.pitch);
     cible.y = etat.niveau === "tout" ? hauteurMax / 3 : H_ETAGE / 3; // un seul niveau : centré à l'écran
     cible.z = etat.mode === "edition" ? cy - mod().P / 2 : 0; // modifier : la maison au centre (sans le jardin)
+    /* la vue déplacée avec les doigts (en mètres du plan) */
+    const dec = etat.dec || [0, 0]; cible.x = dec[0]; cible.z -= dec[1];
     /* caméra du côté [sin yaw, -cos yaw] du plan (yaw 0 = face à la rue) */
     camO.position.set(cible.x + d * cp * Math.sin(etat.yaw), cible.y + d * sp, cible.z + d * cp * Math.cos(etat.yaw));
     camO.up.set(0, 1, 0); camO.lookAt(cible); camO.updateProjectionMatrix(); camO.updateMatrixWorld();
@@ -596,6 +598,7 @@ function rendu2D(canvas, mod, etat) {
 
 /* ---------- la vue : boutons, gestes, modes (maquette, promenade, modifier) ---------- */
 let vueActive = null;
+const ZOOM_MAX = 6; // assez pour qu'une petite pièce remplisse l'écran
 export function vue3D(canvas, modeleDepart, opts = {}) {
   if (vueActive) vueActive.liberer(); // une seule vue 3D à la fois (le téléphone limite le nombre de contextes WebGL)
   let modele = modeleDepart;
@@ -787,28 +790,48 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   const doigts = new Map(); let ecart0 = 0, zoom0 = 1, fov0 = 70, bouge = false;
   canvas.style.touchAction = "none";
   const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const milieu = () => { const r = canvas.getBoundingClientRect(), [a, b] = [...doigts.values()]; return [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]; };
+  /* déplacer la vue : le point du plan sous le doigt (ou entre les deux doigts) reste sous le doigt, même en zoomant */
+  let cadre = null;
+  function debutCadre([sx, sy]) {
+    if (!rendu || !rendu.versPlan || etat.mode === "promenade") return null;
+    rendu.dessiner(); // caméra à jour
+    const r = canvas.getBoundingClientRect(), W = r.width, H = r.height, c0 = rendu.versPlan(W / 2, H / 2), ax = rendu.versPlan(W / 2 + 100, H / 2), ay = rendu.versPlan(W / 2, H / 2 + 100), p = rendu.versPlan(sx, sy);
+    if (!c0 || !ax || !ay || !p) return null;
+    return { c0, p, W, H, A: [(ax[0] - c0[0]) / 100, (ax[1] - c0[1]) / 100, (ay[0] - c0[0]) / 100, (ay[1] - c0[1]) / 100], dec0: [...(etat.dec || [0, 0])], zoom0: etat.zoom };
+  }
+  function suivreCadre(k, [sx, sy]) {
+    if (!k) return;
+    const f = k.zoom0 / etat.zoom, ox = (sx - k.W / 2) * f, oy = (sy - k.H / 2) * f;
+    const C = [k.p[0] - (k.A[0] * ox + k.A[2] * oy), k.p[1] - (k.A[1] * ox + k.A[3] * oy)];
+    const lim = (v, m) => Math.max(-m, Math.min(m, v)), extD = modele.ext.reduce((t, x) => t + x.d, 0);
+    etat.dec = [lim(k.dec0[0] + C[0] - k.c0[0], modele.L / 2 + 1), lim(k.dec0[1] + C[1] - k.c0[1], (modele.P + extD) / 2 + 1)];
+  }
   canvas.addEventListener("pointerdown", e => {
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); bouge = false;
-    if (doigts.size === 2) { glisse = null; const [a, b] = [...doigts.values()]; ecart0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = etat.zoom; fov0 = etat.fov; return; }
-    if (etat.mode === "edition" && rendu && rendu.versPlan) glisse = debutGlisse(rendu.versPlan(...local(e)));
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ } doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); bouge = false; cadre = null;
+    if (doigts.size === 2) { glisse = null; etat.trace = null; const [a, b] = [...doigts.values()]; ecart0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = etat.zoom; fov0 = etat.fov; cadre = debutCadre(milieu()); return; }
+    if (etat.mode === "edition" && rendu && rendu.versPlan) { glisse = debutGlisse(rendu.versPlan(...local(e))); if (!glisse) cadre = debutCadre(local(e)); }
   });
   canvas.addEventListener("pointermove", e => {
     const p = doigts.get(e.pointerId); if (!p) return;
     etat.enGeste = true;
     if (doigts.size === 2) {
       p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1);
-      if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, fov0 / k)); else etat.zoom = Math.max(0.5, Math.min(3, zoom0 * k));
+      if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, fov0 / k)); else { etat.zoom = Math.max(0.5, Math.min(ZOOM_MAX, zoom0 * k)); suivreCadre(cadre, milieu()); }
       dessiner(); bouge = true; return;
     }
     /* un toucher qui bouge de plus de 6 px (au total) est un glissement, pas un simple toucher */
     const dx = e.clientX - p.x, dy = e.clientY - p.y; if (Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) > 6) bouge = true;
     p.x = e.clientX; p.y = e.clientY;
     if (etat.mode === "promenade") { etat.pos.h -= dx * 0.006; etat.pos.p = Math.max(-0.7, Math.min(0.7, etat.pos.p + dy * 0.004)); dessiner(); return; }
-    if (etat.mode === "edition") { if (glisse && bouge) glisser(rendu.versPlan(...local(e))); return; }
+    if (etat.mode === "edition") { if (glisse && bouge) glisser(rendu.versPlan(...local(e))); else if (cadre && bouge) { suivreCadre(cadre, local(e)); dessiner(); } return; }
     etat.yaw += dx * 0.008; etat.pitch = Math.max(0.35, Math.min(1.45, etat.pitch - dy * 0.006)); dessiner();
   });
   const fin = e => {
     doigts.delete(e.pointerId);
+    /* un doigt levé sur deux : le doigt restant ne fait plus rien jusqu'à ce qu'on relâche (pas de saut) */
+    if (doigts.size === 1) { cadre = null; bouge = true; [...doigts.values()].forEach(d => { d.x0 = -1e5; }); }
+    if (!doigts.size) cadre = null;
     if (!doigts.size && etat.enGeste) { etat.enGeste = false; dessiner(); } // doigt levé : les noms sont revérifiés
     /* fin d'un glissement : on enregistre ; un simple toucher sur l'élément choisi n'a rien changé */
     if (glisse) {
@@ -837,18 +860,18 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   canvas.addEventListener("wheel", e => {
     e.preventDefault();
     if (etat.mode === "promenade") etat.fov = Math.max(45, Math.min(110, etat.fov * (e.deltaY < 0 ? 0.92 : 1.08)));
-    else etat.zoom = Math.max(0.5, Math.min(3, etat.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+    else { const k = debutCadre(local(e)); etat.zoom = Math.max(0.5, Math.min(ZOOM_MAX, etat.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); suivreCadre(k, local(e)); }
     dessiner();
   }, { passive: false });
   window.addEventListener("resize", dessiner);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612071630")
+  import("./vendor/three-valou.min.js?v=202612071700")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
     niveau(n) {
       if (n === "tout" && etat.mode !== "maquette") moi.mode("maquette");
-      etat.niveau = n; etat.sel = null; if (n !== "tout") etat.toit = false;
+      etat.niveau = n; etat.sel = null; etat.dec = [0, 0]; if (n !== "tout") etat.toit = false;
       if (etat.mode === "promenade") { const keep = etat.pos; etat.pos = depart(); if (keep) { etat.pos.h = keep.h; if (niveauCourant().salles.some(r => dansPoly(keep.x, keep.y, r.poly))) { etat.pos.x = keep.x; etat.pos.y = keep.y; } } }
       dessiner(); signaler();
     },
@@ -860,7 +883,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (nom === "edition" && !ed) return false;
       if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
       cancelAnimationFrame(anim);
-      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer";
+      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0];
       if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
       if (nom === "edition") {
         /* vue de dessus, la maison remplit l'écran */
