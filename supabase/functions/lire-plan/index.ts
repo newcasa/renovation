@@ -17,8 +17,10 @@ const points = {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["lisible", "cotes_lues", "largeur", "profondeur", "niveaux", "doutes"],
+  required: ["lisible", "rue_photo", "indice_rue", "cotes_lues", "largeur", "profondeur", "niveaux", "doutes"],
   properties: {
+    rue_photo: { type: "string", enum: ["bas", "haut", "gauche", "droite"], description: "de quel côté de la PHOTO (telle qu'elle est envoyée, avant que tu la tournes) se trouve la façade à rue de la vue en plan principale" },
+    indice_rue: { type: "string", description: "l'écriture du plan qui prouve ce côté, recopiée telle quelle (ex. « FAÇADE A RUE », « RUE DE … », « alignement », « trottoir ») ; vide si tu as deviné" },
     lisible: { type: "boolean", description: "false si la photo n'est pas un plan de logement ou est illisible" },
     cotes_lues: { type: "boolean", description: "true si les dimensions viennent de cotes ou d'une échelle écrites sur le plan ; false si elles sont estimées" },
     largeur: { ...nombre, description: "largeur extérieure de la maison (façade avant), en m ; 0 si inconnue" },
@@ -89,6 +91,7 @@ const SCHEMA = {
 const CONSIGNE = `Tu lis le plan d'une maison (Belgique, en français ou en néerlandais) pour en faire un modèle 3D fidèle.
 Repère : origine au coin avant gauche extérieur de la maison, x le long de la façade à rue (vers la droite), y vers l'arrière, en mètres. Façade à rue en bas du plan.
 Méthode, dans cet ordre :
+0. Trouve d'abord le sens : la photo est souvent tournée. Cherche les écritures qui situent la rue, même à côté du dessin ou écrites de travers : « façade à rue », « façade avant », « rue », un nom de rue, « voirie », « trottoir », « alignement », « limite de propriété » côté rue, « entrée » ; à l'opposé « jardin », « cour », « façade arrière ». Une écriture prouvée passe avant tout le reste (forme des pièces, porte d'entrée…). Donne rue_photo (côté de la photo telle qu'envoyée) et recopie l'écriture dans indice_rue ; si aucune écriture ne le dit, devine et laisse indice_rue vide. Puis tourne le plan pour mettre la façade à rue en bas.
 1. Lis d'abord les cotes extérieures totales (largeur de façade, profondeur) : elles donnent largeur, profondeur et l'échelle de tout le reste.
 2. Pour chaque niveau, trace le contour extérieur des murs (coins dans l'ordre, angles droits sauf mur vraiment biais) : une maison en L, avec annexe ou retrait a plus de 4 coins.
 3. Pour chaque pièce, suis ses murs intérieurs et donne ses coins dans l'ordre (points) : 4 pour un rectangle, 6 pour un L, etc. Utilise les cotes intérieures écrites ; les pièces voisines partagent le même mur (même coordonnée, à l'épaisseur du mur près ≈ 0,2 à 0,3 m), elles ne se chevauchent pas et restent dans le contour.

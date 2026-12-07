@@ -102,12 +102,16 @@ export function modeleMaison(m, outils) {
   if (!(L > 0 && Pr > 0)) { const s = Math.max(40, surfaceTot || (+m.surface || 100) / (nbEt + 1)); L = Math.round(Math.sqrt(s * 0.8) * 10) / 10; Pr = Math.round((s / L) * 10) / 10; }
   const espaceDe = id => (m.espacesOuverts || []).find(e => (e.pieces || []).includes(id) && e.pieces.length >= 2);
   const niveaux = [];
-  for (let e = 0; e <= Math.min(nbEt, 2); e++) {
+  /* les pièces lues qui ne comptent pas dans les travaux (sous-sol : caves, chaufferie…) sont dessinées aussi */
+  const PS = [...P, ...(m.planSalles || [])];
+  /* le sous-sol, s'il est sur le plan */
+  const eMin = avecPlan ? Math.max(-2, Math.min(0, ...PS.filter(okPlan).map(pc => +pc.plan.e || 0), ...Object.keys(m.planContours || {}).map(Number).filter(isFinite))) : 0;
+  for (let e = eMin; e <= Math.min(nbEt, 2); e++) {
     const Pe = P.filter(pc => etageDe(pc, nbEt) === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, a: Math.max(2, +pc.sol || 8), sol: +pc.sol || 0, pc, c: COULEURS[(i + e * 3) % COULEURS.length] }));
     /* l'entrée et le séjour du côté de la rue (devant) */
     Pe.sort((a, b) => (/hall|entr/i.test(b.nom) - /hall|entr/i.test(a.nom)) || (b.a - a.a));
     const salles = avecPlan
-      ? P.filter(pc => okPlan(pc) && +pc.plan.e === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, poly: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : rect(+pc.plan.x || 0, +pc.plan.y || 0, +pc.plan.l, +pc.plan.p), c: COULEURS[(i + e * 3) % COULEURS.length] }))
+      ? PS.filter(pc => okPlan(pc) && +pc.plan.e === e).map((pc, i) => ({ id: pc.id, nom: pc.nom, sol: +pc.sol || 0, pc, poly: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : rect(+pc.plan.x || 0, +pc.plan.y || 0, +pc.plan.l, +pc.plan.p), c: COULEURS[(i + e * 3) % COULEURS.length] }))
       : Pe.length ? decouper({ x: 0, y: 0, w: L, h: Pr }, Pe).map(r => ({ ...r, poly: rect(r.x, r.y, r.w, r.d) })) : [];
     if (avecPlan) verifierSalles(salles);
     const contour = ((m.planContours || {})[e] || []).length >= 3 ? m.planContours[e].map(([x, y]) => [+x, +y]) : null;
@@ -557,7 +561,9 @@ function ecrireNom(ctx, salle, x, y) {
 }
 const cadrage = modele => {
   const extD = modele.ext.reduce((t, e) => t + e.d, 0), hauteurMax = modele.niveaux.length * (H_ETAGE + 4.2) - 4.2 + H_ETAGE;
-  return { cx: modele.L / 2, cy: (modele.P + extD) / 2, hauteurMax, taille: Math.max(modele.L, modele.P + extD, hauteurMax * 1.1) };
+  /* zc : la hauteur visée (le sous-sol descend sous le rez) */
+  const z0 = Math.min(0, ...modele.niveaux.map(n => n.e)) * (H_ETAGE + 4.2);
+  return { cx: modele.L / 2, cy: (modele.P + extD) / 2, hauteurMax, zc: z0 + hauteurMax / 3, taille: Math.max(modele.L, modele.P + extD, hauteurMax * 1.1) };
 };
 
 /* ---------- rendu WebGL (three.js) : un vrai tampon de profondeur, plus d'erreurs d'ordre ---------- */
@@ -569,10 +575,10 @@ function renduWebGL(T, canvas, mod, etat) {
   /* le contexte WebGL en dernier : si quelque chose échoue avant, le dessin 2D de secours reste possible */
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  const { cx, cy, hauteurMax, taille } = cadrage(mod());
+  const { cx, cy, hauteurMax, zc, taille } = cadrage(mod());
   /* repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir */
   const W3 = ([x, y, z]) => [x - cx, z, cy - y];
-  const cible = new T.Vector3(0, hauteurMax / 3, 0);
+  const cible = new T.Vector3(0, zc, 0);
   /* les noms des pièces sur un calque 2D posé par-dessus */
   const calque = document.createElement("canvas");
   calque.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
@@ -666,7 +672,7 @@ function renduWebGL(T, canvas, mod, etat) {
     const sc = Math.min(W, H) / (taille * 1.55) * etat.zoom, hw = W / 2 / sc, hh = H / 2 / sc;
     camO.left = -hw; camO.right = hw; camO.top = hh; camO.bottom = -hh;
     const d = 200, cp = Math.cos(etat.pitch), sp = Math.sin(etat.pitch);
-    cible.y = etat.niveau === "tout" ? hauteurMax / 3 : H_ETAGE / 3; // un seul niveau : centré à l'écran
+    cible.y = etat.niveau === "tout" ? zc : H_ETAGE / 3; // un seul niveau : centré à l'écran
     cible.z = etat.mode === "edition" ? cy - mod().P / 2 : 0; // modifier : la maison au centre (sans le jardin)
     /* la vue déplacée avec les doigts (en mètres du plan) */
     const dec = etat.dec || [0, 0]; cible.x = dec[0]; cible.z -= dec[1];
@@ -728,10 +734,10 @@ function renduWebGL(T, canvas, mod, etat) {
 function rendu2D(canvas, mod, etat) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), { cx, cy, hauteurMax, taille } = cadrage(mod());
+  const dpr = Math.min(2, window.devicePixelRatio || 1), { cx, cy, zc, taille } = cadrage(mod());
   let W = 0, H = 0, dernier = [];
   function proj([x, y, z]) {
-    const X = x - cx, Y = cy - y, Z = z - hauteurMax / 3; // y vers l'arrière : la façade à rue face à nous, plan non inversé
+    const X = x - cx, Y = cy - y, Z = z - zc; // y vers l'arrière : la façade à rue face à nous, plan non inversé
     const c = Math.cos(etat.yaw), s = Math.sin(etat.yaw);
     const x1 = X * c - Y * s, y1 = X * s + Y * c;
     const sp = Math.sin(etat.pitch), cp = Math.cos(etat.pitch);
@@ -775,7 +781,7 @@ const ZOOM_MAX = 6; // assez pour qu'une petite pièce remplisse l'écran
 /* la place d'un niveau : le contour du plan, sinon les pièces */
 export function boiteNiveau(m, e) {
   const C = (m.planContours || {})[e];
-  const P = C && C.length >= 3 ? C : (m.pieces || []).filter(pc => pc.plan && +pc.plan.e === +e).flatMap(pc => pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts : [[pc.plan.x, pc.plan.y], [pc.plan.x + pc.plan.l, pc.plan.y + pc.plan.p]]);
+  const P = C && C.length >= 3 ? C : [...(m.pieces || []), ...(m.planSalles || [])].filter(pc => pc.plan && +pc.plan.e === +e).flatMap(pc => pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts : [[pc.plan.x, pc.plan.y], [pc.plan.x + pc.plan.l, pc.plan.y + pc.plan.p]]);
   if (!P.length) return null;
   const xs = P.map(q => +q[0]), ys = P.map(q => +q[1]);
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
@@ -785,7 +791,7 @@ export const quartDeTour = b => (x, y) => [b.x0 + (y - b.y0), b.y0 + (b.x1 - x)]
 /* déplace tout ce qui est sur un niveau : f(x, y) → [x, y] pour chaque point ; k multiplie les largeurs (échelle) */
 export function transformerNiveau(m, e, f, k = 1) {
   const r3 = v => +(+v).toFixed(3), fq = q => f(+q[0], +q[1]).map(r3);
-  (m.pieces || []).forEach(pc => { const P = pc.plan; if (!P || +P.e !== +e) return;
+  [...(m.pieces || []), ...(m.planSalles || [])].forEach(pc => { const P = pc.plan; if (!P || +P.e !== +e) return;
     const avecPts = P.pts && P.pts.length >= 3, Q = (avecPts ? P.pts : [[P.x, P.y], [P.x + P.l, P.y], [P.x + P.l, P.y + P.p], [P.x, P.y + P.p]]).map(fq);
     const xs = Q.map(q => q[0]), ys = Q.map(q => q[1]);
     Object.assign(P, { x: Math.min(...xs), y: Math.min(...ys), l: r3(Math.max(...xs) - Math.min(...xs)), p: r3(Math.max(...ys) - Math.min(...ys)) });
@@ -835,7 +841,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
 
   /* ----- modifier : murs, portes, fenêtres, escaliers ----- */
   const ed = opts.edition, pile = [];
-  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours", "planMursAjoutes"];
+  const CHAMPS = ["pieces", "planOuvertures", "planEscaliers", "planMursOuverts", "planContours", "planMursAjoutes", "planSalles"];
   const instantane = () => JSON.stringify(CHAMPS.map(k => ed.m[k] ?? null));
   const remettre = s => JSON.parse(s).forEach((v, i) => { if (v === null) delete ed.m[CHAMPS[i]]; else ed.m[CHAMPS[i]] = v; });
   /* les pièces dont la forme a été changée à la main ont leurs m² recalculés (2 décimales) */
@@ -1151,7 +1157,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       const o = ed && ed.m.planOrigine; if (!o) return;
       pile.push(instantane());
       o.pieces.forEach(v => { const pc = pieceDe(v.id); if (!pc) return; if (v.plan === null) delete pc.plan; else pc.plan = JSON.parse(JSON.stringify(v.plan)); if (v.sol === null) delete pc.sol; else pc.sol = v.sol; });
-      CHAMPS.slice(1).forEach((k, i) => { const v = o.autres[i]; if (v === null) delete ed.m[k]; else ed.m[k] = JSON.parse(JSON.stringify(v)); });
+      CHAMPS.slice(1).forEach((k, i) => { const v = o.autres[i]; if (v === undefined) return; if (v === null) delete ed.m[k]; else ed.m[k] = JSON.parse(JSON.stringify(v)); });
       etat.sel = null; etat.outil = "deplacer"; refaire(); ed.sauver(); dessiner(); signaler();
     },
     /* un étage lu avec la façade du mauvais côté : on le tourne d'un quart de tour (tout ce qui est dessus suit) */
@@ -1435,7 +1441,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612080330")
+  import("./vendor/three-valou.min.js?v=202612080400")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {

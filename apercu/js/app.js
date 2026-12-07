@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612080330";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080330";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080330";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080330";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612080330";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080330";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080330";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080330";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau } from "./maison3d.js?v=202612080330";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080330";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080330";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612080400";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080400";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080400";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080400";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612080400";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080400";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080400";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080400";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau } from "./maison3d.js?v=202612080400";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080400";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080400";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1297,7 +1297,7 @@ async function lirePlanDossier(fichiers, progres, etages = []) {
   /* l'étage choisi sous la photo est imposé : le niveau le plus complet lu sur cette photo devient cet étage */
   const fixer = (lu, e) => { if (e == null || !lu || !lu.lisible) return lu;
     const n = (lu.niveaux || []).slice().sort((a, b) => (b.pieces || []).length - (a.pieces || []).length)[0];
-    return { ...lu, niveaux: n ? [{ ...n, etage: e, fixe: true }] : [] }; };
+    return { ...lu, niveaux: n ? [{ ...n, etage: e, fixe: true, rue: lu.rue_photo, indice: lu.indice_rue }] : [] }; };
   const une = async (f, i) => { let e1;
     for (let essai = 0; essai < 2; essai++) {
       try { return fixer(await lirePlan([f], [E[i] ?? null]), E[i]); }
@@ -1370,8 +1370,15 @@ function appliquerPlan(m, lu) {
   if (etages.length) m.etages = Math.max(...etages);
   m.pieces = m.pieces || [];
   delete m.planOrigine; delete m.planMursAjoutes; delete m.planMursOuverts; // nouvelle lecture : on repart de ce plan
+  const relus = new Set((lu.niveaux || []).filter(n => (n.pieces || []).length).map(n => +n.etage));
+  /* les pièces du sous-sol (caves, chaufferie…) sont dessinées en 3D sans compter dans les travaux */
+  m.planSalles = (m.planSalles || []).filter(s => !relus.has(+s.plan.e));
   (lu.niveaux || []).forEach(n => (n.pieces || []).forEach(p => {
-    if (+n.etage < 0 && !/cave/i.test(p.nom)) return;
+    if (+n.etage < 0 && !/cave/i.test(p.nom)) {
+      const pts = (p.points || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]);
+      m.planSalles.push({ id: nouvelId(), nom: p.nom, type: p.type || "standard", sol: p.sol_m2 || null, plan: { e: +n.etage, x: +p.x || 0, y: +p.y || 0, l: +p.l || 0, p: +p.p || 0, ...(pts.length >= 3 ? { pts } : {}) } });
+      return;
+    }
     let pc = m.pieces.find(x => memeNom(x.nom, p.nom) && !x.planVu);
     if (!pc) { ajouterPieceNommee(m, p.nom); pc = m.pieces[m.pieces.length - 1]; if (p.type) pc.type = p.type; }
     pc.planVu = true;
@@ -1380,7 +1387,7 @@ function appliquerPlan(m, lu) {
     if (p.sol_m2 && (!pc.sol || pc.solDuPlan)) { pc.sol = p.sol_m2; pc.solDuPlan = true; }
   }));
   /* une pièce d'une lecture précédente, absente de celle-ci, quitte les niveaux relus (sinon elle se superpose) */
-  const relus = new Set((lu.niveaux || []).filter(n => (n.pieces || []).length).map(n => +n.etage));
+  if (!m.planSalles.length) delete m.planSalles;
   m.pieces.forEach(pc => { if (!pc.planVu && pc.plan && relus.has(+pc.plan.e)) delete pc.plan; delete pc.planVu; });
   m.planContours = {};
   (lu.niveaux || []).forEach(n => { const c = (n.contour || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]); if (c.length >= 3) m.planContours[+n.etage] = c; });
@@ -1390,15 +1397,36 @@ function appliquerPlan(m, lu) {
   (lu.niveaux || []).forEach(n => { const o = (n.ouvertures || []).filter(q => q && isFinite(q.x) && isFinite(q.y) && q.largeur > 0.3).map(q => ({ t: q.type, x: +q.x, y: +q.y, l: +q.largeur })); if (o.length) m.planOuvertures[+n.etage] = o; });
   m.planLu = { date: Date.now(), cotes: !!lu.cotes_lues, doutes: lu.doutes || [] };
   delete m.planEchelle;
-  const cale = calerEtages(m); if (cale.length) m.planLu.cale = cale;
+  const or = orienterParEcritures(m, lu.niveaux || []);
+  const cale = [...or.dits, ...calerEtages(m, or.fixes)]; if (cale.length) m.planLu.cale = cale;
   m.planLu.calage = 2;
 }
 /* ---------- les étages calés l'un sur l'autre par l'escalier ---------- */
 /* chaque photo est lue à part : la façade à rue est devinée, un étage peut sortir tourné.
    On essaie les 4 quarts de tour (et un petit décalage) : l'escalier de l'étage doit tomber sur celui du niveau voisin. */
+/* le sens écrit sur le plan (« façade à rue », « rue », « alignement »…) : Claude dit de quel côté de la photo est la rue,
+   et quelle écriture le prouve. Les photos d'un même dossier sont prises dans le même sens : une photo sans écriture
+   prend le sens d'une photo qui en a. */
+const COTE_QUARTS = { bas: 0, gauche: 1, haut: 2, droite: 3 };
+const QUARTS = ["", "d'un quart de tour", "d'un demi-tour", "de trois quarts de tour"];
+function orienterParEcritures(m, niveaux) {
+  const L = niveaux.filter(n => n.fixe && COTE_QUARTS[n.rue] != null);
+  const sur = L.filter(n => String(n.indice || "").trim()), ref = sur.find(n => +n.etage === 0) || sur[0];
+  const fixes = new Set(sur.map(n => +n.etage)), dits = [];
+  if (!ref) return { fixes, dits };
+  const deRef = +ref.etage === 0 ? "du rez" : +ref.etage < 0 ? "du sous-sol" : `de l'étage ${ref.etage}`;
+  L.filter(n => !fixes.has(+n.etage)).forEach(n => {
+    const e = +n.etage, k = ((COTE_QUARTS[n.rue] - COTE_QUARTS[ref.rue]) % 4 + 4) % 4;
+    fixes.add(e);
+    if (!k) return;
+    for (let i = 0; i < k; i++) { const b = boiteNiveau(m, e); if (b) transformerNiveau(m, e, quartDeTour(b)); }
+    dits.push(`${NOM_NIV(e)} a été tourné ${QUARTS[k]} : sa photo est prise dans le même sens que celle ${deRef} (« ${String(ref.indice).slice(0, 40)} »)`);
+  });
+  return { fixes, dits };
+}
 function posEscalier(m, e) {
   const moy = L => [L.reduce((a, q) => a + q[0], 0) / L.length, L.reduce((a, q) => a + q[1], 0) / L.length];
-  const centre = pc => [pc.plan.x + pc.plan.l / 2, pc.plan.y + pc.plan.p / 2], du = re => (m.pieces || []).filter(pc => pc.plan && +pc.plan.e === e && re.test(pc.nom || ""));
+  const centre = pc => [pc.plan.x + pc.plan.l / 2, pc.plan.y + pc.plan.p / 2], du = re => [...(m.pieces || []), ...(m.planSalles || [])].filter(pc => pc.plan && +pc.plan.e === e && re.test(pc.nom || ""));
   const P = [...((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length).map(x => moy(x.ligne)), ...du(/escalier/i).map(centre)];
   if (P.length) return { p: moy(P), sur: true };
   /* le dernier étage n'a souvent pas d'escalier dessiné : il arrive dans le palier (dégagement, hall…) */
@@ -1406,8 +1434,8 @@ function posEscalier(m, e) {
   return C.length ? { p: moy(C), sur: false } : null;
 }
 const NOM_NIV = e => (e === 0 ? "Le rez" : e < 0 ? "Le sous-sol" : `L'étage ${e}`);
-function calerEtages(m) {
-  const dits = [], E = [...new Set([...(m.pieces || []).filter(pc => pc.plan).map(pc => +pc.plan.e), ...Object.keys(m.planContours || {}).map(Number), ...Object.keys(m.planEscaliers || {}).map(Number)])];
+function calerEtages(m, fixes = new Set()) {
+  const dits = [], E = [...new Set([...[...(m.pieces || []), ...(m.planSalles || [])].filter(pc => pc.plan).map(pc => +pc.plan.e), ...Object.keys(m.planContours || {}).map(Number), ...Object.keys(m.planEscaliers || {}).map(Number)])];
   const ordre = [...E.filter(e => e > 0).sort((a, b) => a - b), ...E.filter(e => e < 0).sort((a, b) => b - a)];
   const ecart = (b, B) => Math.abs((b.x1 - b.x0) - (B.x1 - B.x0)) + Math.abs((b.y1 - b.y0) - (B.y1 - B.y0));
   const lim = (v, a, c) => Math.max(Math.min(a, c), Math.min(Math.max(a, c), v));
@@ -1418,7 +1446,7 @@ function calerEtages(m) {
     const S0 = X0.p, S = X.p, marge = X0.sur && X.sur ? 1 : 2; // palier au lieu de l'escalier : il faut un écart plus net
     const score0 = Math.hypot(S[0] - S0[0], S[1] - S0[1]) + 0.5 * ecart(B, B0);
     let best = null;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < (fixes.has(e) ? 1 : 4); k++) { // sens prouvé par une écriture : on ne tourne plus, on peut décaler
       let s = S, b = B;
       for (let i = 0; i < k; i++) { s = quartDeTour(b)(s[0], s[1]); b = { x0: b.x0, y0: b.y0, x1: b.x0 + (b.y1 - b.y0), y1: b.y0 + (b.x1 - b.x0) }; }
       const tx = lim(S0[0] - s[0], B0.x0 - b.x0, B0.x1 - b.x1), ty = lim(S0[1] - s[1], B0.y0 - b.y0, B0.y1 - b.y1);
@@ -1436,11 +1464,12 @@ function calerEtages(m) {
 /* ---------- l'échelle corrigée par une mesure connue (prise au mètre laser) ---------- */
 function mesuresConnues(m) {
   const L = [], f = v => String(Math.round(v * 100) / 100).replace(".", ",");
-  const E = [...new Set((m.pieces || []).filter(pc => pc.plan).map(pc => +pc.plan.e))].sort((a, b) => (a < 0) - (b < 0) || a - b);
+  const PP = [...(m.pieces || []), ...(m.planSalles || [])];
+  const E = [...new Set(PP.filter(pc => pc.plan).map(pc => +pc.plan.e))].sort((a, b) => (a < 0) - (b < 0) || a - b);
   E.forEach(e => {
     const n = e === 0 ? "Rez" : e < 0 ? "Sous-sol" : `Étage ${e}`, b = boiteNiveau(m, e);
     if (b) { L.push([`${e}|L`, `${n} · largeur de la façade (${f(b.x1 - b.x0)} m)`, b.x1 - b.x0]); L.push([`${e}|P`, `${n} · profondeur de la maison (${f(b.y1 - b.y0)} m)`, b.y1 - b.y0]); }
-    (m.pieces || []).filter(pc => pc.plan && +pc.plan.e === e && pc.plan.l > 0.5).forEach(pc => {
+    PP.filter(pc => pc.plan && +pc.plan.e === e && pc.plan.l > 0.5).forEach(pc => {
       L.push([`${e}|${pc.id}|l`, `${n} · ${pc.nom} : largeur (${f(pc.plan.l)} m)`, pc.plan.l]);
       L.push([`${e}|${pc.id}|p`, `${n} · ${pc.nom} : profondeur (${f(pc.plan.p)} m)`, pc.plan.p]); });
   });
@@ -1451,7 +1480,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   const M = mesuresConnues(m).find(x => x[0] === cleMesure); if (!M || !(vrai > 0) || !(M[2] > 0)) return null;
   const k = vrai / M[2]; if (k < 0.5 || k > 2) return { erreur: true };
   const e = +cleMesure.split("|")[0], faits = m.planEchelle = m.planEchelle || {};
-  const E = [...new Set((m.pieces || []).filter(pc => pc.plan).map(pc => +pc.plan.e))].filter(x => x === e || !faits[x]);
+  const E = [...new Set([...(m.pieces || []), ...(m.planSalles || [])].filter(pc => pc.plan).map(pc => +pc.plan.e))].filter(x => x === e || !faits[x]);
   const appliquer = o => E.forEach(x => transformerNiveau(o, x, (u, v) => [u * k, v * k], k));
   appliquer(m);
   /* « RAZ » garde l'échelle corrigée */
@@ -1473,7 +1502,7 @@ function ecran3D(m) {
     m.planLu.calage = 2; sauver();
   }
   const plans = photosDe(m).filter(p => p.nomPiece === "Plan"), mod = modeleMaison(m, { chassisNombre });
-  const niv = [["tout", "Tout"], ...mod.niveaux.map(n => [n.e, n.e === 0 ? "Rez" : `Étage ${n.e}`])];
+  const niv = [["tout", "Tout"], ...mod.niveaux.map(n => [n.e, n.e === 0 ? "Rez" : n.e < 0 ? "Sous-sol" : `Étage ${n.e}`])];
   return `${entete("maisons")}
   <main class="v3d-page">
     <a href="#/maison/${m.id}" class="retour">← ${esc(m.nom || "La maison")}</a>
