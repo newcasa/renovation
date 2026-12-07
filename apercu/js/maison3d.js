@@ -210,7 +210,43 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
       const nr = [-u[1], u[0]], prof = formeCloison(s[4]), bloc = { nr };
       const P3 = ([t, h], o) => [s[0] + u[0] * t * lg + nr[0] * o, s[1] + u[1] * t * lg + nr[1] * o, z + h];
       const F = (pts, extra) => faces.push({ pts, f: "#FFFFFF", t: "int", bloc, z, zb: 0, haut: hm, ...extra });
-      F(prof.map(q => P3(q, -0.05))); F(prof.map(q => P3(q, 0.05)));
+      /* les portes et fenêtres posées sur cette cloison (t en mètres le long du mur) */
+      const trous = [];
+      n.ouvertures.forEach(o => {
+        const ex = o.x - s[0], ey = o.y - s[1], t = ex * u[0] + ey * u[1], off = -ex * u[1] + ey * u[0];
+        if (Math.abs(off) > 0.5 || t < -0.2 || t > lg + 0.2) return;
+        const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
+        const D = dimsOuverture(o); trous.push({ t0, t1, bas: D.b, haut: D.b + D.h, verre: /fenetre/.test(o.t) });
+      });
+      /* le haut de la cloison, du bout (t = lg) vers le début : des morceaux où il monte ou descend en ligne droite */
+      const Q = [[1, 0], ...prof.slice(2), [0, 0]].map(([t, h]) => [t * lg, h]);
+      const Pm = (t, o, h) => [s[0] + u[0] * t + nr[0] * o, s[1] + u[1] * t + nr[1] * o, z + h];
+      for (let i = 0; i + 1 < Q.length; i++) {
+        const [tb, hb] = Q[i], [ta, ha] = Q[i + 1]; if (tb - ta < 0.005) continue;
+        const haut = t => ha + (hb - ha) * (t - ta) / (tb - ta);
+        const coupes = [ta, ...trous.flatMap(h => [h.t0, h.t1]).filter(t => t > ta && t < tb), tb].sort((p, q) => p - q);
+        for (let k = 0; k + 1 < coupes.length; k++) {
+          const c0 = coupes[k], c1 = coupes[k + 1]; if (c1 - c0 < 0.005) continue;
+          const h = trous.find(x => (c0 + c1) / 2 > x.t0 && (c0 + c1) / 2 < x.t1), h0 = haut(c0), h1 = haut(c1);
+          [-0.05, 0.05].forEach(o => {
+            if (!h) { F([Pm(c0, o, 0), Pm(c1, o, 0), Pm(c1, o, h1), Pm(c0, o, h0)]); return; }
+            if (h.bas > 0.01) F([Pm(c0, o, 0), Pm(c1, o, 0), Pm(c1, o, Math.min(h.bas, h1)), Pm(c0, o, Math.min(h.bas, h0))]);
+            if (h0 > h.haut + 0.01 || h1 > h.haut + 0.01) F([Pm(c0, o, h.haut), Pm(c1, o, h.haut), Pm(c1, o, Math.max(h.haut, h1)), Pm(c0, o, Math.max(h.haut, h0))]);
+          });
+          if (h) {
+            /* dessous du linteau et appui, dans l'épaisseur */
+            if (Math.min(h0, h1) > h.haut) F([Pm(c0, -0.05, h.haut), Pm(c1, -0.05, h.haut), Pm(c1, 0.05, h.haut), Pm(c0, 0.05, h.haut)], { f: "#E4DED4" });
+            if (h.bas > 0.01) F([Pm(c0, -0.05, h.bas), Pm(c1, -0.05, h.bas), Pm(c1, 0.05, h.bas), Pm(c0, 0.05, h.bas)], { f: "#E4DED4" });
+            if (h.verre) faces.push({ pts: [Pm(c0, 0, h.bas), Pm(c1, 0, h.bas), Pm(c1, 0, Math.min(h.haut, h1)), Pm(c0, 0, Math.min(h.haut, h0))], f: "#9CC7EA", t: "fen", bloc, z, zb: h.bas, haut: h.haut, bord: "#5E8DB8" });
+          }
+        }
+      }
+      /* les côtés du trou (montants) */
+      trous.forEach(h => [h.t0, h.t1].forEach(t => {
+        const top = Math.min(h.haut, (() => { for (let i = 0; i + 1 < Q.length; i++) { const [tb, hb] = Q[i], [ta, ha] = Q[i + 1]; if (t >= ta && t <= tb && tb > ta) return ha + (hb - ha) * (t - ta) / (tb - ta); } return 0; })());
+        if (top > h.bas + 0.01) F([Pm(t, -0.05, h.bas), Pm(t, 0.05, h.bas), Pm(t, 0.05, top), Pm(t, -0.05, top)], { f: "#EFEAE2" });
+      }));
+      /* le tour de la cloison, dans l'épaisseur */
       prof.forEach((q, i) => { const w = prof[(i + 1) % prof.length]; if (Math.abs(w[0] - q[0]) * lg + Math.abs(w[1] - q[1]) < 0.005) return; F([P3(q, -0.05), P3(w, -0.05), P3(w, 0.05), P3(q, 0.05)], i >= 1 && i < prof.length - 1 ? { f: "#E4DED4" } : {}); });
       return;
     }
@@ -1230,7 +1266,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072315")
+  import("./vendor/three-valou.min.js?v=202612072330")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
