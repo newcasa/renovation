@@ -121,7 +121,7 @@ export function modeleMaison(m, outils) {
     });
     const ouvertures = ((m.planOuvertures || {})[e] || []).map((o, i) => ({ t: o.t, x: +o.x, y: +o.y, l: Math.max(0.4, Math.min(5, +o.l || 0.9)), i }));
     const mursOuverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
-    const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
+    const ajouts = ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).map(s => { const q = s.slice(0, 4).map(Number); if (Array.isArray(s[4]) && s[4].length) q.push(s[4].map(c => [+c[0], +c[1]])); return q; });
     niveaux.push({ e, z: e * (H_ETAGE + 0.25), salles, contour, escaliers, ouvertures, mursOuverts, ajouts });
   }
   /* le dernier niveau n'a pas d'escalier qui monte : celui dessiné là-haut est l'arrivée de l'escalier du dessous */
@@ -159,6 +159,8 @@ function murProche(n, x, y, avecAjouts) {
   return best;
 }
 
+/* la forme d'une cloison : le bas (0,0)→(1,0), puis les coins en hauteur du bout vers le début (pas de croisement) */
+const formeCloison = coins => [[0, 0], [1, 0], ...coins.slice().sort((p, q) => q[0] - p[0] || q[1] - p[1])];
 /* ---------- les murs d'un niveau ----------
    Deux pièces voisines ont chacune leur côté, séparés par l'épaisseur du mur (0 à 45 cm) :
    on en fait UN seul mur plein (une boîte) entre les deux. Les portes y sont des ouvertures vides.
@@ -198,6 +200,14 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
   (n.ajouts || []).forEach(s => {
     const lg = Math.hypot(s[2] - s[0], s[3] - s[1]); if (lg < 0.1) return;
     const u = [(s[2] - s[0]) / lg, (s[3] - s[1]) / lg];
+    if (s[4]) {
+      const nr = [-u[1], u[0]], prof = formeCloison(s[4]), bloc = { nr };
+      const P3 = ([t, h], o) => [s[0] + u[0] * t * lg + nr[0] * o, s[1] + u[1] * t * lg + nr[1] * o, z + h];
+      const F = (pts, extra) => faces.push({ pts, f: "#FFFFFF", t: "int", bloc, z, zb: 0, haut: hm, ...extra });
+      F(prof.map(q => P3(q, -0.05))); F(prof.map(q => P3(q, 0.05)));
+      prof.forEach((q, i) => { const w = prof[(i + 1) % prof.length]; if (Math.abs(w[0] - q[0]) * lg + Math.abs(w[1] - q[1]) < 0.005) return; F([P3(q, -0.05), P3(w, -0.05), P3(w, 0.05), P3(q, 0.05)], i >= 1 && i < prof.length - 1 ? { f: "#E4DED4" } : {}); });
+      return;
+    }
     blocs.push({ a: [s[0], s[1]], u, nr: [-u[1], u[0]], o0: -0.05, o1: 0.05, t0: 0, t1: lg, ajout: true });
   });
 
@@ -374,6 +384,15 @@ function facesDe(modele, etat) {
       if (prom) { const c = rect(q[0] - 0.04, q[1] - 0.04, 0.08, 0.08); c.forEach((u, i) => { const v = c[(i + 1) % 4]; faces.push({ pts: [[...u, 0], [...v, 0], [...v, 1.1], [...u, 1.1]], f: "#022250", t: "sel" }); }); }
     });
   }
+  if (prom && etat.profil) {
+    const { a, b, pts, cur } = etat.profil, lgP = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, P3 = ([t, h]) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, h];
+    faces.push({ pts: ruban(a, b, 0.07, 0.02), f: "#EC8224", t: "sel" });
+    /* deux repères verts aux bouts, à hauteur de plafond, pour viser le plan du mur */
+    [0, 1].forEach(t => faces.push({ pts: [P3([t - 0.03 / lgP, 0]), P3([t + 0.03 / lgP, 0]), P3([t + 0.03 / lgP, H_ETAGE]), P3([t - 0.03 / lgP, H_ETAGE])], f: "#2E9E5B", t: "sel" }));
+    const tous = cur ? [...pts, cur] : pts;
+    if (tous.length) faces.push({ pts: formeCloison(tous).map(P3), f: "#F7C08A", t: "sel", bord: "#EC8224" });
+    tous.forEach(c => { const e = 0.08, dt = e / lgP; faces.push({ pts: [P3([c[0] - dt, c[1] - e]), P3([c[0] + dt, c[1] - e]), P3([c[0] + dt, c[1] + e]), P3([c[0] - dt, c[1] + e])], f: "#022250", t: "sel" }); });
+  }
   /* toit (deux pentes) au-dessus du dernier niveau */
   if (etat.toit && dernier && etat.niveau === "tout") {
     const z0 = dernier.z + H_ETAGE, zf = z0 + Math.max(2.2, modele.P * 0.35), L = modele.L, P = modele.P, f = "#B5523B";
@@ -469,7 +488,7 @@ function renduWebGL(T, canvas, mod, etat) {
   function construire() {
     /* on ne refait la géométrie que si quelque chose a changé (pas pendant une promenade) */
     /* 1) les faces ne changent qu'avec l'état (étage, toit, modification…), pas quand on tourne */
-    const kF = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.outil, etat.trace]);
+    const kF = JSON.stringify([etat.version, etat.niveau, etat.toit, etat.mode, etat.choisie && etat.choisie.id, etat.sel, etat.outil, etat.trace, etat.profil]);
     if (kF !== cleF) { F0 = facesDe(mod(), etat); cleF = kF; }
     /* 2) en tournant, la géométrie n'est refaite que si un mur passe de « coupé bas » à « entier » (ou l'inverse) */
     let coupes = "";
@@ -694,6 +713,17 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     etat.outil = "deplacer"; etat.sel = { k: "ouv", i: arr.length - 1, t };
     dessiner(); signaler(); return true;
   }
+  function coinVise(x, y) {
+    const P = etat.profil, h = rendu && rendu.toucher ? rendu.toucher(x, y) : null; if (!P || !h) return null;
+    const { o, d } = h.rayon, lg = Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]) || 1, ux = (P.b[0] - P.a[0]) / lg, uy = (P.b[1] - P.a[1]) / lg, nx = -uy, ny = ux;
+    const dn = d[0] * nx + d[1] * ny; if (Math.abs(dn) < 1e-4) return null;
+    const k = ((P.a[0] - o[0]) * nx + (P.a[1] - o[1]) * ny) / dn; if (k <= 0) return null;
+    const qx = o[0] + d[0] * k, qy = o[1] + d[1] * k, qz = o[2] + d[2] * k;
+    let t = Math.max(0, Math.min(lg, (qx - P.a[0]) * ux + (qy - P.a[1]) * uy)), hh = Math.max(0, Math.min(H_ETAGE + 1.5, qz));
+    /* aimants : les bouts, le plafond, 5 cm */
+    t = t < 0.12 ? 0 : t > lg - 0.12 ? lg : Math.round(t / 0.05) * 0.05; hh = Math.abs(hh - H_ETAGE) < 0.12 ? H_ETAGE : hh < 0.08 ? 0 : Math.round(hh / 0.05) * 0.05;
+    return [+(t / lg).toFixed(4), +hh.toFixed(2)];
+  }
   function pointSol(x, y) { const h = rendu && rendu.toucher ? rendu.toucher(x, y) : null; return h && h.p ? [h.p[0], h.p[1]] : null; }
   function choisirElement(p) {
     const n = niveauCourant(); if (!n || !p) return null;
@@ -836,7 +866,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     /* outil pour un mur : deplacer, couper (n'en garder qu'une partie à supprimer) ou pivoter */
     outil(o) {
       /* « Ajouter un mur » se rallume ou s'éteint d'un toucher */
-      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; dessiner(); signaler(); return; }
+      if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; etat.profil = null; dessiner(); signaler(); return; }
       etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
   };
@@ -894,7 +924,13 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   });
   canvas.addEventListener("pointermove", e => {
     const p = doigts.get(e.pointerId);
-    if (!p) { if (etat.mode === "promenade" && etat.outil === "ajouter" && etat.trace && rendu && rendu.toucher) { const q = pointSol(...local(e)); if (q) { etat.trace = [etat.trace[0], accroche(q, etat.trace[0])]; dessiner(); } } return; }
+    if (!p) {
+      if (etat.mode === "promenade" && etat.outil === "ajouter" && rendu && rendu.toucher) {
+        if (etat.profil) { etat.profil = { ...etat.profil, cur: coinVise(...local(e)) }; dessiner(); }
+        else if (etat.trace) { const q = pointSol(...local(e)); if (q) { etat.trace = [etat.trace[0], accroche(q, etat.trace[0])]; dessiner(); } }
+      }
+      return;
+    }
     etat.enGeste = true;
     if (doigts.size === 2) {
       p.x = e.clientX; p.y = e.clientY; const [a, b] = [...doigts.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / (ecart0 || 1);
@@ -943,12 +979,26 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
     dernierTap = { t, x, y };
     /* promenade : un mur se pose point par point (début, puis chaque coin) ; deux fois le même point = fini */
     if (etat.mode === "promenade" && etat.outil === "ajouter" && ed && rendu.toucher) {
+      if (etat.profil) {
+        const P = etat.profil, c = coinVise(x, y); if (!c) return;
+        const lg = Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]), der = P.pts[P.pts.length - 1];
+        const fini = der ? Math.abs(c[0] - der[0]) * lg < 0.15 && Math.abs(c[1] - der[1]) < 0.15 : c[1] < 0.15 && c[0] * lg > lg - 0.15;
+        if (!fini) { etat.profil = { ...P, pts: [...P.pts, c], cur: null }; dessiner(); signaler(); return; }
+        /* fini : sans coin en hauteur, c'est un mur entier */
+        const n = niveauCourant(); avantModif();
+        const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || [];
+        L.push(P.pts.length ? [...P.a, ...P.b, P.pts] : [...P.a, ...P.b]);
+        etat.profil = null; refaire(); ed.sauver();
+        etat.outil = "deplacer"; etat.sel = { k: "ajout", i: L.length - 1 };
+        dessiner(); signaler(); return;
+      }
       const q = pointSol(x, y); if (!q) return;
       if (!etat.trace) { const a = accroche(q); etat.trace = [a, a]; }
       else {
-        const a = etat.trace[0], b = accroche(q, a), n = niveauCourant();
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3) { etat.trace = null; etat.outil = "deplacer"; }
-        else { avantModif(); const ma = ed.m.planMursAjoutes = ed.m.planMursAjoutes || {}, L = ma[n.e] = ma[n.e] || []; L.push([...a, ...b]); refaire(); ed.sauver(); etat.trace = [b, b]; }
+        const a = etat.trace[0], b = accroche(q, a);
+        etat.trace = null;
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3) etat.outil = "deplacer";
+        else etat.profil = { a, b, pts: [], cur: null };
       }
       dessiner(); signaler(); return;
     }
@@ -1008,7 +1058,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072000")
+  import("./vendor/three-valou.min.js?v=202612072030")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
@@ -1026,7 +1076,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (nom === "edition" && !ed) return false;
       if (etat.mode === "edition" && etat.avantEd) { etat.yaw = etat.avantEd.yaw; etat.pitch = etat.avantEd.pitch; etat.zoom = etat.avantEd.zoom; etat.avantEd = null; }
       cancelAnimationFrame(anim);
-      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0]; etat.trace = null;
+      etat.mode = nom; etat.sel = null; etat.choisie = null; etat.outil = "deplacer"; etat.dec = [0, 0]; etat.trace = null; etat.profil = null;
       if (nom !== "maquette") { if (etat.niveau === "tout") etat.niveau = 0; etat.toit = false; }
       if (nom === "edition") {
         /* vue de dessus, la maison remplit l'écran */
