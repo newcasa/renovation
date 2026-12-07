@@ -967,6 +967,26 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
       if (o === "ajouter" || o === "porte" || o === "fenetre") { etat.outil = etat.outil === o ? "deplacer" : o; etat.sel = null; etat.trace = null; etat.profil = null; etat.depart = false; etat.longFixe = null; dessiner(); signaler(); return; }
       etat.outil = o; const s = etat.sel; if (s && s.k === "mur") { s.a = [...s.ea]; s.b = [...s.eb]; } dessiner(); signaler(); },
     get peutAnnuler() { return pile.length > 0; },
+    /* la cloison choisie : sa longueur et sa hauteur (la plus haute ; null = jusqu'au plafond) */
+    ajoutChoisi() {
+      const s = etat.sel, n = niveauCourant(); if (!s || s.k !== "ajout" || !n) return null;
+      const w = n.ajouts[s.i]; if (!w) return null;
+      return { lg: Math.hypot(w[2] - w[0], w[3] - w[1]), h: w[4] ? Math.max(...w[4].map(c => c[1])) : null };
+    },
+    /* nouvelles mesures pour la cloison choisie : le début reste, la fin suit ; la forme garde ses proportions */
+    mesuresAjout(v) {
+      const s = etat.sel, n = niveauCourant(); if (!s || s.k !== "ajout" || !ed || !n) return;
+      const w = ((ed.m.planMursAjoutes || {})[n.e] || [])[s.i]; if (!w) return;
+      const cle = JSON.stringify(s); if (etat.ajModif !== cle) { avantModif(); etat.ajModif = cle; }
+      const lg = Math.hypot(w[2] - w[0], w[3] - w[1]) || 1;
+      if (v.lg >= 0.3) { w[2] = +(w[0] + (w[2] - w[0]) / lg * v.lg).toFixed(3); w[3] = +(w[1] + (w[3] - w[1]) / lg * v.lg).toFixed(3); }
+      if (v.h === null) w.length = 4; // vide : jusqu'au plafond
+      else if (v.h >= 0.1) {
+        if (Array.isArray(w[4]) && w[4].length) { const m = Math.max(...w[4].map(c => c[1])) || 1; w[4] = w[4].map(([t, h]) => [t, +(h * v.h / m).toFixed(2)]); }
+        else w[4] = [[1, +v.h.toFixed(2)], [0, +v.h.toFixed(2)]];
+      }
+      refaire(); ed.sauver(); dessiner();
+    },
     /* la porte ou fenêtre choisie : son type et ses mesures */
     ouvertureChoisie() { const s = etat.sel, n = niveauCourant(); if (!s || s.k !== "ouv" || !n) return null; const o = n.ouvertures.find(v => v.i === s.i); return o ? { t: o.t, ...dimsOuverture(o) } : null; },
     /* mesures tapées : appliquées à l'ouverture choisie, sinon gardées pour la prochaine posée */
@@ -1210,7 +1230,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072245")
+  import("./vendor/three-valou.min.js?v=202612072315")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {

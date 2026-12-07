@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612072245";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612072245";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612072245";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612072245";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612072245";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612072245";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612072245";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612072245";
-import { modeleMaison, vue3D } from "./maison3d.js?v=202612072245";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612072245";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612072245";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612072315";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612072315";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612072315";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612072315";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612072315";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612072315";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612072315";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612072315";
+import { modeleMaison, vue3D } from "./maison3d.js?v=202612072315";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612072315";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612072315";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1444,7 +1444,19 @@ function majBoutons3D(et) {
   const prom = et.mode === "promenade";
   if (ou) { ou.hidden = prom || !(et.sel && et.sel.k === "mur"); ou.querySelectorAll("[data-o]").forEach(b => b.classList.toggle("on", b.dataset.o === et.outil)); }
   const aj = document.getElementById("v3d-ajout"); if (aj) { aj.classList.toggle("on", et.outil === "ajouter"); }
-  const mes = document.getElementById("v3d-mesures"); if (mes) { const avant = mes.style.display; mes.style.display = et.outil === "ajouter" ? "" : "none"; if (avant === "none" && et.outil === "ajouter") mes.querySelectorAll("input").forEach(i => { i.value = ""; }); }
+  /* longueur / hauteur : pour la cloison à construire (vide), ou celle choisie (ses mesures, modifiables) */
+  const mes = document.getElementById("v3d-mesures");
+  if (mes) {
+    const aj = v3d && v3d.ajoutChoisi ? v3d.ajoutChoisi() : null, voir = et.outil === "ajouter" || !!aj;
+    mes.style.display = voir ? "" : "none";
+    const cle = aj ? JSON.stringify(et.sel) : et.outil === "ajouter" ? "nouveau" : "";
+    if (voir && mes.dataset.cle !== cle) {
+      const ecrire = (id, v) => { const i = document.getElementById(id); if (i) i.value = v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ","); };
+      ecrire("v3d-long", aj ? aj.lg : null); ecrire("v3d-haut", aj ? aj.h : null);
+    }
+    mes.dataset.cle = cle;
+    const cr = mes.querySelector('[data-action="v3d-creer"]'); if (cr) cr.style.display = aj ? "none" : "";
+  }
   /* mesures d'une porte ou fenêtre : celle qu'on va poser, ou celle choisie (remplies une fois, puis on peut taper) */
   const om = document.getElementById("v3d-ouvmes");
   if (om) {
@@ -1475,8 +1487,11 @@ function init3D() {
   });
   /* cloison aux mesures : la longueur tapée se voit tout de suite ; Entrée = Créer */
   const lg = document.getElementById("v3d-long"), ht = document.getElementById("v3d-haut");
-  if (lg) lg.addEventListener("input", () => v3d && v3d.longueur(nombre3D(lg.value)));
-  [lg, ht].forEach(i => i && i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); creer3D(); } }));
+  /* cloison choisie : ce qu'on tape s'applique tout de suite ; sinon la longueur se voit sur la cloison en construction */
+  const surCloison = () => { const t = ht.value.trim(); v3d.mesuresAjout({ lg: nombre3D(lg.value), h: t === "" ? null : nombre3D(t) }); };
+  if (lg) lg.addEventListener("input", () => { if (!v3d) return; if (v3d.ajoutChoisi()) surCloison(); else v3d.longueur(nombre3D(lg.value)); });
+  if (ht) ht.addEventListener("input", () => { if (v3d && v3d.ajoutChoisi()) surCloison(); });
+  [lg, ht].forEach(i => i && i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (v3d && v3d.ajoutChoisi()) i.blur(); else creer3D(); } }));
   /* porte / fenêtre : chaque mesure tapée s'applique tout de suite */
   ["v3d-ol", "v3d-oh", "v3d-ob"].forEach(id => document.getElementById(id)?.addEventListener("input", () => {
     if (!v3d) return; const val = k => { const t = document.getElementById(k)?.value; return t === "" || t == null ? null : nombre3D(t); };
