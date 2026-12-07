@@ -181,6 +181,9 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
       C.push({ r, a, b, u, nr, lg, ext: dehors((a[0] + b[0]) / 2 + nr[0] * 0.3, (a[1] + b[1]) / 2 + nr[1] * 0.3, r), couvert: [], trous: [] });
     });
   });
+  /* chaque porte ou fenêtre suit SON mur : elle ne coupe que les murs dans le même sens (pas le mur voisin à une jonction) */
+  const sensOuv = new Map(n.ouvertures.map(o => { const m = murProche(n, o.x, o.y, true); return [o, m && m.d < 0.6 ? [m.ux, m.uy] : null]; }));
+  const memeSens = (o, u) => { const d = sensOuv.get(o); return !d || Math.abs(d[0] * u[0] + d[1] * u[1]) > 0.9; };
   const enLigne = (A, q) => [(q[0] - A.a[0]) * A.u[0] + (q[1] - A.a[1]) * A.u[1], (q[0] - A.a[0]) * A.nr[0] + (q[1] - A.a[1]) * A.nr[1]];
   const blocs = [];
   for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
@@ -214,7 +217,7 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
       const trous = [];
       n.ouvertures.forEach(o => {
         const ex = o.x - s[0], ey = o.y - s[1], t = ex * u[0] + ey * u[1], off = -ex * u[1] + ey * u[0];
-        if (Math.abs(off) > 0.5 || t < -0.2 || t > lg + 0.2) return;
+        if (!memeSens(o, u) || Math.abs(off) > 0.5 || t < -0.2 || t > lg + 0.2) return;
         const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
         const D = dimsOuverture(o); trous.push({ t0, t1, bas: D.b, haut: D.b + D.h, verre: /fenetre/.test(o.t) });
       });
@@ -257,7 +260,7 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
   blocs.forEach(B => {
     const mid = (B.o0 + B.o1) / 2, T = [];
     n.ouvertures.forEach(o => {
-      const [t, off] = enLigne(B, [o.x, o.y]); if (Math.abs(off - mid) > 0.5 || t < B.t0 - 0.2 || t > B.t1 + 0.2) return;
+      const [t, off] = enLigne(B, [o.x, o.y]); if (!memeSens(o, B.u) || Math.abs(off - mid) > 0.5 || t < B.t0 - 0.2 || t > B.t1 + 0.2) return;
       const t0 = Math.max(B.t0 + 0.02, t - o.l / 2), t1 = Math.min(B.t1 - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
       const fen = o.t === "fenetre", D = dimsOuverture(o);
       T.push({ t0, t1, bas: D.b, haut: D.b + D.h, verre: fen || o.t === "porte_fenetre" });
@@ -296,7 +299,7 @@ function mursDuNiveau(modele, n, z, hm, dehors, faces) {
   const trousCote = A => {
     const T = [];
     n.ouvertures.forEach(o => {
-      const [t, off] = enLigne(A, [o.x, o.y]); if (Math.abs(off) > 0.4 || t < -0.2 || t > A.lg + 0.2) return;
+      const [t, off] = enLigne(A, [o.x, o.y]); if (!memeSens(o, A.u) || Math.abs(off) > 0.4 || t < -0.2 || t > A.lg + 0.2) return;
       const t0 = Math.max(0.02, t - o.l / 2), t1 = Math.min(A.lg - 0.02, t + o.l / 2); if (t1 - t0 < 0.3) return;
       const D = dimsOuverture(o);
       T.push({ t0, t1, bas: D.b, haut: D.b + D.h, type: A.ext || /fenetre/.test(o.t) ? o.t : "porte" });
@@ -1266,7 +1269,7 @@ export function vue3D(canvas, modeleDepart, opts = {}) {
   }
   window.addEventListener("keydown", clavier); window.addEventListener("keyup", clavier); window.addEventListener("blur", lacher);
   /* three.js n'est chargé qu'à l'ouverture de la 3D ; sans WebGL, on garde le dessin 2D (sans promenade ni modification) */
-  import("./vendor/three-valou.min.js?v=202612072330")
+  import("./vendor/three-valou.min.js?v=202612072345")
     .then(T => { if (fini) return; try { rendu = renduWebGL(T, canvas, mod, etat); } catch (err) { console.warn("3D WebGL indisponible", err); rendu = rendu2D(canvas, mod, etat); } dessiner(); signaler(); })
     .catch(err => { if (fini) return; console.warn("three.js non chargé", err); rendu = rendu2D(canvas, mod, etat); dessiner(); signaler(); });
   const moi = {
