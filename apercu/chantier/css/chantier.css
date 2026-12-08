@@ -36,8 +36,8 @@ h3 { font-size: 16px; margin: 14px 0 8px; }
 .ch-carte small, .ch-ligne small { color: var(--mu); font-size: 13px; display: block; }
 .ch-liste { display: grid; gap: 8px; }
 .ch-ligne { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bord); background: #fff; text-align: left; width: 100%; }
-.ch-ligne a { display: flex; gap: 10px; align-items: center; flex: 1; color: inherit; text-decoration: none; }
-.ch-ligne > span:first-child, .ch-ligne a > span:first-child { font-size: 22px; }
+.ch-ligne a, .ch-ligne-b { display: flex; gap: 10px; align-items: center; flex: 1; color: inherit; text-decoration: none; border: 0; background: none; padding: 0; text-align: left; font: inherit; }
+.ch-ligne > span:first-child, .ch-ligne a > span:first-child, .ch-ligne-b > span:first-child { font-size: 22px; }
 .ch-fl { margin-left: auto; font-size: 22px; color: var(--mu); }
 .ch-x { border: 0; background: none; font-size: 18px; padding: 6px; }
 

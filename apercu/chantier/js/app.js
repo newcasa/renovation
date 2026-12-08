@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091300";
-import { plan2D } from "./plan2d.js?v=202612091300";
-import { vue3D } from "./vue3d.js?v=202612091300";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091300";
-import { lireMaisons } from "../../js/stockage.js?v=202612091300";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091300";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091300";
+import * as M from "./modele.js?v=202612091400";
+import { plan2D } from "./plan2d.js?v=202612091400";
+import { vue3D } from "./vue3d.js?v=202612091400";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091400";
+import { lireMaisons } from "../../js/stockage.js?v=202612091400";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091400";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091400";
 
-const V = "202612091300";
+const V = "202612091400";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -34,6 +34,8 @@ function toutEnregistrer() {
 }
 window.addEventListener("pagehide", toutEnregistrer);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") toutEnregistrer(); });
+/* le plan déjà fait pour une maison de Valou : d'abord celui qu'on a vraiment modifié, le plus récent */
+const planDeMaison = id => { const L = lireProjets().filter(P => P.maisonId === id); return L.find(P => P.touche) || L[0] || null; };
 const supprimerProjet = id => { try { localStorage.setItem(CLE, JSON.stringify(lireProjets().filter(x => x.id !== id))); } catch (e) {} };
 
 /* ---------- photos (IndexedDB) ---------- */
@@ -68,6 +70,7 @@ const app = {
     hist.noter(etat.P);
     const avant = new Set(etat.P.elements.map(e => e.id));
     fn(etat.P);
+    etat.P.touche = true;
     /* ce qui vient d'être créé : en mode Ma maison, c'est la maison telle qu'elle est ; en mode Travaux, c'est un travail */
     etat.P.elements.forEach(e => { if (avant.has(e.id)) return; if (etat.mode === "maison") { e.statut = "existant"; delete e.travaux; } else e.travaux = true; });
     app.enregistrer();
@@ -195,7 +198,7 @@ function accueil() {
       <button class="ch-carte" data-action="nouveau"><span>＋</span><b>Nouveau plan</b><small>Partir de zéro ou d'une photo du plan</small></button>
       <button class="ch-carte" data-action="exemple"><span>👀</span><b>Voir un exemple</b><small>Une maison fictive déjà remplie</small></button>
     </div>
-    ${maisons.length ? `<h2>Reprendre une maison de Valou</h2><div class="ch-liste">${maisons.map(m => `<button class="ch-ligne" data-action="depuis" data-id="${esc(m.id)}"><span>🏠</span><span><b>${esc(m.adresse || m.nom || "Maison")}</b><small>${avecPlan(m) ? "Plan déjà lu : murs, pièces, portes et fenêtres repris" : "Pas encore de plan lu : on part d'un plan vide"}</small></span><span class="ch-fl">›</span></button>`).join("")}</div>` : ""}
+    ${maisons.length ? `<h2>Reprendre une maison de Valou</h2><div class="ch-liste">${maisons.map(m => { const D = planDeMaison(m.id); return `<div class="ch-ligne"><button class="ch-ligne-b" data-action="depuis" data-id="${esc(m.id)}"><span>🏠</span><span><b>${esc(m.adresse || m.nom || "Maison")}</b><small>${D ? `Ton plan, modifié le ${new Date(D.modifie).toLocaleDateString("fr-BE")} : touche pour le reprendre` : avecPlan(m) ? "Plan déjà lu : murs, pièces, portes et fenêtres repris" : "Pas encore de plan lu : on part d'un plan vide"}</small></span><span class="ch-fl">›</span></button>${D ? `<button class="ch-x" data-action="depuis-neuf" data-id="${esc(m.id)}" aria-label="Refaire un plan neuf" title="Refaire un plan neuf">↺</button>` : ""}</div>`; }).join("")}</div>` : ""}
     ${L.length ? `<h2>Mes plans</h2><div class="ch-liste">${L.map(P => `<div class="ch-ligne"><a href="#/p/${esc(P.id)}"><span>📐</span><span><b>${esc(P.nom)}</b><small>${P.elements.length} éléments · ${M.listeTravaux(P).length} postes de travaux · ${new Date(P.modifie).toLocaleDateString("fr-BE")}</small></span></a><button class="ch-x" data-action="suppr-projet" data-id="${esc(P.id)}" aria-label="Supprimer ce plan">🗑️</button></div>`).join("")}</div>` : ""}
   </main>`;
 }
@@ -643,7 +646,13 @@ document.addEventListener("click", e => {
   if (a === "langue") { changerLangue(); return; }
   if (a === "nouveau") { const N = M.nouveauProjet("Mon plan"); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
   if (a === "exemple") { const N = M.exemple(); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
-  if (a === "depuis") { const m = lireMaisons().find(x => x.id === b.dataset.id); if (!m) return; const N = M.depuisMaison(m); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
+  if (a === "depuis") {
+    /* la maison a déjà un plan : on le rouvre tel que tu l'as laissé, on n'en refait pas un neuf */
+    const deja = planDeMaison(b.dataset.id);
+    if (deja) { location.hash = `#/p/${deja.id}`; return; }
+    const m = lireMaisons().find(x => x.id === b.dataset.id); if (!m) return; const N = M.depuisMaison(m); ecrireProjet(N); location.hash = `#/p/${N.id}`; return;
+  }
+  if (a === "depuis-neuf") { if (!confirm("Refaire un plan neuf depuis la maison ? Ton plan actuel reste dans « Mes plans ».")) return; const m = lireMaisons().find(x => x.id === b.dataset.id); if (!m) return; const N = M.depuisMaison(m); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
   if (a === "suppr-projet") { if (confirm("Supprimer ce plan ? Cette action est définitive.")) { supprimerProjet(b.dataset.id); accueil(); } return; }
   if (!P) return;
   if (a === "renommer-projet") { demander("Nom du plan", "", P.nom, v => { if (v.trim()) app.modifier(Q => { Q.nom = v.trim(); }); }, "text"); return; }
