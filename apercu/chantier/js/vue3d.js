@@ -1,0 +1,413 @@
+/* Valou — Chantier : la maquette 3D (three.js, déjà servi par Valou dans ../js/vendor/).
+   Deux façons de regarder : « 3D » (tourner autour, un doigt ; zoomer, deux doigts) et « Visite » (à hauteur d'homme :
+   glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
+   Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
+   Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
+import * as M from "./modele.js?v=202612080900";
+
+const V = (x, y, z) => [x, z, -y];
+const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
+const hex = c => { const n = parseInt(c.slice(1, 7), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+const melange = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t);
+const ORANGE = hex("#EC8224"), TERNE = hex("#D5DBE3");
+
+/* un sac de triangles colorés (avec un éclairage simple calculé ici : le matériau n'a pas de lumière) */
+function sac() {
+  const pos = [], col = [], lig = [];
+  const ombre = (n, c) => { const d = Math.max(0, n[0] * LUM[0] + n[1] * LUM[1] + n[2] * LUM[2]); const k = 0.66 + 0.34 * d; return c.map(v => Math.min(1, v * k)); };
+  return {
+    pos, col, lig,
+    /* quadrilatère p1 p2 p3 p4 (repère three), dans l'ordre */
+    quad(p1, p2, p3, p4, c, lisse) {
+      const u = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]], v = [p4[0] - p1[0], p4[1] - p1[1], p4[2] - p1[2]];
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n) || 1; n = n.map(x => x / l);
+      const cc = lisse ? c : ombre(n, c);
+      [p1, p2, p3, p1, p3, p4].forEach(p => { pos.push(...p); col.push(...cc); });
+    },
+    tri(p1, p2, p3, c) { [p1, p2, p3].forEach(p => { pos.push(...p); col.push(...c); }); },
+    ligne(a, b) { lig.push(...a, ...b); },
+  };
+}
+/* une boîte le long d'une direction (u) au sol : de t0 à t1, de e0 à e1 sur la normale, de z0 à z1 */
+function boite(S, o, u, t0, t1, e0, e1, z0, z1, cA, cB, cBout, aretes = true) {
+  const n = [-u[1], u[0]];
+  const P = (t, e, z) => V(o[0] + u[0] * t + n[0] * e, o[1] + u[1] * t + n[1] * e, z);
+  const c = [P(t0, e1, z0), P(t1, e1, z0), P(t1, e1, z1), P(t0, e1, z1), P(t0, e0, z0), P(t1, e0, z0), P(t1, e0, z1), P(t0, e0, z1)];
+  S.quad(c[0], c[1], c[2], c[3], cA); // côté A (normale +n)
+  S.quad(c[5], c[4], c[7], c[6], cB); // côté B
+  S.quad(c[3], c[2], c[6], c[7], cBout); // dessus
+  S.quad(c[4], c[5], c[1], c[0], cBout); // dessous
+  S.quad(c[4], c[0], c[3], c[7], cBout); // bout t0
+  S.quad(c[1], c[5], c[6], c[2], cBout); // bout t1
+  if (aretes) [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([i, j]) => S.ligne(c[i], c[j]));
+}
+
+export function vue3D(T, canvas, app) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(50, 1, 0.05, 400);
+  const ray = new T.Raycaster();
+  const orb = { yaw: -0.5, pitch: 0.85, dist: 18, cible: [4, 0, -4] };
+  const vis = { pos: [4, 1.6, -2], yaw: 0, pitch: -0.05 };
+  let mode = "orbite", tous = false, sale = false, objets = [], icones = [], cadrage = null, anim = null;
+  const textures = new Map();
+
+  function taille() {
+    const w = canvas.clientWidth || 360, h = canvas.clientHeight || 500;
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
+    cam.aspect = w / h; cam.updateProjectionMatrix();
+  }
+  function placerCamera() {
+    if (mode === "orbite") {
+      const { yaw, pitch, dist, cible } = orb;
+      cam.position.set(cible[0] + Math.sin(yaw) * Math.cos(pitch) * dist, cible[1] + Math.sin(pitch) * dist, cible[2] + Math.cos(yaw) * Math.cos(pitch) * dist);
+      cam.lookAt(cible[0], cible[1], cible[2]);
+    } else {
+      const { pos, yaw, pitch } = vis;
+      cam.position.set(pos[0], pos[1], pos[2]);
+      cam.lookAt(pos[0] - Math.sin(yaw) * Math.cos(pitch), pos[1] + Math.sin(pitch), pos[2] - Math.cos(yaw) * Math.cos(pitch));
+    }
+  }
+  function rendre() {
+    sale = false;
+    taille(); placerCamera();
+    icones.forEach(m => m.quaternion.copy(cam.quaternion));
+    renderer.render(scene, cam);
+  }
+  const demander = () => { if (!sale) { sale = true; requestAnimationFrame(rendre); } };
+
+  /* une petite image (icône dans une pastille, ou nom de pièce) devenue texture */
+  function texture(cle, dessin, w = 128, h = 128) {
+    if (textures.has(cle)) return textures.get(cle);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    dessin(c.getContext("2d"), w, h);
+    const t = new T.Texture(c); t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true;
+    textures.set(cle, t);
+    return t;
+  }
+  const texIcone = (ico, coul, barre) => texture(`i:${ico}:${coul}:${barre}`, (g, w) => {
+    g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 6, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 12; g.strokeStyle = coul; g.stroke();
+    g.font = "60px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#022250"; g.fillText(ico, w / 2, w / 2 + 4);
+    if (barre) { g.beginPath(); g.moveTo(24, 24); g.lineTo(w - 24, w - 24); g.lineWidth = 10; g.strokeStyle = coul; g.stroke(); }
+  });
+  const texNom = (nom, sous, coul) => texture(`n:${nom}:${sous}:${coul}`, (g, w, h) => {
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#022250";
+    g.font = "800 46px Manrope, system-ui, sans-serif"; g.fillText(nom, w / 2, h * 0.36, w - 10);
+    g.font = "700 34px Manrope, system-ui, sans-serif"; g.fillStyle = coul || "#56657D"; g.fillText(sous, w / 2, h * 0.76, w - 10);
+  }, 512, 160);
+
+  function vider() {
+    objets.forEach(o => { scene.remove(o); o.geometry.dispose(); if (o.material.map) { /* textures gardées en cache */ } o.material.dispose(); });
+    objets = []; icones = [];
+  }
+  function ajouterSac(S, id, opts = {}) {
+    if (S.pos.length) {
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(S.pos, 3));
+      g.setAttribute("color", new T.Float32BufferAttribute(S.col, 3));
+      const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, transparent: !!opts.transp, opacity: opts.transp || 1, depthWrite: !opts.transp });
+      const m = new T.Mesh(g, mat);
+      m.userData = { id, sol: opts.sol, niveau: opts.niveau };
+      if (opts.transp) m.renderOrder = 2;
+      scene.add(m); objets.push(m);
+    }
+    if (S.lig.length) {
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(S.lig, 3));
+      const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: opts.coulLigne || 0x2c3542, transparent: true, opacity: opts.opLigne || 0.35 }));
+      l.userData = {};
+      scene.add(l); objets.push(l);
+    }
+  }
+  function plan(id, centre, larg, haut, tex, couche, opts = {}) {
+    /* un rectangle avec une image : debout face à la caméra (icône) ou à plat (nom de pièce) */
+    const g = new T.BufferGeometry(), w = larg / 2, h = haut / 2;
+    const pos = opts.aPlat ? [-w, 0, h, w, 0, h, w, 0, -h, -w, 0, h, w, 0, -h, -w, 0, -h] : [-w, -h, 0, w, -h, 0, w, h, 0, -w, -h, 0, w, h, 0, -w, h, 0];
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide, depthTest: !opts.devant }));
+    m.position.set(...centre);
+    if (opts.rotY) m.rotation.y = opts.rotY;
+    m.renderOrder = couche || 3;
+    m.userData = { id };
+    scene.add(m); objets.push(m);
+    return m;
+  }
+
+  /* ---------- construire la scène à partir du projet ---------- */
+  function construire() {
+    vider();
+    const { P, niv, sel, filtre } = app.etat;
+    const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
+    const mini = [Infinity, Infinity, -Infinity, -Infinity];
+    niveaux.forEach(N => {
+      const z0 = mode === "visite" || !tous ? 0 : M.altitude(P, N.id), H = N.h;
+      const els = M.duNiveau(P, N.id);
+      const terne = el => filtre && !M.concerne(el, filtre);
+      const coulEl = (el, base) => { let c = hex(base); if (terne(el)) c = TERNE; if (el.id === sel) c = melange(c, ORANGE, 0.55); return c; };
+      const coulSt = (el, existant) => coulEl(el, el.statut === "existant" ? existant : M.statut(el.statut).c);
+      const etendre = (x, y) => { mini[0] = Math.min(mini[0], x); mini[1] = Math.min(mini[1], y); mini[2] = Math.max(mini[2], x); mini[3] = Math.max(mini[3], y); };
+      /* sols des pièces */
+      const pieces = els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3);
+      pieces.forEach(el => {
+        const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : "#F1EADF";
+        const c = coulEl(el, base);
+        let pts = el.geo.pts.map(([x, y]) => new T.Vector2(x, y));
+        if (T.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
+        T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S.tri(V(pts[i].x, pts[i].y, z0 + 0.005), V(pts[j].x, pts[j].y, z0 + 0.005), V(pts[k].x, pts[k].y, z0 + 0.005), c));
+        el.geo.pts.forEach(p => etendre(...p));
+        ajouterSac(S, el.id, { sol: true, niveau: N.id });
+        /* plafond : en visite, ou coloré quand il est à refaire */
+        const pl = el.faces && el.faces.plafond;
+        if (mode === "visite" || (pl && pl.statut !== "existant" && !terne(el))) {
+          const S2 = sac(), cp = pl && pl.statut !== "existant" ? coulEl(el, M.statut(pl.statut).c) : hex("#FAFAF7");
+          T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S2.tri(V(pts[i].x, pts[i].y, z0 + H), V(pts[j].x, pts[j].y, z0 + H), V(pts[k].x, pts[k].y, z0 + H), mode === "visite" ? cp.map(v => v * 0.93) : cp));
+          ajouterSac(S2, el.id, { transp: mode === "visite" ? 0 : 0.28, niveau: N.id });
+        }
+        /* nom de la pièce, posé au sol */
+        if (mode === "orbite") {
+          const c0 = M.centre(el.geo.pts), xs = el.geo.pts.map(p => p[0]), lg = Math.max(...xs) - Math.min(...xs);
+          const larg = Math.max(0.9, Math.min(2.6, lg * 0.8));
+          plan(el.id, V(c0[0], c0[1], z0 + 0.03), larg, larg * 160 / 512, texNom(el.nom, `${M.r2(M.aire(el.geo.pts)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
+        }
+      });
+      /* sans pièce : une dalle sous les murs */
+      const murs = els.filter(e => e.type === "mur");
+      if (!pieces.length && murs.length) {
+        const xs = murs.flatMap(m => [m.geo.a[0], m.geo.b[0]]), ys = murs.flatMap(m => [m.geo.a[1], m.geo.b[1]]);
+        const S = sac(), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), c = hex("#ECEFF3");
+        S.quad(V(x0, y0, z0), V(x1, y0, z0), V(x1, y1, z0), V(x0, y1, z0), c, true);
+        ajouterSac(S, null, { sol: true, niveau: N.id });
+      }
+      /* murs, avec les trous des portes et fenêtres ; faces à replafonner en couleur */
+      murs.forEach(el => {
+        const { a, b, ep } = el.geo, L = M.dist(a, b);
+        if (L < 0.02) return;
+        etendre(...a); etendre(...b);
+        const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], Hm = M.hauteurMur(P, el);
+        const trous = M.trousDuMur(P, el);
+        const base = coulSt(el, "#E9E4DC"), bout = coulSt(el, "#B9B2A6");
+        const fA = (el.faces || {}).A, fB = (el.faces || {}).B, plaf = !filtre || filtre === "plafonnage";
+        const S = sac();
+        M.rectsSansOuvertures(0, L, 0, Hm, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout));
+        /* faces : une fine peau colorée sur la zone choisie */
+        [["A", fA, 1], ["B", fB, -1]].forEach(([f, F, s]) => {
+          if (!F || F.statut === "existant" || !plaf || el.statut === "a_supprimer") return;
+          const z = M.zoneFace(P, el, f), c = coulEl(el, M.statut(F.statut).c), e = (ep / 2 + 0.008) * s;
+          M.rectsSansOuvertures(z.t0, z.t1, z.z0, z.z1, trous).forEach(r => {
+            const p = (t, zz) => V(a[0] + u[0] * t - u[1] * e, a[1] + u[1] * t + u[0] * e, z0 + zz);
+            S.quad(p(r.t0, r.z0), p(r.t1, r.z0), p(r.t1, r.z1), p(r.t0, r.z1), c, true);
+          });
+        });
+        const sup = el.statut === "a_supprimer";
+        ajouterSac(S, el.id, { transp: sup ? (mode === "visite" ? 0.16 : 0.45) : 0, niveau: N.id, opLigne: sup ? 0.7 : 0.35, coulLigne: sup ? 0xd93a3a : undefined });
+      });
+      /* portes et fenêtres */
+      els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
+        const o = M.posOuverture(P, el);
+        if (!o) return;
+        const ep = o.mur.geo.ep, u = [o.ux, o.uy], t0 = o.t - el.geo.l / 2, t1 = o.t + el.geo.l / 2, zb = z0 + el.geo.b, zh = zb + el.geo.h, a = o.mur.geo.a;
+        const S = sac(), cadre = coulSt(el, /porte/.test(el.type) && el.type !== "porte_fenetre" ? "#B98A5E" : "#F4F6F8"), f = 0.05;
+        if (/porte/.test(el.type) && el.type !== "porte_fenetre") {
+          /* porte : un battant plein (entrouvert pour les portes intérieures) */
+          if (el.type === "porte") {
+            const s = el.geo.inv ? -1 : 1, piv = [a[0] + u[0] * t0, a[1] + u[1] * t0], ang = 0.5 * s, d = [u[0] * Math.cos(ang) - u[1] * Math.sin(ang), u[0] * Math.sin(ang) + u[1] * Math.cos(ang)];
+            boite(S, piv, d, 0, el.geo.l - 0.02, -0.02, 0.02, zb, zh - 0.02, cadre, cadre, cadre);
+          } else boite(S, a, u, t0, t1, -0.03, 0.03, zb, zh, cadre, cadre, cadre);
+        } else {
+          /* fenêtre : cadre + vitre */
+          boite(S, a, u, t0, t1, -0.04, 0.04, zb, zb + f, cadre, cadre, cadre);
+          boite(S, a, u, t0, t1, -0.04, 0.04, zh - f, zh, cadre, cadre, cadre);
+          boite(S, a, u, t0, t0 + f, -0.04, 0.04, zb, zh, cadre, cadre, cadre);
+          boite(S, a, u, t1 - f, t1, -0.04, 0.04, zb, zh, cadre, cadre, cadre);
+          const Sv = sac(), cv = coulEl(el, el.statut === "existant" ? "#9CCBF0" : M.statut(el.statut).c);
+          const p = (t, z) => V(a[0] + u[0] * t, a[1] + u[1] * t, z);
+          Sv.quad(p(t0 + f, zb + f), p(t1 - f, zb + f), p(t1 - f, zh - f), p(t0 + f, zh - f), cv, true);
+          ajouterSac(Sv, el.id, { transp: 0.45, niveau: N.id });
+        }
+        ajouterSac(S, el.id, { transp: el.statut === "a_supprimer" ? 0.5 : 0, niveau: N.id, opLigne: 0.2 });
+        if (el.statut !== "existant" && !terne(el)) icone(el, V(o.x, o.y, zh + 0.25), 0.34);
+        void ep;
+      });
+      /* velux : au plafond */
+      els.filter(e => e.type === "velux" && (!filtre || M.concerne(e, filtre) || true)).forEach(el => {
+        const c = [el.geo.x, el.geo.y], r = ((el.geo.rot || 0) * Math.PI) / 180, u = [Math.cos(r), Math.sin(r)], l = el.geo.l, p = el.geo.p;
+        const o = [c[0] - u[0] * l / 2 + u[1] * p / 2, c[1] - u[1] * l / 2 - u[0] * p / 2];
+        const S = sac(), cadre = coulSt(el, "#5D6774");
+        boite(S, o, u, 0, l, 0, p, z0 + H - 0.06, z0 + H, cadre, cadre, cadre);
+        ajouterSac(S, el.id, { transp: 0.75, niveau: N.id });
+        icone(el, V(c[0], c[1], z0 + H + 0.3), 0.4);
+      });
+      /* escaliers : des marches jusqu'au niveau du dessus */
+      els.filter(e => e.type === "escalier").forEach(el => {
+        const { a, b, larg } = el.geo, L = M.dist(a, b);
+        if (L < 0.1) return;
+        const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = Math.max(3, Math.round((H + 0.2) / 0.19)), mont = (H + 0.2) / n, c = coulSt(el, "#C9A27A"), cb = c.map(v => v * 0.85);
+        const S = sac();
+        for (let i = 0; i < n; i++) boite(S, a, u, (i / n) * L, ((i + 1) / n) * L, -larg / 2, larg / 2, z0, z0 + (i + 1) * mont, c, c, cb, false);
+        ajouterSac(S, el.id, { niveau: N.id });
+      });
+      /* équipements */
+      els.filter(e => M.TYPES[e.type].forme === "point" && (!filtre || M.concerne(e, filtre))).forEach(el => {
+        const Ty = M.TYPES[el.type], [w, d, h] = Ty.d, r = ((el.geo.rot || 0) * Math.PI) / 180;
+        const zc = Ty.z === "plafond" ? z0 + H - h / 2 : z0 + Ty.z;
+        const front = [Math.cos(r), Math.sin(r)], u = [-front[1], front[0]];
+        /* u : largeur (le long du mur) ; la normale de u (= -front) : profondeur → e de -d/2 à d/2 */
+        const o = [el.geo.x - u[0] * w / 2, el.geo.y - u[1] * w / 2];
+        const S = sac(), c = coulSt(el, "#F4F6F8");
+        boite(S, o, u, 0, w, -d / 2, d / 2, zc - h / 2, zc + h / 2, c, c, c.map(v => v * 0.9));
+        ajouterSac(S, el.id, { niveau: N.id, transp: el.statut === "a_supprimer" ? 0.6 : 0 });
+        const off = Ty.z === "plafond" ? [0, 0, -0.28] : [front[0] * 0.18, front[1] * 0.18, Math.max(h / 2 + 0.2, 0.24)];
+        icone(el, V(el.geo.x + off[0], el.geo.y + off[1], zc + off[2]), 0.3);
+      });
+      function icone(el, p, taille) {
+        const coul = el.id === sel ? "#EC8224" : el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c;
+        icones.push(plan(el.id, p, taille, taille, texIcone(M.TYPES[el.type].ico, coul, el.statut === "a_supprimer"), 5, { devant: mode === "orbite" }));
+      }
+    });
+    if (!isFinite(mini[0])) { mini[0] = 0; mini[1] = 0; mini[2] = 10; mini[3] = 8; }
+    cadrage = mini;
+    demander();
+  }
+
+  /* ---------- cadrer ---------- */
+  function cadrer() {
+    const [x0, y0, x1, y1] = cadrage || [0, 0, 10, 8];
+    orb.cible = V((x0 + x1) / 2, (y0 + y1) / 2, 0.8);
+    orb.dist = Math.max(6, Math.hypot(x1 - x0, y1 - y0) * 1.15);
+    demander();
+  }
+  function entrer(p) {
+    /* en visite : au centre de la plus grande pièce (ou au milieu du niveau) */
+    const { P, niv } = app.etat;
+    let c = p;
+    if (!c) {
+      const pc = M.duNiveau(P, niv).filter(e => e.type === "piece" && e.geo.pts).sort((a, b) => M.aire(b.geo.pts) - M.aire(a.geo.pts))[0];
+      c = pc ? M.centre(pc.geo.pts) : cadrage ? [(cadrage[0] + cadrage[2]) / 2, (cadrage[1] + cadrage[3]) / 2] : [4, 4];
+    }
+    vis.pos = V(c[0], c[1], 1.6);
+    /* regarder dans la direction la plus dégagée (pas le nez contre un mur) */
+    const murs = M.duNiveau(P, niv).filter(e => e.type === "mur" && e.statut !== "a_supprimer");
+    let best = -1;
+    for (let k = 0; k < 16; k++) {
+      const yaw = (k / 16) * Math.PI * 2, d = [-Math.sin(yaw), Math.cos(yaw)]; // direction dans le plan (x, y)
+      let tmin = 30;
+      murs.forEach(m => {
+        const [ax, ay] = m.geo.a, ex = m.geo.b[0] - ax, ey = m.geo.b[1] - ay, den = d[0] * ey - d[1] * ex;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((ax - c[0]) * ey - (ay - c[1]) * ex) / den, u = ((ax - c[0]) * d[1] - (ay - c[1]) * d[0]) / den;
+        if (t > 0.05 && u >= 0 && u <= 1) tmin = Math.min(tmin, t);
+      });
+      if (tmin > best) { best = tmin; vis.yaw = yaw; }
+    }
+    vis.pitch = -0.12;
+  }
+
+  /* ---------- gestes ---------- */
+  const ptrs = new Map();
+  let g = null;
+  canvas.addEventListener("pointerdown", e => {
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      g = { type: "pince", d0: Math.hypot(b.x - a.x, b.y - a.y), dist0: orb.dist, c0: [(a.x + b.x) / 2, (a.y + b.y) / 2], cible0: [...orb.cible], pos0: [...vis.pos] };
+    } else if (ptrs.size === 1) g = { type: "un", x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, bouge: false, t: Date.now() };
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!ptrs.has(e.pointerId) || !g) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.type === "pince" && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(b.x - a.x, b.y - a.y), c = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      if (mode === "orbite") {
+        orb.dist = Math.max(2, Math.min(120, (g.dist0 * g.d0) / (d || 1)));
+        /* glisser à deux doigts : déplacer la vue (droite de l'écran = (cos yaw, 0, -sin yaw)) */
+        const k = (orb.dist / (canvas.clientHeight || 500)) * 1.1, dx = c[0] - g.c0[0], dy = c[1] - g.c0[1], cy = Math.cos(orb.yaw), sy = Math.sin(orb.yaw);
+        orb.cible = [g.cible0[0] - dx * cy * k - dy * sy * k, g.cible0[1], g.cible0[2] + dx * sy * k - dy * cy * k];
+      } else {
+        /* en visite : écarter les doigts = avancer */
+        const pas = (d - g.d0) * 0.01, f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)];
+        vis.pos = [g.pos0[0] + f[0] * pas, 1.6, g.pos0[2] + f[1] * pas];
+      }
+      demander();
+      return;
+    }
+    if (g.type !== "un") return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    g.x = e.clientX; g.y = e.clientY;
+    if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 6) g.bouge = true;
+    if (!g.bouge) return;
+    if (mode === "orbite") { orb.yaw -= dx * 0.008; orb.pitch = Math.max(0.08, Math.min(1.52, orb.pitch + dy * 0.006)); }
+    else { vis.yaw += dx * 0.006; vis.pitch = Math.max(-1.1, Math.min(1.1, vis.pitch + dy * 0.005)); }
+    demander();
+  });
+  const fin = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (!g) return;
+    if (g.type === "un" && !g.bouge && ptrs.size === 0) toucher(e.clientX, e.clientY);
+    if (ptrs.size === 0) g = null;
+  };
+  canvas.addEventListener("pointerup", fin);
+  canvas.addEventListener("pointercancel", fin);
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    if (mode === "orbite") orb.dist = Math.max(2, Math.min(120, orb.dist * Math.exp(e.deltaY * 0.0012)));
+    else { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], pas = -e.deltaY * 0.004; vis.pos = [vis.pos[0] + f[0] * pas, 1.6, vis.pos[2] + f[1] * pas]; }
+    demander();
+  }, { passive: false });
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+  /* toucher : choisir un élément ; en visite, toucher le sol = y aller */
+  function toucher(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), cam);
+    const hits = ray.intersectObjects(objets.filter(o => o.isMesh && o.userData && (o.userData.id || o.userData.sol)), false);
+    const icone = hits.find(h => icones.includes(h.object));
+    const h = icone || hits[0];
+    if (!h) { app.choisir(null); return; }
+    if (mode === "visite" && h.object.userData.sol) { aller(h.point); return; }
+    app.choisir(h.object.userData.id || null);
+  }
+  function aller(p) {
+    const de = [...vis.pos], vers = [p.x, 1.6, p.z], t0 = performance.now();
+    const pas = () => {
+      const k = Math.min(1, (performance.now() - t0) / 450), e = k * (2 - k);
+      vis.pos = [de[0] + (vers[0] - de[0]) * e, 1.6, de[2] + (vers[2] - de[2]) * e];
+      rendre();
+      anim = k < 1 ? requestAnimationFrame(pas) : null;
+    };
+    pas();
+  }
+  /* clavier : flèches pour avancer / tourner */
+  const clavier = e => {
+    if (!canvas.isConnected || canvas.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
+    const k = { ArrowUp: 1, ArrowDown: -1 }[e.key], t = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (!k && !t) return;
+    e.preventDefault();
+    if (mode === "visite") { if (k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; vis.pos = [vis.pos[0] + f[0] * 0.3 * k, 1.6, vis.pos[2] + f[1] * 0.3 * k]; } if (t) vis.yaw += 0.12 * t; }
+    else { if (k) orb.dist = Math.max(2, orb.dist * (1 - 0.1 * k)); if (t) orb.yaw += 0.12 * t; }
+    demander();
+  };
+  window.addEventListener("keydown", clavier);
+  const ro = new ResizeObserver(() => demander());
+  ro.observe(canvas);
+
+  return {
+    construire,
+    cadrer,
+    demander,
+    get mode() { return mode; },
+    set mode(m) { if (m === mode) return; mode = m; if (m === "visite") entrer(); construire(); },
+    get tous() { return tous; },
+    set tous(v) { tous = !!v; construire(); },
+    avancer(k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; aller({ x: vis.pos[0] + f[0] * k, z: vis.pos[2] + f[1] * k }); },
+    tourner(a) { vis.yaw += a; demander(); },
+    entrer,
+    detruire() { window.removeEventListener("keydown", clavier); ro.disconnect(); vider(); renderer.dispose(); },
+  };
+}

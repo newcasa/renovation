@@ -1,0 +1,500 @@
+/* Valou — Chantier : le modèle de données du plan (sans écran, testable avec node).
+   Repère du plan : x vers la droite (le long de la façade à rue), y vers l'arrière, en mètres.
+   Un projet = des niveaux + des éléments. Chaque élément a un type, un niveau, un statut, une note, des photos.
+   Aucun prix ici : l'outil décrit les travaux (quantités, m², statuts), il ne chiffre pas. */
+
+export const VERSION_DONNEES = 1;
+
+/* ---------- statuts (couleur + icône, pour qu'on les reconnaisse aussi sans la couleur) ---------- */
+export const STATUTS = [
+  { id: "existant", nom: "Existant", c: "#9AA3AE", ico: "●" },
+  { id: "a_refaire", nom: "À refaire", c: "#F08C00", ico: "↻" },
+  { id: "a_remplacer", nom: "À remplacer", c: "#2F6FE0", ico: "⇄" },
+  { id: "a_creer", nom: "À créer", c: "#2E9E4F", ico: "＋" },
+  { id: "a_supprimer", nom: "À supprimer", c: "#D93A3A", ico: "✕" },
+];
+export const statut = id => STATUTS.find(s => s.id === id) || STATUTS[0];
+
+/* ---------- métiers ---------- */
+export const METIERS = [
+  { id: "electricite", nom: "Électricité", ico: "⚡" },
+  { id: "plomberie", nom: "Plomberie / chauffage", ico: "🔧" },
+  { id: "gros_oeuvre", nom: "Gros œuvre", ico: "🧱" },
+  { id: "plafonnage", nom: "Plafonnage", ico: "🖌️" },
+  { id: "menuiserie", nom: "Menuiserie", ico: "🚪" },
+];
+export const metier = id => METIERS.find(m => m.id === id);
+
+/* ---------- types d'éléments ----------
+   forme : mur (segment a→b), piece (polygone), escalier (ligne de foulée a→b),
+           ouverture (posée dans un mur : porte, fenêtre), velux (rectangle au plafond), point (équipement).
+   d : dimensions du bloc en 3D [largeur, profondeur, hauteur] ; z : hauteur du centre au-dessus du sol
+   (« plafond » = collé au plafond) ; mural : se colle au mur le plus proche. */
+export const TYPES = {
+  mur: { nom: "Mur", forme: "mur", metier: "gros_oeuvre", ico: "▬" },
+  piece: { nom: "Pièce", forme: "piece", ico: "⬚" },
+  escalier: { nom: "Escalier", forme: "escalier", metier: "menuiserie", ico: "🪜" },
+  porte: { nom: "Porte", forme: "ouverture", metier: "menuiserie", ico: "🚪", l: 0.83, h: 2.1, b: 0 },
+  porte_entree: { nom: "Porte d'entrée", forme: "ouverture", metier: "menuiserie", ico: "🚪", l: 1, h: 2.15, b: 0 },
+  porte_garage: { nom: "Porte de garage", forme: "ouverture", metier: "menuiserie", ico: "🚗", l: 2.4, h: 2.1, b: 0 },
+  fenetre: { nom: "Fenêtre", forme: "ouverture", metier: "menuiserie", ico: "🪟", l: 1.2, h: 1.25, b: 0.9 },
+  porte_fenetre: { nom: "Porte-fenêtre", forme: "ouverture", metier: "menuiserie", ico: "🪟", l: 1.6, h: 2.15, b: 0 },
+  velux: { nom: "Velux", forme: "velux", metier: "menuiserie", ico: "🔲", l: 0.78, p: 1.18 },
+  compteur_elec: { nom: "Compteur électrique", forme: "point", metier: "electricite", ico: "⚡", d: [0.35, 0.2, 0.55], z: 1.4, mural: true, existant: true },
+  tableau: { nom: "Tableau électrique", forme: "point", metier: "electricite", ico: "🗄️", d: [0.5, 0.12, 0.7], z: 1.5, mural: true, existant: true },
+  prise: { nom: "Prise", forme: "point", metier: "electricite", ico: "🔌", d: [0.08, 0.04, 0.08], z: 0.3, mural: true },
+  interrupteur: { nom: "Interrupteur", forme: "point", metier: "electricite", ico: "🎚️", d: [0.08, 0.04, 0.08], z: 1.1, mural: true },
+  point_lumineux: { nom: "Point lumineux", forme: "point", metier: "electricite", ico: "💡", d: [0.22, 0.22, 0.08], z: "plafond" },
+  compteur_eau: { nom: "Compteur d'eau", forme: "point", metier: "plomberie", ico: "💧", d: [0.3, 0.15, 0.25], z: 0.5, mural: true, existant: true },
+  chaudiere: { nom: "Chaudière", forme: "point", metier: "plomberie", ico: "🔥", d: [0.45, 0.35, 0.75], z: 1.25, mural: true, existant: true },
+  radiateur: { nom: "Radiateur", forme: "point", metier: "plomberie", ico: "♨️", d: [1, 0.1, 0.6], z: 0.45, mural: true },
+  evacuation: { nom: "Évacuation", forme: "point", metier: "plomberie", ico: "⬇️", d: [0.12, 0.12, 0.05], z: 0.03 },
+};
+export const nomType = el => (el && el.nom) || (TYPES[el && el.type] || {}).nom || "Élément";
+
+/* la bibliothèque par corps de métier : ce qu'on peut ajouter (k = type, ou une action sur les murs) */
+export const BIBLIOTHEQUE = [
+  { metier: "electricite", items: [{ k: "compteur_elec" }, { k: "tableau" }, { k: "prise" }, { k: "interrupteur" }, { k: "point_lumineux" }] },
+  { metier: "plomberie", items: [{ k: "compteur_eau" }, { k: "chaudiere" }, { k: "radiateur" }, { k: "evacuation" }] },
+  {
+    metier: "gros_oeuvre", items: [
+      { k: "action:abattre", nom: "Mur à abattre", ico: "🔨" },
+      { k: "action:creer", nom: "Mur à créer", ico: "🧱" },
+      { k: "escalier", nom: "Escalier" },
+    ],
+  },
+  { metier: "plafonnage", items: [{ k: "action:replafonner", nom: "Mur à replafonner", ico: "🖌️" }, { k: "action:plafond", nom: "Plafond à refaire", ico: "⬜" }] },
+  { metier: "menuiserie", items: [{ k: "porte" }, { k: "porte_entree" }, { k: "porte_garage" }, { k: "fenetre" }, { k: "porte_fenetre" }, { k: "velux" }] },
+];
+
+/* ---------- petits outils ---------- */
+export const nouvelId = () => Math.random().toString(36).slice(2, 9);
+export const arrondi = (v, p = 0.01) => Math.round(v / p) * p;
+export const r2 = v => Math.round(v * 100) / 100;
+export const clone = o => JSON.parse(JSON.stringify(o));
+export const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+export function projeter(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9, ux = dx / L, uy = dy / L;
+  const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy, tc = Math.max(0, Math.min(L, t));
+  const q = [a[0] + ux * tc, a[1] + uy * tc];
+  /* s > 0 : à gauche du mur (côté A) */
+  return { t, tc, L, ux, uy, q, d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: (p[0] - a[0]) * -uy + (p[1] - a[1]) * ux };
+}
+export const distSeg = (p, a, b) => projeter(p, a, b).d;
+export function aire(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; s += x1 * y2 - x2 * y1; }
+  return Math.abs(s) / 2;
+}
+export function centre(pts) {
+  const n = pts.length || 1;
+  return [pts.reduce((t, p) => t + p[0], 0) / n, pts.reduce((t, p) => t + p[1], 0) / n];
+}
+export function dedans(p, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+export const tourner = (p, c, deg) => {
+  const r = (deg * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), x = p[0] - c[0], y = p[1] - c[1];
+  return [c[0] + x * cs - y * sn, c[1] + x * sn + y * cs];
+};
+
+/* ---------- projet ---------- */
+export function nouveauProjet(nom = "Mon plan") {
+  return {
+    version: VERSION_DONNEES, id: nouvelId(), nom, cree: Date.now(), modifie: Date.now(),
+    niveaux: [{ id: "n0", e: 0, nom: "Rez-de-chaussée", h: 2.5 }],
+    fonds: {}, // niveau → { photo, x, y, w, h, op } (image du plan, en mètres)
+    elements: [],
+  };
+}
+export const niveauDe = (P, id) => P.niveaux.find(n => n.id === id) || P.niveaux[0];
+export const niveauxTries = P => [...P.niveaux].sort((a, b) => a.e - b.e);
+/* altitude du sol d'un niveau (le rez à 0 ; dalle de 20 cm entre deux niveaux) */
+export function altitude(P, id) {
+  const L = niveauxTries(P), i = L.findIndex(n => n.id === id), i0 = L.findIndex(n => n.e === 0);
+  let z = 0;
+  if (i >= i0) for (let k = i0; k < i; k++) z += L[k].h + 0.2;
+  else for (let k = i; k < i0; k++) z -= L[k].h + 0.2;
+  return z;
+}
+export function ajouterNiveau(P, dessous = false) {
+  const L = niveauxTries(P), e = dessous ? L[0].e - 1 : L[L.length - 1].e + 1;
+  const n = { id: "n" + nouvelId(), e, nom: e < 0 ? (e === -1 ? "Sous-sol" : `Sous-sol ${-e}`) : `Étage ${e}`, h: 2.5 };
+  P.niveaux.push(n);
+  return n;
+}
+export const parId = (P, id) => P.elements.find(x => x.id === id);
+export const duNiveau = (P, nid) => P.elements.filter(x => x.niveau === nid);
+export const hauteurMur = (P, el) => (el.geo.h > 0 ? el.geo.h : niveauDe(P, el.niveau).h);
+export const hauteurNiveau = (P, nid) => niveauDe(P, nid).h;
+
+/* crée un élément d'un type, avec les valeurs par défaut */
+export function creer(type, niveau, geo, statutId) {
+  const T = TYPES[type] || {};
+  const el = { id: nouvelId(), type, niveau, statut: statutId || (T.existant ? "existant" : "a_creer"), note: "", photos: [], geo: { ...geo } };
+  if (T.forme === "mur") { el.geo.ep = el.geo.ep || 0.1; el.faces = { A: { statut: "existant" }, B: { statut: "existant" } }; }
+  if (T.forme === "piece") { el.nom = el.nom || "Pièce"; el.faces = { sol: { statut: "existant" }, plafond: { statut: "existant" } }; }
+  if (T.forme === "ouverture") { el.geo.l = el.geo.l || T.l; el.geo.h = el.geo.h || T.h; if (el.geo.b == null) el.geo.b = T.b; }
+  if (T.forme === "velux") { el.geo.l = el.geo.l || T.l; el.geo.p = el.geo.p || T.p; el.geo.rot = el.geo.rot || 0; }
+  if (T.forme === "point") { el.geo.rot = el.geo.rot || 0; el.quantite = 1; }
+  if (T.forme === "escalier") { el.geo.larg = el.geo.larg || 0.9; }
+  return el;
+}
+
+/* ---------- murs et ouvertures ---------- */
+export const ouverturesDuMur = (P, mur) => P.elements.filter(o => TYPES[o.type] && TYPES[o.type].forme === "ouverture" && o.geo.mur === mur.id);
+export const longueur = el => dist(el.geo.a, el.geo.b);
+/* position (x, y) et direction d'une ouverture dans son mur */
+export function posOuverture(P, o) {
+  const m = parId(P, o.geo.mur);
+  if (!m) return null;
+  const L = longueur(m) || 1e-9, ux = (m.geo.b[0] - m.geo.a[0]) / L, uy = (m.geo.b[1] - m.geo.a[1]) / L;
+  const t = Math.max(o.geo.l / 2, Math.min(L - o.geo.l / 2, o.geo.t));
+  return { mur: m, t, ux, uy, x: m.geo.a[0] + ux * t, y: m.geo.a[1] + uy * t, a: [m.geo.a[0] + ux * (t - o.geo.l / 2), m.geo.a[1] + uy * (t - o.geo.l / 2)], b: [m.geo.a[0] + ux * (t + o.geo.l / 2), m.geo.a[1] + uy * (t + o.geo.l / 2)] };
+}
+/* un rectangle (le long du mur t0→t1, en hauteur z0→z1) moins les ouvertures : liste de rectangles pleins.
+   Sert à construire les murs en 3D et à calculer les m² d'une face. */
+export function rectsSansOuvertures(t0, t1, z0, z1, trous) {
+  const T = trous.map(o => ({ t0: Math.max(t0, o.t0), t1: Math.min(t1, o.t1), z0: Math.max(z0, o.z0), z1: Math.min(z1, o.z1) })).filter(o => o.t1 > o.t0 + 1e-6 && o.z1 > o.z0 + 1e-6);
+  const xs = [...new Set([t0, t1, ...T.flatMap(o => [o.t0, o.t1])])].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1];
+    if (b - a < 1e-6) continue;
+    const m = (a + b) / 2, coupes = T.filter(o => o.t0 <= m && o.t1 >= m).sort((p, q) => p.z0 - q.z0);
+    let z = z0;
+    coupes.forEach(o => { if (o.z0 > z + 1e-6) out.push({ t0: a, t1: b, z0: z, z1: o.z0 }); z = Math.max(z, o.z1); });
+    if (z1 > z + 1e-6) out.push({ t0: a, t1: b, z0: z, z1 });
+  }
+  return out;
+}
+export function trousDuMur(P, mur) {
+  return ouverturesDuMur(P, mur).map(o => { const p = posOuverture(P, o); return p ? { t0: p.t - o.geo.l / 2, t1: p.t + o.geo.l / 2, z0: o.geo.b, z1: o.geo.b + o.geo.h, o } : null; }).filter(Boolean);
+}
+/* la zone d'une face (toute la face par défaut, ou une partie : de / à en longueur et en hauteur) */
+export function zoneFace(P, mur, f) {
+  const L = longueur(mur), H = hauteurMur(P, mur), z = (mur.faces || {})[f] || {};
+  const lim = (v, d, max) => (v === "" || v == null || !isFinite(+v) ? d : Math.max(0, Math.min(max, +v)));
+  return { t0: lim(z.t0, 0, L), t1: lim(z.t1, L, L), z0: lim(z.h0, 0, H), z1: lim(z.h1, H, H) };
+}
+/* m² d'une face de mur (ouvertures déduites) */
+export function surfaceFace(P, mur, f) {
+  const z = zoneFace(P, mur, f);
+  return rectsSansOuvertures(z.t0, z.t1, z.z0, z.z1, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
+}
+/* la pièce qui contient un point (pour dire « face côté Cuisine ») */
+export function pieceEn(P, nid, p) {
+  return P.elements.find(x => x.type === "piece" && x.niveau === nid && x.geo.pts && x.geo.pts.length >= 3 && dedans(p, x.geo.pts));
+}
+export function coteFace(P, mur, f) {
+  const { a, b, ep } = mur.geo, L = longueur(mur) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, s = f === "A" ? 1 : -1, d = ep / 2 + 0.25;
+  const cote = k => [(a[0] + b[0]) / 2 - uy * d * k, (a[1] + b[1]) / 2 + ux * d * k];
+  const pc = pieceEn(P, mur.niveau, cote(s));
+  if (pc) return pc.nom;
+  if (pieceEn(P, mur.niveau, cote(-s))) return "extérieur";
+  /* pas de pièce dessinée : on dit de quel côté du plan */
+  const nx = -uy * s, ny = ux * s;
+  return Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "droit du plan" : "gauche du plan") : ny > 0 ? "haut du plan" : "bas du plan";
+}
+/* déplacer un bout de mur : les murs qui partaient du même point suivent */
+export function deplacerBout(P, mur, k, q) {
+  const avant = mur.geo[k];
+  P.elements.forEach(w => { if (w.type === "mur" && w.id !== mur.id && w.niveau === mur.niveau) ["a", "b"].forEach(kk => { if (dist(w.geo[kk], avant) < 0.03) w.geo[kk] = [...q]; }); });
+  mur.geo[k] = [...q];
+}
+/* le mur le plus proche d'un point (distance au trait du mur) */
+export function murProche(P, nid, p, max = 0.6, sauf) {
+  let best = null;
+  P.elements.forEach(m => {
+    if (m.type !== "mur" || m.niveau !== nid || m.id === sauf) return;
+    const r = projeter(p, m.geo.a, m.geo.b);
+    if (r.L < 0.2 || r.d > max) return;
+    if (!best || r.d < best.r.d) best = { m, r };
+  });
+  return best;
+}
+/* place un équipement mural contre la face du mur la plus proche (et le tourne vers la pièce) */
+export function collerAuMur(P, el, p) {
+  const T = TYPES[el.type];
+  const mp = T && T.mural ? murProche(P, el.niveau, p, 0.6) : null;
+  if (!mp) { el.geo.x = r2(p[0]); el.geo.y = r2(p[1]); delete el.geo.mur; return false; }
+  const { m, r } = mp, s = r.s >= 0 ? 1 : -1, off = m.geo.ep / 2 + T.d[1] / 2 + 0.005;
+  const tc = Math.max(T.d[0] / 2, Math.min(r.L - T.d[0] / 2, r.tc));
+  el.geo.x = r2(m.geo.a[0] + r.ux * tc - r.uy * off * s);
+  el.geo.y = r2(m.geo.a[1] + r.uy * tc + r.ux * off * s);
+  /* rot : direction de la face avant de l'équipement (vers la pièce) */
+  el.geo.rot = Math.round((Math.atan2(r.ux * s, -r.uy * s) * 180) / Math.PI);
+  el.geo.mur = m.id;
+  return true;
+}
+
+/* ---------- ce qui concerne chaque métier ---------- */
+const faitQqch = s => s && s !== "existant";
+export function travauxDe(el) {
+  return faitQqch(el.statut) || Object.values(el.faces || {}).some(f => faitQqch(f && f.statut));
+}
+export function metiersDe(el) {
+  const T = TYPES[el.type] || {}, M = new Set();
+  if (T.forme === "mur") {
+    if (faitQqch(el.statut)) M.add("gros_oeuvre");
+    if (Object.values(el.faces || {}).some(f => faitQqch(f && f.statut))) M.add("plafonnage");
+  } else if (T.forme === "piece") {
+    if (faitQqch(el.faces && el.faces.plafond && el.faces.plafond.statut)) M.add("plafonnage");
+    if (faitQqch(el.faces && el.faces.sol && el.faces.sol.statut)) M.add("gros_oeuvre");
+  } else if (T.metier) M.add(T.metier);
+  return [...M];
+}
+/* visible avec un filtre métier : les murs et les pièces restent toujours (pour se repérer), en gris s'ils ne le concernent pas */
+export const concerne = (el, filtre) => !filtre || metiersDe(el).includes(filtre);
+export const toujoursVisible = el => ["mur", "piece", "escalier"].includes(el.type);
+
+/* ---------- supprimer, dupliquer, déplacer, tourner ---------- */
+export function supprimer(P, id) {
+  const el = parId(P, id);
+  if (!el) return;
+  const enlever = new Set([id]);
+  if (el.type === "mur") ouverturesDuMur(P, el).forEach(o => enlever.add(o.id));
+  P.elements = P.elements.filter(x => !enlever.has(x.id));
+}
+export function dupliquer(P, id) {
+  const el = parId(P, id);
+  if (!el) return null;
+  const c = clone(el); c.id = nouvelId(); c.photos = [];
+  const D = 0.5, g = c.geo;
+  if (g.a) { g.a = [r2(g.a[0] + D), r2(g.a[1] - D)]; g.b = [r2(g.b[0] + D), r2(g.b[1] - D)]; }
+  if (g.pts) g.pts = g.pts.map(([x, y]) => [r2(x + D), r2(y - D)]);
+  if (g.x != null) { g.x = r2(g.x + D); g.y = r2(g.y - D); delete g.mur; }
+  if (TYPES[c.type].forme === "ouverture") { const m = parId(P, g.mur); g.t = Math.min(longueur(m) - g.l / 2, g.t + g.l + 0.2); }
+  if (c.type === "piece") c.nom = c.nom + " (copie)";
+  P.elements.push(c);
+  /* un mur copié emporte ses portes et fenêtres */
+  if (el.type === "mur") ouverturesDuMur(P, el).forEach(o => { const co = clone(o); co.id = nouvelId(); co.photos = []; co.geo.mur = c.id; P.elements.push(co); });
+  return c;
+}
+export function centreDe(P, el) {
+  const g = el.geo, f = (TYPES[el.type] || {}).forme;
+  if (g.a) return [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2];
+  if (g.pts) return centre(g.pts);
+  if (f === "ouverture") { const p = posOuverture(P, el); return p ? [p.x, p.y] : [0, 0]; }
+  return [g.x, g.y];
+}
+export function deplacer(el, dx, dy) {
+  const g = el.geo;
+  if (g.a) { g.a = [r2(g.a[0] + dx), r2(g.a[1] + dy)]; g.b = [r2(g.b[0] + dx), r2(g.b[1] + dy)]; }
+  if (g.pts) g.pts = g.pts.map(([x, y]) => [r2(x + dx), r2(y + dy)]);
+  if (g.x != null) { g.x = r2(g.x + dx); g.y = r2(g.y + dy); }
+}
+export function pivoter(P, el, deg) {
+  const g = el.geo, c = centreDe(P, el), f = TYPES[el.type].forme;
+  if (f === "ouverture") { el.geo.inv = !el.geo.inv; return; } // une porte : on inverse le sens d'ouverture
+  if (g.a) { g.a = tourner(g.a, c, deg).map(r2); g.b = tourner(g.b, c, deg).map(r2); }
+  if (g.pts) g.pts = g.pts.map(p => tourner(p, c, deg).map(r2));
+  if (g.rot != null) g.rot = (((g.rot + deg) % 360) + 360) % 360;
+}
+/* changer la longueur d'un mur (depuis le début a ; le bout b bouge) */
+export function changerLongueur(el, L, P) {
+  const { a, b } = el.geo, l0 = dist(a, b) || 1, k = L / l0, q = [r2(a[0] + (b[0] - a[0]) * k), r2(a[1] + (b[1] - a[1]) * k)];
+  if (P) deplacerBout(P, el, "b", q); else el.geo.b = q;
+}
+/* mettre tout un niveau à l'échelle autour de l'origine (après une cote connue) */
+export function mettreAEchelle(P, nid, k) {
+  duNiveau(P, nid).forEach(el => {
+    const g = el.geo;
+    if (g.a) { g.a = g.a.map(v => r2(v * k)); g.b = g.b.map(v => r2(v * k)); }
+    if (g.pts) g.pts = g.pts.map(p => p.map(v => r2(v * k)));
+    if (g.x != null) { g.x = r2(g.x * k); g.y = r2(g.y * k); }
+    if (TYPES[el.type].forme === "ouverture") g.t = r2(g.t * k);
+  });
+  const F = P.fonds[nid];
+  if (F) { F.x *= k; F.y *= k; F.w *= k; F.h *= k; }
+}
+
+/* ---------- la liste des travaux (pour l'artisan et pour le budget de Valou) ----------
+   Une ligne = un poste : métier, libellé, statut, quantité + unité, niveau, pièce. Jamais de prix. */
+export function listeTravaux(P, { tout = false } = {}) {
+  const L = [], nomNiv = id => niveauDe(P, id).nom, ordreN = n => niveauxTries(P).findIndex(x => x.nom === n);
+  const piece = (el, p) => {
+    let pc = p && pieceEn(P, el.niveau, p);
+    /* une porte ou une fenêtre est sur le mur : on regarde de chaque côté */
+    if (!pc && TYPES[el.type].forme === "ouverture") { const o = posOuverture(P, el); if (o) { const d = o.mur.geo.ep / 2 + 0.2; pc = pieceEn(P, el.niveau, [o.x - o.uy * d, o.y + o.ux * d]) || pieceEn(P, el.niveau, [o.x + o.uy * d, o.y - o.ux * d]); } }
+    return pc ? pc.nom : "";
+  };
+  P.elements.forEach(el => {
+    const T = TYPES[el.type] || {}, base = { id: el.id, type: el.type, niveau: nomNiv(el.niveau), note: el.note || "", photos: (el.photos || []).length };
+    if (T.forme === "mur") {
+      const lg = longueur(el), H = hauteurMur(P, el);
+      if (faitQqch(el.statut) || tout) L.push({ ...base, metier: "gros_oeuvre", libelle: el.statut === "a_supprimer" ? "Mur à abattre" : el.statut === "a_creer" ? "Mur à créer" : "Mur", statut: el.statut, quantite: r2(lg * H), unite: "m²", detail: `${r2(lg)} m × ${r2(H)} m, ép. ${Math.round(el.geo.ep * 100)} cm`, piece: [coteFace(P, el, "A"), coteFace(P, el, "B")].filter(x => x !== "extérieur").join(" / ") });
+      ["A", "B"].forEach(f => {
+        const F = (el.faces || {})[f];
+        if (F && faitQqch(F.statut)) L.push({ ...base, metier: "plafonnage", libelle: "Mur à replafonner", statut: F.statut, quantite: r2(surfaceFace(P, el, f)), unite: "m²", detail: `Face ${f}`, piece: coteFace(P, el, f), face: f, note: [el.note, F.note].filter(Boolean).join(" — ") });
+      });
+    } else if (T.forme === "piece") {
+      const s = r2(aire(el.geo.pts || []));
+      const F = el.faces || {};
+      if (F.plafond && faitQqch(F.plafond.statut)) L.push({ ...base, metier: "plafonnage", libelle: "Plafond", statut: F.plafond.statut, quantite: s, unite: "m²", detail: el.nom, piece: el.nom });
+      if (F.sol && faitQqch(F.sol.statut)) L.push({ ...base, metier: "gros_oeuvre", libelle: "Sol", statut: F.sol.statut, quantite: s, unite: "m²", detail: el.nom, piece: el.nom });
+    } else if (faitQqch(el.statut) || tout) {
+      const c = centreDe(P, el);
+      const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? `largeur ${Math.round(el.geo.larg * 100)} cm` : "";
+      L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
+    }
+  });
+  const ordreM = METIERS.map(m => m.id);
+  return L.sort((a, b) => ordreM.indexOf(a.metier) - ordreM.indexOf(b.metier) || ordreN(a.niveau) - ordreN(b.niveau) || a.libelle.localeCompare(b.libelle));
+}
+/* le format propre pour Valou : le projet + la liste des postes (le budget se calcule ailleurs) */
+export function exportJSON(P) {
+  return { format: "valou-chantier", version: VERSION_DONNEES, exporte: new Date().toISOString(), projet: clone(P), postes: listeTravaux(P) };
+}
+
+/* ---------- historique : annuler / rétablir (des copies du projet) ---------- */
+export function historique(max = 80) {
+  const avant = [], apres = [];
+  return {
+    noter(P) { avant.push(JSON.stringify(P)); if (avant.length > max) avant.shift(); apres.length = 0; },
+    annuler(P) { if (!avant.length) return null; apres.push(JSON.stringify(P)); return JSON.parse(avant.pop()); },
+    retablir(P) { if (!apres.length) return null; avant.push(JSON.stringify(P)); return JSON.parse(apres.pop()); },
+    get peutAnnuler() { return avant.length > 0; },
+    get peutRetablir() { return apres.length > 0; },
+    vider() { avant.length = 0; apres.length = 0; },
+  };
+}
+
+/* ---------- reprendre une maison de Valou (plan déjà lu dans la 3D actuelle) ----------
+   Les côtés des pièces deviennent des murs (un seul mur là où deux pièces se touchent),
+   le contour donne les murs extérieurs (30 cm), les portes et fenêtres se posent sur le mur le plus proche. */
+export function depuisMaison(m) {
+  const P = nouveauProjet(m.adresse || m.nom || "Maison");
+  P.maisonId = m.id;
+  const pieces = [...(m.pieces || []), ...(m.planSalles || [])].filter(pc => pc.plan && pc.type !== "exterieur" && ((pc.plan.pts && pc.plan.pts.length >= 3) || (pc.plan.l > 0 && pc.plan.p > 0)));
+  const es = new Set([...pieces.map(pc => +pc.plan.e || 0), ...Object.keys(m.planContours || {}).map(Number).filter(isFinite)]);
+  if (!es.size) es.add(0);
+  const nomNiv = e => (e === 0 ? "Rez-de-chaussée" : e < 0 ? (e === -1 ? "Sous-sol" : `Sous-sol ${-e}`) : `Étage ${e}`);
+  P.niveaux = [...es].sort((a, b) => a - b).map(e => ({ id: "n" + (e < 0 ? "m" + -e : e), e, nom: nomNiv(e), h: 2.5 }));
+  const idNiv = e => P.niveaux.find(n => n.e === e).id;
+  P.niveaux.forEach(N => {
+    const e = N.e;
+    const contour = ((m.planContours || {})[e] || []).map(([x, y]) => [+x, +y]);
+    const polys = pieces.filter(pc => (+pc.plan.e || 0) === e).map(pc => {
+      const pts = pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : [[+pc.plan.x || 0, +pc.plan.y || 0], [(+pc.plan.x || 0) + +pc.plan.l, +pc.plan.y || 0], [(+pc.plan.x || 0) + +pc.plan.l, (+pc.plan.y || 0) + +pc.plan.p], [+pc.plan.x || 0, (+pc.plan.y || 0) + +pc.plan.p]];
+      return { nom: pc.nom, pts };
+    });
+    polys.forEach(p => { const el = creer("piece", N.id, { pts: p.pts.map(q => q.map(r2)) }, "existant"); el.nom = p.nom; P.elements.push(el); });
+    /* segments → murs (fusion des côtés alignés qui se recouvrent) */
+    const segs = [];
+    const bord = (pts, ext) => pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (dist(a, b) > 0.05) segs.push({ a, b, ext }); });
+    if (contour.length >= 3) bord(contour, true);
+    polys.forEach(p => bord(p.pts, false));
+    const ouverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
+    fusionnerSegments(segs, ouverts).forEach(s => P.elements.push(creer("mur", N.id, { a: s.a.map(r2), b: s.b.map(r2), ep: s.ext ? 0.3 : 0.1 }, "existant")));
+    ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).forEach(s => P.elements.push(creer("mur", N.id, { a: [r2(+s[0]), r2(+s[1])], b: [r2(+s[2]), r2(+s[3])], ep: +s[5] >= 0.02 ? +s[5] : 0.1 }, "existant")));
+    ((m.planOuvertures || {})[e] || []).forEach(o => {
+      const type = { porte: "porte", porte_entree: "porte_entree", porte_garage: "porte_garage", fenetre: "fenetre", porte_fenetre: "porte_fenetre" }[o.t] || "porte";
+      const mp = murProche(P, N.id, [+o.x, +o.y], 0.6);
+      if (!mp) return;
+      const T = TYPES[type], l = Math.max(0.4, Math.min(5, +o.l || T.l));
+      P.elements.push(creer(type, N.id, { mur: mp.m.id, t: r2(mp.r.tc), l, h: +o.h > 0 ? +o.h : T.h, b: +o.b >= 0 && o.b !== null && o.b !== "" ? +o.b : T.b }, "existant"));
+    });
+    ((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length >= 2).forEach(x => {
+      const q = x.ligne;
+      P.elements.push(creer("escalier", N.id, { a: q[0].map(v => r2(+v)), b: q[q.length - 1].map(v => r2(+v)), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }, "existant"));
+    });
+  });
+  return P;
+}
+/* regroupe les segments par droite porteuse, fait l'union des intervalles, enlève les parties ouvertes */
+export function fusionnerSegments(segs, ouverts = []) {
+  const groupes = [];
+  const cle = (a, b) => {
+    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    if (ang < 0) ang += Math.PI;
+    if (ang >= Math.PI - 1e-6) ang -= Math.PI;
+    const ux = Math.cos(ang), uy = Math.sin(ang), off = a[0] * -uy + a[1] * ux;
+    return { ang, ux, uy, off };
+  };
+  const trouver = k => groupes.find(g => Math.abs(g.ang - k.ang) < 0.03 && Math.abs(g.off - k.off) < 0.08);
+  segs.forEach(s => {
+    const k = cle(s.a, s.b);
+    let g = trouver(k);
+    if (!g) { g = { ...k, iv: [] }; groupes.push(g); }
+    const t1 = s.a[0] * g.ux + s.a[1] * g.uy, t2 = s.b[0] * g.ux + s.b[1] * g.uy;
+    g.iv.push({ t0: Math.min(t1, t2), t1: Math.max(t1, t2), ext: s.ext });
+  });
+  const out = [];
+  groupes.forEach(g => {
+    const iv = g.iv.sort((a, b) => a.t0 - b.t0), U = [];
+    iv.forEach(i => { const d = U[U.length - 1]; if (d && i.t0 <= d.t1 + 0.05) { d.t1 = Math.max(d.t1, i.t1); d.ext = d.ext || i.ext; } else U.push({ ...i }); });
+    /* parties ouvertes (murs enlevés dans la 3D actuelle) */
+    let R = U;
+    ouverts.forEach(([x1, y1, x2, y2]) => {
+      const k = cle([x1, y1], [x2, y2]);
+      if (Math.abs(g.ang - k.ang) > 0.03 || Math.abs(g.off - k.off) > 0.12) return;
+      const a = Math.min(x1 * g.ux + y1 * g.uy, x2 * g.ux + y2 * g.uy), b = Math.max(x1 * g.ux + y1 * g.uy, x2 * g.ux + y2 * g.uy);
+      R = R.flatMap(i => (b <= i.t0 || a >= i.t1 ? [i] : [{ ...i, t1: a }, { ...i, t0: b }].filter(j => j.t1 - j.t0 > 0.05)));
+    });
+    const p = t => [g.ux * t - g.uy * g.off, g.uy * t + g.ux * g.off];
+    R.forEach(i => out.push({ a: p(i.t0), b: p(i.t1), ext: i.ext }));
+  });
+  return out;
+}
+
+/* ---------- exemple pour découvrir l'outil (maison fictive) ---------- */
+export function exemple() {
+  const P = nouveauProjet("Exemple — maison fictive");
+  const N = "n0", M = (a, b, ep = 0.1, s = "existant") => { const el = creer("mur", N, { a, b, ep }, s); P.elements.push(el); return el; };
+  const pc = (nom, pts) => { const el = creer("piece", N, { pts }, "existant"); el.nom = nom; P.elements.push(el); return el; };
+  pc("Séjour", [[0, 0], [5.5, 0], [5.5, 4.5], [0, 4.5]]);
+  const cui = pc("Cuisine", [[0, 4.5], [5.5, 4.5], [5.5, 8], [0, 8]]);
+  pc("Hall", [[5.5, 0], [8.5, 0], [8.5, 3], [5.5, 3]]);
+  pc("WC", [[5.5, 3], [7, 3], [7, 4.5], [5.5, 4.5]]);
+  pc("Bureau", [[5.5, 4.5], [8.5, 4.5], [8.5, 8], [5.5, 8]]);
+  pc("Escalier", [[7, 3], [8.5, 3], [8.5, 4.5], [7, 4.5]]);
+  const av = M([0, 0], [8.5, 0], 0.3), dr = M([8.5, 0], [8.5, 8], 0.3), ar = M([8.5, 8], [0, 8], 0.3), ga = M([0, 8], [0, 0], 0.3);
+  const sc = M([0, 4.5], [5.5, 4.5], 0.15, "a_supprimer"); // le mur entre séjour et cuisine : à abattre
+  M([5.5, 0], [5.5, 8], 0.15);
+  M([5.5, 3], [8.5, 3]);
+  M([5.5, 4.5], [8.5, 4.5]);
+  M([7, 3], [7, 4.5]);
+  const o = (type, mur, t, s = "existant", x = {}) => { const el = creer(type, N, { mur: mur.id, t, ...x }, s); P.elements.push(el); return el; };
+  o("porte_entree", av, 7);
+  o("fenetre", av, 2.75, "a_remplacer", { l: 2.2 });
+  o("porte_fenetre", ar, 5.75, "a_remplacer");
+  o("fenetre", ar, 1.5, "a_remplacer");
+  o("fenetre", dr, 6.2);
+  o("fenetre", ga, 2, "a_creer", { l: 1 });
+  sc.faces.A.statut = "existant";
+  /* la face du mur du séjour côté rue : à replafonner */
+  av.faces.A.statut = "a_refaire";
+  ga.faces.A.statut = "a_refaire";
+  cui.faces.plafond.statut = "a_refaire";
+  const pt = (type, p, s) => { const el = creer(type, N, {}, s); P.elements.push(el); collerAuMur(P, el, p); return el; };
+  pt("compteur_elec", [8.4, 1.5], "existant");
+  pt("tableau", [8.4, 2.4], "a_remplacer");
+  pt("prise", [1, 0.2], "a_creer");
+  pt("prise", [4.6, 0.2], "a_creer");
+  pt("prise", [0.2, 6.5], "a_creer");
+  pt("interrupteur", [5.35, 0.5], "a_creer");
+  const lum = creer("point_lumineux", N, { x: 1.6, y: 2.25 }, "a_creer"); P.elements.push(lum);
+  const lum2 = creer("point_lumineux", N, { x: 1.6, y: 6.25 }, "a_creer"); P.elements.push(lum2);
+  pt("chaudiere", [8.4, 7], "a_remplacer");
+  pt("radiateur", [2.75, 0.3], "existant");
+  pt("radiateur", [2.75, 7.8], "a_creer");
+  pt("evacuation", [0.3, 7.6], "a_creer");
+  P.elements.push(creer("escalier", N, { a: [7.75, 3.1], b: [7.75, 4.4], larg: 1.1 }, "existant"));
+  const N1 = ajouterNiveau(P);
+  const M1 = (a, b, ep = 0.3) => P.elements.push(creer("mur", N1.id, { a, b, ep }, "existant"));
+  M1([0, 0], [8.5, 0]); M1([8.5, 0], [8.5, 8]); M1([8.5, 8], [0, 8]); M1([0, 8], [0, 0]);
+  const pc1 = (nom, pts) => { const el = creer("piece", N1.id, { pts }, "existant"); el.nom = nom; P.elements.push(el); };
+  pc1("Chambre 1", [[0, 0], [5, 0], [5, 4.5], [0, 4.5]]);
+  pc1("Chambre 2", [[0, 4.5], [5, 4.5], [5, 8], [0, 8]]);
+  pc1("Salle de bain", [[5, 4.5], [8.5, 4.5], [8.5, 8], [5, 8]]);
+  pc1("Palier", [[5, 0], [8.5, 0], [8.5, 4.5], [5, 4.5]]);
+  P.elements.push(creer("mur", N1.id, { a: [5, 0], b: [5, 8], ep: 0.1 }, "existant"));
+  P.elements.push(creer("mur", N1.id, { a: [0, 4.5], b: [8.5, 4.5], ep: 0.1 }, "existant"));
+  P.elements.push(creer("velux", N1.id, { x: 2.5, y: 6.2 }, "a_creer"));
+  return P;
+}

@@ -1,0 +1,461 @@
+/* Valou — Chantier : le plan vu de dessus (SVG), au doigt.
+   Un doigt : toucher pour choisir, glisser l'élément choisi pour le déplacer, glisser le vide pour se déplacer.
+   Deux doigts (ou la molette) : zoomer et se déplacer.
+   Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
+   choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
+import * as M from "./modele.js?v=202612080900";
+
+const NS = "http://www.w3.org/2000/svg";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const COUL_MUR = "#5E6977";
+
+export function plan2D(hote, app) {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "plan2d");
+  hote.appendChild(svg);
+  const vue = { k: 40, ox: 40, oy: 400 };
+  let outil = { nom: "choisir" }, trace = null, geste = null, mesureEchelle = null;
+  const ptrs = new Map();
+
+  const S = () => app.etat;
+  const sx = x => x * vue.k + vue.ox, sy = y => vue.oy - y * vue.k;
+  const versPlan = (cx, cy) => { const r = svg.getBoundingClientRect(); return [(cx - r.left - vue.ox) / vue.k, (vue.oy - (cy - r.top)) / vue.k]; };
+  const pt = p => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`;
+
+  /* ---------- aimant : coins des murs et des pièces, angles droits, grille de 5 cm ---------- */
+  function aimanter(p, { depuis = null, sauf = new Set() } = {}) {
+    const P = S().P, niv = S().niv, tol = 14 / vue.k;
+    let best = null;
+    M.duNiveau(P, niv).forEach(el => {
+      if (sauf.has(el.id)) return;
+      const cand = el.geo.a ? [el.geo.a, el.geo.b] : el.geo.pts || [];
+      cand.forEach(q => { const d = M.dist(p, q); if (d < tol && (!best || d < best.d)) best = { d, q }; });
+    });
+    if (trace && trace.pts.length >= 3 && outil.nom === "piece") { const d = M.dist(p, trace.pts[0]); if (d < tol) return { p: [...trace.pts[0]], coin: true, ferme: true }; }
+    if (best) return { p: [...best.q], coin: true };
+    let q = [...p];
+    if (depuis) {
+      const dx = q[0] - depuis[0], dy = q[1] - depuis[1], ang = Math.abs((Math.atan2(dy, dx) * 180) / Math.PI) % 90;
+      if (ang < 6 || ang > 84) { if (Math.abs(dx) > Math.abs(dy)) q[1] = depuis[1]; else q[0] = depuis[0]; }
+      /* longueur ronde (5 cm) le long de la direction */
+      const L = M.dist(depuis, q), Lr = Math.round(L * 20) / 20;
+      if (L > 0.01) q = [depuis[0] + ((q[0] - depuis[0]) * Lr) / L, depuis[1] + ((q[1] - depuis[1]) * Lr) / L];
+      /* un mur qui finit sur un autre mur s'y arrête */
+      const mp = M.murProche(P, niv, q, 10 / vue.k);
+      if (mp && outil.nom !== "echelle") q = mp.r.q;
+    } else {
+      const mp = M.murProche(P, niv, q, 10 / vue.k);
+      if (mp && outil.nom !== "echelle" && outil.nom !== "poser") q = mp.r.q;
+      else q = [Math.round(q[0] * 20) / 20, Math.round(q[1] * 20) / 20];
+    }
+    return { p: q.map(M.r2) };
+  }
+
+  /* ---------- ce qui est sous le doigt ---------- */
+  function sousLeDoigt(p) {
+    const P = S().P, niv = S().niv, tol = 16 / vue.k, sel = S().sel && M.parId(P, S().sel), filtre = S().filtre;
+    if (sel && sel.niveau === niv) {
+      const poignees = sel.geo.a ? [["a", sel.geo.a], ["b", sel.geo.b]] : (sel.geo.pts || []).map((q, i) => [i, q]);
+      for (const [k, q] of poignees) if (M.dist(p, q) < tol * 1.2) return { el: sel, poignee: k };
+    }
+    const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
+    let best = null;
+    const prendre = (el, d, prio) => { if (!best || prio > best.prio || (prio === best.prio && d < best.d)) best = { el, d, prio }; };
+    els.forEach(el => {
+      const f = M.TYPES[el.type].forme;
+      if (f === "point") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < tol) prendre(el, d, 5); }
+      else if (f === "ouverture") { const o = M.posOuverture(P, el); if (o) { const d = M.distSeg(p, o.a, o.b); if (d < Math.max(tol * 0.8, 0.15)) prendre(el, d, 4); } }
+      else if (f === "velux") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < Math.max(el.geo.l, el.geo.p) / 2 + tol / 2) prendre(el, d, 3); }
+      else if (f === "escalier") { const d = M.distSeg(p, el.geo.a, el.geo.b); if (d < el.geo.larg / 2) prendre(el, d, 3); }
+      else if (f === "mur") { const d = M.distSeg(p, el.geo.a, el.geo.b); if (d < Math.max(el.geo.ep / 2 + 0.05, tol * 0.7)) prendre(el, d, 2); }
+      else if (f === "piece" && el.geo.pts && M.dedans(p, el.geo.pts)) prendre(el, M.aire(el.geo.pts), 1);
+    });
+    return best ? { el: best.el } : null;
+  }
+  const visible = (el, filtre) => !filtre || M.toujoursVisible(el) || M.concerne(el, filtre) || (M.TYPES[el.type].forme === "ouverture");
+
+  /* ---------- dessin ---------- */
+  function dessiner() {
+    if (!S().P || !svg.isConnected) return;
+    const { P, niv, sel, filtre } = S();
+    const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
+    const h = [];
+    h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern></defs>`);
+    /* grille : 1 m (et 0,5 m quand on zoome) */
+    const pas = k > 60 ? 0.5 : k > 14 ? 1 : 5, x0 = Math.floor(-vue.ox / k / pas) * pas, x1 = (W - vue.ox) / k, y0 = Math.floor((vue.oy - H) / k / pas) * pas, y1 = vue.oy / k;
+    let g = "";
+    for (let x = x0; x <= x1; x += pas) g += `M${sx(x).toFixed(1)} 0V${H}`;
+    for (let y = y0; y <= y1; y += pas) g += `M0 ${sy(y).toFixed(1)}H${W}`;
+    h.push(`<path d="${g}" stroke="#DCE3ED" stroke-width="1" fill="none"/>`);
+    /* l'image du plan */
+    const F = P.fonds[niv];
+    if (F && app.urlFond(niv)) h.push(`<image href="${app.urlFond(niv)}" x="${sx(F.x)}" y="${sy(F.y + F.h)}" width="${F.w * k}" height="${F.h * k}" opacity="${F.op ?? 0.55}" preserveAspectRatio="none"/>`);
+    const els = M.duNiveau(P, niv);
+    const terne = el => filtre && !M.concerne(el, filtre);
+    /* pièces */
+    els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {
+      const so = el.faces && el.faces.sol, pl = el.faces && el.faces.plafond;
+      const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : "#FFFFFF";
+      h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="none"/>`);
+      if (pl && pl.statut !== "existant" && !terne(el)) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="none" stroke="${M.statut(pl.statut).c}" stroke-width="3" stroke-dasharray="7 5" transform="" class="plafond"/>`);
+    });
+    /* escaliers */
+    els.filter(e => e.type === "escalier").forEach(el => {
+      const { a, b, larg } = el.geo, L = M.dist(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * larg / 2, ny = ux * larg / 2;
+      const c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c;
+      const coins = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
+      let d = "";
+      const n = Math.max(2, Math.round(L / 0.25));
+      for (let i = 1; i < n; i++) { const t = (i / n) * L, cx = a[0] + ux * t, cy = a[1] + uy * t; d += `M${pt([cx + nx, cy + ny])}L${pt([cx - nx, cy - ny])}`; }
+      h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1.5"/><path d="${d}" stroke="${c}" stroke-width="1"/>`);
+      h.push(`<path d="M${pt(a)}L${pt(b)}" stroke="${c}" stroke-width="1.5"/><circle cx="${sx(b[0])}" cy="${sy(b[1])}" r="3.5" fill="${c}"/>`);
+    });
+    /* murs */
+    els.filter(e => e.type === "mur").forEach(el => {
+      const { a, b, ep } = el.geo, L = M.dist(a, b);
+      if (L < 0.01) return;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = (-uy * ep) / 2, ny = (ux * ep) / 2;
+      const coins = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
+      const t = terne(el), st = M.statut(el.statut);
+      const fill = t ? "#C9D0D9" : el.statut === "a_supprimer" ? "url(#hachure)" : el.statut === "existant" ? COUL_MUR : st.c;
+      h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="${fill}" stroke="${t ? "#C9D0D9" : el.statut === "a_supprimer" ? st.c : "#3C4552"}" stroke-width="${el.statut === "a_supprimer" ? 1.5 : 0.6}"/>`);
+      /* faces à replafonner : une bande de couleur du côté concerné */
+      ["A", "B"].forEach(f => {
+        const Fc = (el.faces || {})[f];
+        if (!Fc || Fc.statut === "existant" || (filtre && filtre !== "plafonnage")) return;
+        const z = M.zoneFace(P, el, f), s = f === "A" ? 1 : -1, e1 = ep / 2, e2 = ep / 2 + Math.max(0.05, 5 / k);
+        const q = (tt, e) => [a[0] + ux * tt - uy * e * s, a[1] + uy * tt + ux * e * s];
+        h.push(`<polygon points="${[q(z.t0, e1), q(z.t1, e1), q(z.t1, e2), q(z.t0, e2)].map(pt).join(" ")}" fill="${M.statut(Fc.statut).c}"/>`);
+      });
+    });
+    /* portes et fenêtres : un trou dans le mur + le symbole */
+    els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
+      const o = M.posOuverture(P, el);
+      if (!o) return;
+      const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el);
+      const c = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
+      h.push(`<polygon points="${[[o.a[0] + nx, o.a[1] + ny], [o.b[0] + nx, o.b[1] + ny], [o.b[0] - nx, o.b[1] - ny], [o.a[0] - nx, o.a[1] - ny]].map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1"/>`);
+      if (/porte/.test(el.type) && el.type !== "porte_fenetre" && el.type !== "porte_garage") {
+        /* battant + arc d'ouverture (côté A, ou B si inversé) */
+        const s = el.geo.inv ? -1 : 1, l = el.geo.l, piv = o.a, bout = [piv[0] - o.uy * l * s, piv[1] + o.ux * l * s];
+        h.push(`<path d="M${pt(piv)}L${pt(bout)}M${pt(bout)}A${l * k} ${l * k} 0 0 ${s > 0 ? 1 : 0} ${pt(o.b)}" stroke="${c}" stroke-width="1.4" fill="none"/>`);
+      } else {
+        const d = ep / 6;
+        h.push(`<path d="M${pt([o.a[0] - o.uy * d, o.a[1] + o.ux * d])}L${pt([o.b[0] - o.uy * d, o.b[1] + o.ux * d])}M${pt([o.a[0] + o.uy * d, o.a[1] - o.ux * d])}L${pt([o.b[0] + o.uy * d, o.b[1] - o.ux * d])}" stroke="${c}" stroke-width="2"/>`);
+        if (el.type === "porte_garage") h.push(`<path d="M${pt(o.a)}L${pt(o.b)}" stroke="${c}" stroke-width="1" stroke-dasharray="4 3"/>`);
+      }
+    });
+    /* noms des pièces et m² */
+    els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {
+      const c = M.centre(el.geo.pts), pl = el.faces && el.faces.plafond;
+      const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
+      if (pl && pl.statut !== "existant" && !terne(el)) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="${M.statut(pl.statut).c}" font-weight="800">Plafond : ${esc(M.statut(pl.statut).nom)}</tspan>`);
+      if (k > 12) h.push(`<text x="${sx(c[0])}" y="${sy(c[1]) - 4}" class="nom-piece" text-anchor="middle">${lignes.join("")}</text>`);
+    });
+    /* velux (au plafond) */
+    els.filter(e => e.type === "velux" && visible(e, filtre)).forEach(el => {
+      const c = [el.geo.x, el.geo.y], l = el.geo.l / 2, p = el.geo.p / 2, r = el.geo.rot || 0, t = terne(el);
+      const coul = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
+      const Q = [[-l, -p], [l, -p], [l, p], [-l, p]].map(([u, v]) => M.tourner([c[0] + u, c[1] + v], c, r));
+      h.push(`<polygon points="${Q.map(pt).join(" ")}" fill="#CFE6FA" fill-opacity=".6" stroke="${coul}" stroke-width="2" stroke-dasharray="5 3"/><path d="M${pt(Q[0])}L${pt(Q[2])}M${pt(Q[1])}L${pt(Q[3])}" stroke="${coul}" stroke-width="1"/>`);
+    });
+    /* équipements : une pastille avec l'icône, bordée de la couleur du statut */
+    els.filter(e => M.TYPES[e.type].forme === "point" && visible(e, filtre)).forEach(el => {
+      const T = M.TYPES[el.type], c = el.statut === "existant" ? "#6B7685" : M.statut(el.statut).c, X = sx(el.geo.x), Y = sy(el.geo.y), R = 12;
+      h.push(`<g class="pastille"><circle cx="${X}" cy="${Y}" r="${R}" fill="#fff" stroke="${c}" stroke-width="3"/><text x="${X}" y="${Y + 4.5}" text-anchor="middle" font-size="12">${T.ico}</text>${el.statut === "a_supprimer" ? `<path d="M${X - 9} ${Y - 9}L${X + 9} ${Y + 9}" stroke="${c}" stroke-width="2.5"/>` : ""}${(+el.quantite || 1) > 1 ? `<circle cx="${X + 11}" cy="${Y - 11}" r="7.5" fill="${c}"/><text x="${X + 11}" y="${Y - 7.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${+el.quantite}</text>` : ""}</g>`);
+    });
+    /* sélection */
+    const s = sel && M.parId(P, sel);
+    if (s && s.niveau === niv) {
+      const f = M.TYPES[s.type].forme, o = "#EC8224";
+      if (s.geo.a) {
+        h.push(`<path d="M${pt(s.geo.a)}L${pt(s.geo.b)}" stroke="${o}" stroke-width="${Math.max(4, (s.geo.ep || s.geo.larg || 0.1) * k + 4)}" stroke-opacity=".35" stroke-linecap="round"/>`);
+        [s.geo.a, s.geo.b].forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+        h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
+      } else if (s.geo.pts) {
+        h.push(`<polygon points="${s.geo.pts.map(pt).join(" ")}" fill="${o}" fill-opacity=".12" stroke="${o}" stroke-width="3"/>`);
+        s.geo.pts.forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+      } else if (f === "ouverture") {
+        const p = M.posOuverture(P, s);
+        if (p) { h.push(`<path d="M${pt(p.a)}L${pt(p.b)}" stroke="${o}" stroke-width="${p.mur.geo.ep * k + 8}" stroke-opacity=".45"/>`); h.push(cote(p.a, p.b, 16 + (p.mur.geo.ep * k) / 2)); }
+      } else h.push(`<circle cx="${sx(s.geo.x)}" cy="${sy(s.geo.y)}" r="17" fill="none" stroke="${o}" stroke-width="3"/>`);
+    }
+    /* tracé en cours */
+    if (trace) {
+      const L = [...trace.pts, ...(trace.apercu ? [trace.apercu] : [])], c = outil.nom === "echelle" ? "#7B2FBF" : outil.statut && outil.statut !== "existant" ? M.statut(outil.statut).c : "#022250";
+      if (L.length) h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${c}" stroke-width="${outil.nom === "mur" ? Math.max(3, 0.1 * k) : 3}" stroke-dasharray="${outil.nom === "mur" ? "" : "8 5"}" stroke-linecap="round" opacity=".8"/>`);
+      L.forEach((q, i) => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="${i === L.length - 1 && trace.apercu ? 8 : 6}" fill="#fff" stroke="${c}" stroke-width="3"/>`));
+      for (let i = 1; i < L.length; i++) h.push(cote(L[i - 1], L[i], 20));
+      if (trace.apercu) { const X = sx(trace.apercu[0]), Y = sy(trace.apercu[1]); h.push(`<path d="M${X - 30} ${Y}H${X + 30}M${X} ${Y - 30}V${Y + 30}" stroke="${c}" stroke-width="1" opacity=".6"/>`); }
+    }
+    if (mesureEchelle) h.push(`<path d="M${pt(mesureEchelle[0])}L${pt(mesureEchelle[1])}" stroke="#7B2FBF" stroke-width="3"/>`);
+    /* échelle graphique */
+    const m1 = k >= 30 ? 1 : k >= 8 ? 5 : 10;
+    h.push(`<g class="echelle-g"><path d="M12 ${H - 14}h${m1 * k}" stroke="#022250" stroke-width="3"/><text x="12" y="${H - 20}" font-size="11" font-weight="700" fill="#022250">${m1} m</text></g>`);
+    svg.innerHTML = h.join("");
+  }
+  /* une cote (longueur) écrite le long d'un segment */
+  function cote(a, b, decal = 18) {
+    const L = M.dist(a, b);
+    if (L < 0.05) return "";
+    const X1 = sx(a[0]), Y1 = sy(a[1]), X2 = sx(b[0]), Y2 = sy(b[1]), dx = X2 - X1, dy = Y2 - Y1, l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    const cx = (X1 + X2) / 2 + nx * decal, cy = (Y1 + Y2) / 2 + ny * decal;
+    let ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    return `<g class="cote"><text x="${cx}" y="${cy}" transform="rotate(${ang.toFixed(1)} ${cx} ${cy})" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#fff" stroke-width="4" font-size="12" font-weight="800" fill="#022250">${f2(L)} m</text></g>`;
+  }
+
+  /* ---------- cadrer : tout le niveau à l'écran ---------- */
+  function cadrer(marges = {}) {
+    if (!S().P) return;
+    const haut = marges.haut || 0, bas = marges.bas || 0;
+    const { P, niv } = S(), W = svg.clientWidth || 360, H = (svg.clientHeight || 500) - haut - bas;
+    const pts = M.duNiveau(P, niv).flatMap(el => (el.geo.a ? [el.geo.a, el.geo.b] : el.geo.pts ? el.geo.pts : el.geo.x != null ? [[el.geo.x, el.geo.y]] : []));
+    const F = P.fonds[niv];
+    if (F) pts.push([F.x, F.y], [F.x + F.w, F.y + F.h]);
+    if (!pts.length) pts.push([0, 0], [10, 8]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    vue.k = Math.max(4, Math.min(200, Math.min((W - 60) / Math.max(1, x1 - x0), (H - 70) / Math.max(1, y1 - y0))));
+    vue.ox = W / 2 - ((x0 + x1) / 2) * vue.k;
+    vue.oy = haut + H / 2 + ((y0 + y1) / 2) * vue.k;
+    dessiner();
+  }
+
+  /* ---------- outils ---------- */
+  function choisirOutil(nom, opts = {}) {
+    if (trace && outil.nom === "piece" && trace.pts.length >= 3) finirPiece();
+    outil = { nom, ...opts };
+    trace = ["mur", "piece", "escalier", "echelle"].includes(nom) ? { pts: [], apercu: null } : null;
+    mesureEchelle = null;
+    svg.dataset.outil = nom;
+    dessiner();
+  }
+  function terminer() {
+    if (outil.nom === "piece" && trace && trace.pts.length >= 3) finirPiece();
+    choisirOutil("choisir");
+    app.outilFini();
+  }
+  function finirPiece() {
+    const pts = trace.pts.slice();
+    trace = { pts: [], apercu: null };
+    if (pts.length < 3) return;
+    app.modifier(P => {
+      const el = M.creer("piece", S().niv, { pts }, "existant");
+      el.nom = "Pièce " + (M.duNiveau(P, S().niv).filter(e => e.type === "piece").length + 1);
+      P.elements.push(el);
+      app.choisir(el.id, { renommer: true });
+    });
+  }
+  /* un point posé avec un outil de tracé */
+  function poserPoint(p) {
+    const { niv } = S();
+    if (outil.nom === "mur") {
+      const prec = trace.pts[trace.pts.length - 1];
+      trace.pts.push(p);
+      if (prec && M.dist(prec, p) > 0.05) app.modifier(P => P.elements.push(M.creer("mur", niv, { a: prec, b: p, ep: outil.ep || 0.1 }, outil.statut || "existant")));
+      else dessiner();
+      app.infoTrace(trace.pts.length);
+    } else if (outil.nom === "piece") {
+      if (trace.pts.length >= 3 && M.dist(trace.pts[0], p) < 0.01) { finirPiece(); choisirOutil("choisir"); app.outilFini(); return; }
+      trace.pts.push(p);
+      dessiner();
+      app.infoTrace(trace.pts.length);
+    } else if (outil.nom === "escalier" || outil.nom === "echelle") {
+      trace.pts.push(p);
+      if (trace.pts.length === 2) {
+        const [a, b] = trace.pts;
+        if (outil.nom === "escalier") { app.modifier(P => { const el = M.creer("escalier", niv, { a, b, larg: 0.9 }, outil.statut || "a_creer"); P.elements.push(el); app.choisir(el.id); }); choisirOutil("choisir"); app.outilFini(); }
+        else { mesureEchelle = [a, b]; trace = null; dessiner(); app.demanderCote(M.dist(a, b)); }
+      } else { dessiner(); app.infoTrace(trace.pts.length); }
+    }
+  }
+
+  /* ---------- gestes ---------- */
+  const SEUIL = 7;
+  svg.addEventListener("pointerdown", e => {
+    svg.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      /* deux doigts : zoom et déplacement (on abandonne le geste à un doigt) */
+      if (geste && geste.type === "bouger" && geste.bouge) app.enregistrer();
+      const [p1, p2] = [...ptrs.values()];
+      geste = { type: "pince", d0: Math.hypot(p2.x - p1.x, p2.y - p1.y), k0: vue.k, c0: [(p1.x + p2.x) / 2, (p1.y + p2.y) / 2], ox0: vue.ox, oy0: vue.oy };
+      if (trace) trace.apercu = null;
+      return;
+    }
+    if (ptrs.size > 2) return;
+    const p = versPlan(e.clientX, e.clientY);
+    geste = { type: "?", x0: e.clientX, y0: e.clientY, p0: p, bouge: false };
+    if (trace) {
+      const depuis = trace.pts[trace.pts.length - 1];
+      const a = aimanter(p, { depuis });
+      geste.type = "trace"; geste.debut = a.p; trace.apercu = a.p;
+      dessiner();
+      return;
+    }
+    if (outil.nom === "choisir") {
+      const h = sousLeDoigt(p);
+      if (h && S().sel === h.el.id) {
+        geste.type = "bouger"; geste.el = h.el; geste.poignee = h.poignee;
+        preparerDeplacement(geste);
+      } else { geste.type = "pan"; geste.hit = h; geste.ox0 = vue.ox; geste.oy0 = vue.oy; }
+    }
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!ptrs.has(e.pointerId)) {
+      /* souris sans bouton : aperçu du tracé */
+      if (trace && e.pointerType === "mouse") { trace.apercu = aimanter(versPlan(e.clientX, e.clientY), { depuis: trace.pts[trace.pts.length - 1] }).p; dessiner(); }
+      return;
+    }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!geste) return;
+    if (geste.type === "pince" && ptrs.size >= 2) {
+      const [p1, p2] = [...ptrs.values()], d = Math.hypot(p2.x - p1.x, p2.y - p1.y), c = [(p1.x + p2.x) / 2, (p1.y + p2.y) / 2];
+      const k = Math.max(4, Math.min(300, (geste.k0 * d) / (geste.d0 || 1))), r = svg.getBoundingClientRect();
+      const cx0 = geste.c0[0] - r.left, cy0 = geste.c0[1] - r.top;
+      vue.ox = c[0] - r.left - ((cx0 - geste.ox0) * k) / geste.k0;
+      vue.oy = c[1] - r.top - ((cy0 - geste.oy0) * k) / geste.k0;
+      vue.k = k;
+      dessiner();
+      return;
+    }
+    const dpx = Math.hypot(e.clientX - geste.x0, e.clientY - geste.y0);
+    if (dpx > SEUIL) geste.bouge = true;
+    const p = versPlan(e.clientX, e.clientY);
+    if (geste.type === "trace") {
+      const depuis = trace.pts.length ? trace.pts[trace.pts.length - 1] : geste.bouge ? geste.debut : null;
+      trace.apercu = aimanter(p, { depuis }).p;
+      if (!trace.pts.length && geste.bouge) { trace.apercu = aimanter(p, { depuis: geste.debut }).p; trace.tmp = geste.debut; }
+      dessinerAvecDebut();
+      app.infoLongueur(depuis ? M.dist(depuis, trace.apercu) : null);
+    } else if (geste.type === "pan" && geste.bouge) {
+      vue.ox = geste.ox0 + (e.clientX - geste.x0); vue.oy = geste.oy0 + (e.clientY - geste.y0);
+      dessiner();
+    } else if (geste.type === "bouger" && geste.bouge) {
+      if (!geste.note) { app.noter(); geste.note = true; }
+      deplacement(geste, p);
+      dessiner();
+      app.rafraichirPanneau();
+    }
+  });
+  function dessinerAvecDebut() {
+    /* premier segment tracé d'un seul geste : on montre le point de départ */
+    if (trace && !trace.pts.length && trace.tmp) { trace.pts = [trace.tmp]; dessiner(); trace.pts = []; }
+    else dessiner();
+  }
+  const fin = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (!geste) return;
+    if (geste.type === "pince") { if (ptrs.size === 0) geste = null; return; }
+    const p = versPlan(e.clientX, e.clientY), g = geste;
+    geste = null;
+    if (g.type === "trace") {
+      const depuis = trace.pts[trace.pts.length - 1];
+      const fin_ = trace.apercu || aimanter(p, { depuis }).p;
+      trace.apercu = null; trace.tmp = null;
+      if (!trace.pts.length && g.bouge && M.dist(g.debut, fin_) > 0.1) { poserPoint(g.debut); poserPoint(fin_); }
+      else poserPoint(fin_);
+      app.infoLongueur(null);
+      return;
+    }
+    if (g.type === "bouger") { if (g.bouge) app.enregistrer(); return; }
+    if (g.bouge) return;
+    /* un simple toucher */
+    if (outil.nom === "choisir") { const h = sousLeDoigt(p); app.choisir(h ? h.el.id : null); return; }
+    if (outil.nom === "poser") { app.poser(outil.type, aimanter(p).p); return; }
+    if (outil.nom === "choisirMur") {
+      const mp = M.murProche(S().P, S().niv, p, Math.max(0.3, 18 / vue.k));
+      if (mp) app.murChoisi(mp.m.id, outil.action, mp.r.s >= 0 ? "A" : "B"); else app.info("Touche un mur.");
+      return;
+    }
+    if (outil.nom === "choisirPiece") {
+      const pc = M.pieceEn(S().P, S().niv, p);
+      if (pc) app.pieceChoisie(pc.id, outil.action); else app.info("Touche une pièce.");
+    }
+  };
+  svg.addEventListener("pointerup", fin);
+  svg.addEventListener("pointercancel", fin);
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top, k = Math.max(4, Math.min(300, vue.k * Math.exp(-e.deltaY * 0.0015)));
+    vue.ox = cx - ((cx - vue.ox) * k) / vue.k; vue.oy = cy - ((cy - vue.oy) * k) / vue.k; vue.k = k;
+    dessiner();
+  }, { passive: false });
+  svg.addEventListener("contextmenu", e => e.preventDefault());
+
+  /* ---------- déplacer l'élément choisi ---------- */
+  function preparerDeplacement(g) {
+    const P = S().P, el = g.el;
+    g.depart = M.clone(el.geo);
+    g.lies = [];
+    /* les murs qui touchent un bout de ce mur suivent */
+    if (el.type === "mur") {
+      const bouts = g.poignee ? [g.poignee] : ["a", "b"];
+      P.elements.forEach(w => {
+        if (w.type !== "mur" || w.id === el.id || w.niveau !== el.niveau) return;
+        ["a", "b"].forEach(k => bouts.forEach(kb => { if (M.dist(w.geo[k], el.geo[kb]) < 0.03) g.lies.push({ w, k, kb, depart: [...w.geo[k]] }); }));
+      });
+    }
+  }
+  function deplacement(g, p) {
+    const P = S().P, el = g.el, dx = p[0] - g.p0[0], dy = p[1] - g.p0[1], f = M.TYPES[el.type].forme;
+    if (g.poignee != null) {
+      const sauf = new Set([el.id, ...g.lies.map(l => l.w.id)]);
+      if (el.geo.a) {
+        const autre = g.poignee === "a" ? el.geo.b : el.geo.a;
+        const q = aimanter(p, { depuis: autre, sauf }).p;
+        el.geo[g.poignee] = q;
+        g.lies.forEach(l => { l.w.geo[l.k] = [...q]; });
+        /* les portes et fenêtres restent dans le mur */
+        M.ouverturesDuMur(P, el).forEach(o => { o.geo.t = Math.max(o.geo.l / 2, Math.min(M.longueur(el) - o.geo.l / 2, o.geo.t)); });
+      } else {
+        const i = g.poignee, n = el.geo.pts.length, prec = el.geo.pts[(i - 1 + n) % n];
+        el.geo.pts[i] = aimanter(p, { depuis: prec, sauf: new Set([el.id]) }).p;
+      }
+      return;
+    }
+    if (f === "ouverture") {
+      const mp = M.murProche(P, el.niveau, p, 0.8);
+      if (mp) { el.geo.mur = mp.m.id; el.geo.t = M.r2(Math.max(el.geo.l / 2, Math.min(mp.r.L - el.geo.l / 2, mp.r.tc))); }
+      return;
+    }
+    const pas = v => Math.round(v * 20) / 20;
+    const ddx = pas(dx), ddy = pas(dy);
+    el.geo = M.clone(g.depart);
+    if (f === "point") { M.collerAuMur(P, el, [g.depart.x + dx, g.depart.y + dy]); if (!M.TYPES[el.type].mural) { el.geo.x = M.r2(g.depart.x + ddx); el.geo.y = M.r2(g.depart.y + ddy); } return; }
+    M.deplacer(el, ddx, ddy);
+    g.lies.forEach(l => { const b = el.geo[l.kb]; l.w.geo[l.k] = [...b]; });
+  }
+
+  new ResizeObserver(() => dessiner()).observe(svg);
+  return {
+    dessiner, cadrer, choisirOutil, terminer,
+    get outil() { return outil; },
+    annulerPoint() {
+      if (!trace || !trace.pts.length) return false;
+      trace.pts.pop();
+      if (outil.nom === "mur") app.annulerDernier();
+      dessiner();
+      return true;
+    },
+    /* que le point soit visible au-dessus du panneau du bas */
+    montrer(p, bas = 0) {
+      const W = svg.clientWidth, H = svg.clientHeight, r = svg.getBoundingClientRect(), dispo = Math.min(H, window.innerHeight - bas - r.top) - 30;
+      const X = sx(p[0]), Y = sy(p[1]);
+      if (Y > dispo && dispo > 80) { vue.oy -= Y - dispo * 0.55; dessiner(); }
+      else if (Y < 30 || X < 10 || X > W - 10) { vue.ox += W / 2 - X; vue.oy += Math.max(80, dispo) * 0.5 - Y; dessiner(); }
+    },
+    effacerMesure() { mesureEchelle = null; dessiner(); },
+    /* longueur entrée au clavier pour le prochain mur (dans la direction de l'aperçu, ou vers la droite) */
+    longueurSuivante(L, dirDeg) {
+      if (!trace || !trace.pts.length) return;
+      const a = trace.pts[trace.pts.length - 1], r = (dirDeg * Math.PI) / 180;
+      poserPoint([M.r2(a[0] + Math.cos(r) * L), M.r2(a[1] + Math.sin(r) * L)]);
+    },
+    get dernierPoint() { return trace && trace.pts.length ? trace.pts[trace.pts.length - 1] : null; },
+    get avantDernier() { return trace && trace.pts.length > 1 ? trace.pts[trace.pts.length - 2] : null; },
+  };
+}

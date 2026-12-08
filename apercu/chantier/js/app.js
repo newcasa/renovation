@@ -1,0 +1,484 @@
+/* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
+   bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
+   photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
+import * as M from "./modele.js?v=202612080900";
+import { plan2D } from "./plan2d.js?v=202612080900";
+import { vue3D } from "./vue3d.js?v=202612080900";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612080900";
+import { lireMaisons } from "../../js/stockage.js?v=202612080900";
+import { reduire } from "../../js/photos.js?v=202612080900";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612080900";
+
+const V = "202612080900";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
+const $ = s => document.querySelector(s);
+const racine = $("#chantier");
+
+/* ---------- stockage des projets ---------- */
+const CLE = cle("valou_chantier_projets");
+const lireProjets = () => { try { return JSON.parse(localStorage.getItem(CLE) || "[]"); } catch (e) { return []; } };
+function ecrireProjet(P) {
+  P.modifie = Date.now();
+  const L = lireProjets().filter(x => x.id !== P.id);
+  L.unshift(P);
+  try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire du téléphone pleine : le plan n'a pas pu être enregistré."); }
+}
+const supprimerProjet = id => { try { localStorage.setItem(CLE, JSON.stringify(lireProjets().filter(x => x.id !== id))); } catch (e) {} };
+
+/* ---------- photos (IndexedDB) ---------- */
+const DB = cle("valou_chantier_photos");
+let ouvDB = null;
+const base = () => (ouvDB ||= new Promise((ok, ko) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
+const tx = async (mode, f) => { const db = await base(); return new Promise((ok, ko) => { const t = db.transaction("photos", mode), r = f(t.objectStore("photos")); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); };
+async function ajouterPhoto(fichier, max = 1600) {
+  const blob = await reduire(fichier, max), id = M.nouvelId() + Date.now().toString(36);
+  await tx("readwrite", s => s.put({ id, blob, date: Date.now() }));
+  return id;
+}
+const urls = new Map();
+async function urlPhoto(id) {
+  if (urls.has(id)) return urls.get(id);
+  const p = await tx("readonly", s => s.get(id)).catch(() => null);
+  const u = p && p.blob ? URL.createObjectURL(p.blob) : "";
+  urls.set(id, u);
+  return u;
+}
+
+/* ---------- l'état de l'éditeur ---------- */
+const etat = { P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false };
+const hist = M.historique();
+let plan = null, v3d = null, three = null, minuteur = null;
+
+const app = {
+  etat,
+  urlFond: niv => { const F = etat.P && etat.P.fonds[niv]; return F && urls.get(F.photo); },
+  noter: () => hist.noter(etat.P),
+  modifier(fn) { hist.noter(etat.P); fn(etat.P); app.enregistrer(); },
+  enregistrer() {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => ecrireProjet(etat.P), 250);
+    redessiner();
+    rendreChrome();
+  },
+  rafraichirPanneau() { rendrePanneau(); },
+  choisir(id, o = {}) {
+    etat.sel = id;
+    etat.panneauReduit = false;
+    etat.renommer = !!o.renommer;
+    if (id) etat.feuille = null;
+    redessiner(); rendreChrome();
+    if (id && etat.vue === "plan" && plan) { const h = $("#ed-panneau"); plan.montrer(M.centreDe(etat.P, M.parId(etat.P, id)), h && !h.hidden ? h.offsetHeight : 0); }
+    if (o.renommer) setTimeout(() => { const i = $("#p-nom"); if (i) { i.focus(); i.select(); } }, 60);
+  },
+  poser(type, p) {
+    const T = M.TYPES[type];
+    if (T.forme === "ouverture") {
+      const mp = M.murProche(etat.P, etat.niv, p, 0.7);
+      if (!mp) { info("Touche un mur pour y poser une porte ou une fenêtre."); return; }
+      app.modifier(P => { const el = M.creer(type, etat.niv, { mur: mp.m.id, t: M.r2(Math.max(T.l / 2, Math.min(mp.r.L - T.l / 2, mp.r.tc))) }); P.elements.push(el); compte++; });
+    } else app.modifier(P => { const el = M.creer(type, etat.niv, {}); if (T.forme === "velux") { el.geo.x = p[0]; el.geo.y = p[1]; } else M.collerAuMur(P, el, p); P.elements.push(el); compte++; });
+    rendreAide();
+  },
+  murChoisi(id, action, face) {
+    app.modifier(P => {
+      const m = M.parId(P, id);
+      if (action === "abattre") m.statut = "a_supprimer";
+      if (action === "replafonner") m.faces[face] = { ...(m.faces[face] || {}), statut: "a_refaire" };
+    });
+    plan.choisirOutil("choisir"); etat.aide = null;
+    app.choisir(id);
+  },
+  pieceChoisie(id, action) {
+    app.modifier(P => { const pc = M.parId(P, id); if (action === "plafond") pc.faces.plafond = { ...(pc.faces.plafond || {}), statut: "a_refaire" }; });
+    plan.choisirOutil("choisir"); etat.aide = null;
+    app.choisir(id);
+  },
+  demanderCote(mesure) {
+    demander(`Quelle est la vraie longueur de ce trait ?`, `Mesuré sur l'image : ${nb(mesure)} m (avant mise à l'échelle).`, "", v => {
+      const L = parseFloat(String(v).replace(",", "."));
+      plan.effacerMesure();
+      if (!(L > 0)) return;
+      app.modifier(P => M.mettreAEchelle(P, etat.niv, L / mesure));
+      plan.cadrer();
+      info(`Plan mis à l'échelle : ce trait mesure maintenant ${nb(L)} m.`);
+      plan.choisirOutil("choisir"); etat.aide = null; rendreChrome();
+    });
+  },
+  infoTrace() { rendreAide(); },
+  infoLongueur(L) { const e = $("#aide-lg"); if (e) e.textContent = L == null ? "" : `${nb(L)} m`; },
+  outilFini() { etat.aide = null; rendreChrome(); },
+  annulerDernier() { annuler(); },
+  info,
+};
+let compte = 0;
+
+/* ---------- petits messages et questions ---------- */
+function info(t) {
+  const d = document.createElement("div");
+  d.className = "toast"; d.textContent = t;
+  document.body.appendChild(d);
+  setTimeout(() => d.classList.add("parti"), 2600);
+  setTimeout(() => d.remove(), 3200);
+}
+function demander(titre, sous, defaut, ok, type = "decimal") {
+  const d = document.createElement("div");
+  d.className = "modale";
+  d.innerHTML = `<form class="modale-b"><b>${esc(titre)}</b>${sous ? `<p class="mu">${esc(sous)}</p>` : ""}<label class="champ-m"><input name="v" inputmode="${type}" value="${esc(defaut)}" autocomplete="off"><span>${type === "decimal" ? "m" : ""}</span></label><div class="modale-a"><button type="button" class="btn-2" data-x>Annuler</button><button class="btn-1">OK</button></div></form>`;
+  document.body.appendChild(d);
+  const i = d.querySelector("input");
+  setTimeout(() => i.focus(), 50);
+  d.querySelector("[data-x]").onclick = () => { d.remove(); plan && plan.effacerMesure(); };
+  d.querySelector("form").onsubmit = e => { e.preventDefault(); d.remove(); ok(i.value); };
+}
+
+/* ---------- routeur ---------- */
+function route() {
+  const m = location.hash.match(/^#\/p\/(\w+)/);
+  if (m) ouvrir(m[1]); else accueil();
+}
+window.addEventListener("hashchange", route);
+
+/* ---------- accueil ---------- */
+function accueil() {
+  fermerEditeur();
+  const L = lireProjets(), maisons = lireMaisons();
+  const avecPlan = m => (m.pieces || []).some(pc => pc.plan) || Object.keys(m.planContours || {}).length;
+  racine.innerHTML = `
+  <header class="ch-top"><a class="ch-logo" href="../"><img src="../img/logo-valou.png" alt="Valou"></a><b class="ch-titre">Plan &amp; travaux</b><span class="ch-d">${boutonLangue()}</span></header>
+  <main class="ch-accueil">
+    <h1>Montre les travaux à faire</h1>
+    <p class="mu">Redessine le plan de ta maison, vois-la en 3D, marque ce qui existe et ce qu'il faut faire. L'artisan comprend tout sans se déplacer. Ici, aucun prix : on décrit, on ne chiffre pas.</p>
+    <div class="ch-cartes">
+      <button class="ch-carte" data-action="nouveau"><span>＋</span><b>Nouveau plan</b><small>Partir de zéro ou d'une photo du plan</small></button>
+      <button class="ch-carte" data-action="exemple"><span>👀</span><b>Voir un exemple</b><small>Une maison fictive déjà remplie</small></button>
+    </div>
+    ${maisons.length ? `<h2>Reprendre une maison de Valou</h2><div class="ch-liste">${maisons.map(m => `<button class="ch-ligne" data-action="depuis" data-id="${esc(m.id)}"><span>🏠</span><span><b>${esc(m.adresse || m.nom || "Maison")}</b><small>${avecPlan(m) ? "Plan déjà lu : murs, pièces, portes et fenêtres repris" : "Pas encore de plan lu : on part d'un plan vide"}</small></span><span class="ch-fl">›</span></button>`).join("")}</div>` : ""}
+    ${L.length ? `<h2>Mes plans</h2><div class="ch-liste">${L.map(P => `<div class="ch-ligne"><a href="#/p/${esc(P.id)}"><span>📐</span><span><b>${esc(P.nom)}</b><small>${P.elements.length} éléments · ${M.listeTravaux(P).length} postes de travaux · ${new Date(P.modifie).toLocaleDateString("fr-BE")}</small></span></a><button class="ch-x" data-action="suppr-projet" data-id="${esc(P.id)}" aria-label="Supprimer ce plan">🗑️</button></div>`).join("")}</div>` : ""}
+  </main>`;
+}
+
+/* ---------- éditeur ---------- */
+function ouvrir(id) {
+  const P = lireProjets().find(x => x.id === id);
+  if (!P) { location.hash = "#/"; return; }
+  if (etat.P && etat.P.id === id && plan) return;
+  fermerEditeur();
+  Object.assign(etat, { P, niv: (P.niveaux.find(n => n.e === 0) || P.niveaux[0]).id, sel: null, filtre: null, vue: "plan", feuille: null, aide: null });
+  hist.vider();
+  racine.innerHTML = `
+  <div class="ed">
+    <header class="ed-top" id="ed-top"></header>
+    <div class="ed-barre" id="ed-barre"></div>
+    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div id="ed-aide"></div><div id="ed-visite"></div></div>
+    <nav class="ed-outils" id="ed-outils"></nav>
+    <section class="ed-panneau" id="ed-panneau" hidden></section>
+  </div>`;
+  plan = plan2D($("#hote-plan"), app);
+  /* les images du plan et les vignettes des photos */
+  Promise.all(Object.values(P.fonds).map(F => urlPhoto(F.photo))).then(() => plan && plan.dessiner());
+  rendreChrome();
+  requestAnimationFrame(() => plan.cadrer());
+}
+function fermerEditeur() {
+  if (v3d) { v3d.detruire(); v3d = null; }
+  plan = null;
+  etat.P = null;
+}
+function redessiner() {
+  if (!etat.P) return;
+  if (etat.vue === "plan") plan && plan.dessiner();
+  else v3d && v3d.construire();
+}
+async function changerVue(v) {
+  if (v !== "plan" && plan && plan.outil.nom !== "choisir") { plan.choisirOutil("choisir"); etat.aide = null; }
+  etat.vue = v;
+  $("#hote-plan").hidden = v !== "plan";
+  $("#c3d").hidden = v === "plan";
+  if (v === "plan") { plan.dessiner(); rendreChrome(); return; }
+  rendreChrome();
+  if (!three) {
+    try { three = await import(`../../js/vendor/three-valou.min.js?v=${V}`); }
+    catch (e) { info("La 3D ne peut pas s'ouvrir sur cet appareil."); changerVue("plan"); return; }
+  }
+  if (!v3d) { v3d = vue3D(three, $("#c3d"), app); v3d.mode = v === "visite" ? "visite" : "orbite"; v3d.construire(); v3d.cadrer(); }
+  else { v3d.mode = v === "visite" ? "visite" : "orbite"; v3d.construire(); }
+}
+
+/* ---------- haut de l'écran, filtres, outils, panneau ---------- */
+function rendreChrome() {
+  if (!etat.P) return;
+  const P = etat.P, vue = etat.vue;
+  $("#ed-top").innerHTML = `
+    <a class="ed-ret" href="#/" aria-label="Retour à mes plans">‹</a>
+    <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
+    <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
+    ${boutonLangue()}`;
+  const niveaux = M.niveauxTries(P).reverse();
+  $("#ed-barre").innerHTML = `
+    <div class="seg">${[["plan", "Plan"], ["3d", "3D"], ["visite", "Visite"]].map(([k, t]) => `<button class="${vue === k ? "on" : ""}" data-action="vue" data-v="${k}">${t}</button>`).join("")}</div>
+    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button><span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span></div>`;
+  const o = plan ? plan.outil.nom : "choisir";
+  const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
+  $("#ed-outils").innerHTML = vue === "plan"
+    ? bouton("outil", "👆", "Choisir", o === "choisir", 'data-o="choisir"') + bouton("outil", "✏️", "Murs", o === "mur" && (plan.outil.statut || "existant") === "existant", 'data-o="mur"') + bouton("outil", "⬚", "Pièce", o === "piece", 'data-o="piece"') + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"') + bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"') + bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"')
+    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false)) + bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"');
+  $("#ed-visite").innerHTML = vue === "visite" ? `<div class="pad"><button data-action="tourner" data-a="1" aria-label="Tourner à gauche">↺</button><button data-action="avancer" data-k="1" aria-label="Avancer">▲</button><button data-action="avancer" data-k="-1" aria-label="Reculer">▼</button><button data-action="tourner" data-a="-1" aria-label="Tourner à droite">↻</button></div><p class="pad-t">Glisse pour regarder · touche le sol pour y aller</p>` : "";
+  rendreAide();
+  rendrePanneau();
+}
+/* la bande d'aide de l'outil en cours */
+function rendreAide() {
+  const h = $("#ed-aide");
+  if (!h) return;
+  const o = plan && etat.vue === "plan" ? plan.outil : { nom: "choisir" }, n = o.nom;
+  const fin = `<button class="btn-1 petit" data-action="terminer">Terminer</button>`;
+  let t = "";
+  if (n === "mur") {
+    const dp = plan.dernierPoint;
+    t = `<p>${o.statut === "a_creer" ? "<b>Mur à créer</b> — " : ""}${dp ? "Touche et glisse jusqu'au coin suivant. Le mur part du dernier point." : "Touche et glisse d'un coin à l'autre pour tracer un mur."} <span id="aide-lg" class="lg"></span></p>
+      <div class="aide-l">${dp ? `<label class="champ-m"><input id="lg-suiv" inputmode="decimal" placeholder="Longueur"><span>m</span></label><span class="dirs">${[["0", "→"], ["90", "↑"], ["180", "←"], ["270", "↓"]].map(([d, f]) => `<button data-action="lg-dir" data-d="${d}" aria-label="Mur dans cette direction">${f}</button>`).join("")}</span><button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}
+      <select id="ep-mur" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3, 0.4].map(v => `<option value="${v}" ${Math.abs((o.ep || 0.1) - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>${fin}</div>`;
+  } else if (n === "piece") t = `<p>Touche chaque coin de la pièce, puis touche le premier coin (ou Terminer). Les coins s'aimantent aux murs.</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${fin}</div>`;
+  else if (n === "escalier") t = `<p>Touche le bas de l'escalier puis le haut (ou glisse de l'un à l'autre).</p><div class="aide-l">${fin}</div>`;
+  else if (n === "echelle") t = `<p><b>Mise à l'échelle</b> — touche les deux bouts d'une longueur que tu connais (par exemple un mur de 4,20 m), puis entre sa vraie longueur.</p><div class="aide-l">${fin}</div>`;
+  else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
+  else if (n === "choisirMur") t = `<p>Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.</p><div class="aide-l">${fin}</div>`;
+  else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
+  else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : ajoute la photo de ton plan (🖼️) et redessine les murs par-dessus (✏️). Sans photo, trace directement les murs.</p>`;
+  h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
+}
+
+/* ---------- le panneau de l'élément choisi ---------- */
+const puceStatut = (s, on, act, extra = "") => `<button class="st ${on ? "on" : ""}" style="--c:${s.c}" data-action="${act}" data-s="${s.id}" ${extra}><i>${s.ico}</i>${esc(s.nom)}</button>`;
+const champ = (lab, id, val, unite, extra = "") => `<label class="champ"><span>${lab}</span><span class="champ-m"><input id="${id}" data-champ="${id}" inputmode="decimal" value="${esc(val)}" ${extra}><span>${unite}</span></span></label>`;
+function rendrePanneau() {
+  const h = $("#ed-panneau");
+  if (!h) return;
+  if (etat.feuille) { h.hidden = false; h.className = "ed-panneau feuille"; h.innerHTML = feuille(etat.feuille); return; }
+  const P = etat.P, el = etat.sel && M.parId(P, etat.sel);
+  if (!el) { h.hidden = true; h.innerHTML = ""; return; }
+  h.hidden = false;
+  h.className = "ed-panneau" + (etat.panneauReduit ? " reduit" : "");
+  const T = M.TYPES[el.type], f = T.forme;
+  const c = M.centreDe(P, el), pc = f !== "piece" && f !== "mur" && M.pieceEn(P, el.niveau, c);
+  const titre = f === "piece" ? `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">` : `<b>${esc(M.nomType(el))}</b>`;
+  const metiers = M.metiersDe(el).map(m => M.metier(m)).map(m => `<span class="tag">${m.ico} ${esc(m.nom)}</span>`).join("");
+  let corps = "";
+  if (f !== "piece") corps += `<div class="sts">${M.STATUTS.map(s => puceStatut(s, el.statut === s.id, "statut")).join("")}</div>`;
+  if (f === "mur") {
+    corps += `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
+    ["A", "B"].forEach(k => {
+      const F = el.faces[k] || { statut: "existant" }, z = M.zoneFace(P, el, k), partiel = ["t0", "t1", "h0", "h1"].some(x => F[x] !== undefined && F[x] !== "");
+      corps += `<div class="face"><div class="face-t"><span><b>Face ${k}</b> · <span>${esc(M.coteFace(P, el, k))}</span></span><span>${nb(M.surfaceFace(P, el, k))} m²</span></div>
+        <div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div>
+        <details ${partiel ? "open" : ""}><summary>Seulement une partie de la face</summary><div class="champs">${champ("De", `f${k}-t0`, nb(z.t0), "m")}${champ("À", `f${k}-t1`, nb(z.t1), "m")}${champ("Hauteur de", `f${k}-h0`, nb(z.z0), "m")}${champ("à", `f${k}-h1`, nb(z.z1), "m")}</div><small class="mu">Mesures depuis le bout ${k === "A" ? "de départ" : "de départ"} du mur et depuis le sol. Portes et fenêtres déduites.</small></details></div>`;
+    });
+  } else if (f === "ouverture") {
+    corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
+  } else if (f === "velux") corps += `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`;
+  else if (f === "escalier") corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
+  else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
+  else if (f === "piece") {
+    corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span> · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span></p>`;
+    [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
+  }
+  const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
+  corps += `<div class="actions">${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
+  corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
+  corps += `<div class="photos">${(el.photos || []).map(id => `<span class="ph"><img data-photo="${esc(id)}" alt="Photo"><button data-action="suppr-photo" data-id="${esc(id)}" aria-label="Retirer la photo">✕</button></span>`).join("")}<label class="ph-aj">📷<small>Photo</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label><label class="ph-aj">🖼️<small>Galerie</small><input type="file" accept="image/*" multiple data-photo-el hidden></label></div>`;
+  h.innerHTML = `<div class="pn-t" data-action="reduire"><span class="pn-ico">${T.ico}</span>${titre}${pc ? `<small class="mu">${esc(pc.nom)}</small>` : ""}<span class="pn-tags">${metiers}</span><button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button></div><div class="pn-c">${corps}</div>`;
+  h.querySelectorAll("img[data-photo]").forEach(i => urlPhoto(i.dataset.photo).then(u => { i.src = u; }));
+}
+
+/* ---------- les feuilles : bibliothèque, photo du plan, niveaux, liste des travaux ---------- */
+function feuille(k) {
+  const P = etat.P, ferme = `<button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button>`;
+  if (k === "biblio") {
+    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre);
+    return `<div class="pn-t"><b>Ajouter</b><small class="mu">par corps de métier</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}<p class="mu petit">Un élément ajouté est « À créer » ; les compteurs, le tableau et la chaudière sont « Existant ». Tu peux changer ensuite.</p></div>`;
+  }
+  if (k === "fond") {
+    const F = P.fonds[etat.niv];
+    return `<div class="pn-t"><b>Photo du plan</b><small class="mu">${esc(M.niveauDe(P, etat.niv).nom)}</small>${ferme}</div><div class="pn-c">
+      <p class="mu">Mets la photo (ou l'image) du plan de ce niveau en fond, puis redessine les murs par-dessus.</p>
+      <div class="actions"><label class="btn-2">📷 Prendre en photo<input type="file" accept="image/*" capture="environment" data-fond hidden></label><label class="btn-2">🖼️ Choisir une image<input type="file" accept="image/*" data-fond hidden></label></div>
+      ${F ? `<label class="champ"><span>Transparence de la photo</span><input type="range" min="0.1" max="1" step="0.05" value="${F.op ?? 0.55}" data-champ="fond-op"></label>
+      <div class="actions"><button class="btn-1" data-action="echelle">📏 Mettre à l'échelle</button><button class="rouge" data-action="suppr-fond">Retirer la photo</button></div>
+      <p class="mu petit">Mise à l'échelle : touche les deux bouts d'une longueur connue (par exemple un mur de 4,20 m) et entre sa vraie longueur. Tout le niveau se met à la bonne taille.</p>` : ""}
+      ${M.duNiveau(P, etat.niv).length && !F ? `<div class="actions"><button class="btn-2" data-action="echelle">📏 Mettre à l'échelle avec une cote connue</button></div>` : ""}
+    </div>`;
+  }
+  if (k === "niveaux") {
+    const N = M.niveauDe(P, etat.niv);
+    return `<div class="pn-t"><b>Niveaux</b>${ferme}</div><div class="pn-c">
+      <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${champ("Hauteur des murs", "niv-h", nb(N.h), "m")}</div>
+      <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">＋ Étage au-dessus</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
+  }
+  if (k === "liste") {
+    const L = M.listeTravaux(P).filter(l => !etat.filtre || l.metier === etat.filtre);
+    const parM = M.METIERS.map(m => ({ m, L: L.filter(l => l.metier === m.id) })).filter(g => g.L.length);
+    return `<div class="pn-t"><b>Travaux à faire</b><small class="mu">${L.length} poste${L.length > 1 ? "s" : ""}</small>${ferme}</div><div class="pn-c">
+      ${parM.length ? parM.map(({ m, L }) => `<h3>${m.ico} ${esc(m.nom)}</h3><table class="liste">${L.map(l => `<tr data-action="aller" data-id="${l.id}"><td><span class="st-p" style="--c:${M.statut(l.statut).c}">${M.statut(l.statut).ico}</span></td><td><b>${esc(l.libelle)}</b><small>${[l.detail, l.piece && l.piece !== l.detail ? l.piece : "", l.niveau].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(" · ")}${l.note ? `<br>📝 ${esc(l.note)}` : ""}</small></td><td class="r"><b>${nb(l.quantite)}</b> ${esc(l.unite === "pièce" && l.quantite > 1 ? "pièces" : l.unite)}</td></tr>`).join("")}</table>`).join("") : `<p class="mu">Rien à faire pour l'instant. Choisis un élément et donne-lui un statut (À refaire, À créer…).</p>`}
+      <p class="mu petit">Quantités et m² seulement : cet outil décrit les travaux, il ne donne pas de prix.</p></div>`;
+  }
+  return "";
+}
+
+/* ---------- actions ---------- */
+function annuler() { const r = hist.annuler(etat.P); if (r) { etat.P = r; if (etat.sel && !M.parId(r, etat.sel)) etat.sel = null; ecrireProjet(r); redessiner(); rendreChrome(); } }
+function retablir() { const r = hist.retablir(etat.P); if (r) { etat.P = r; ecrireProjet(r); redessiner(); rendreChrome(); } }
+function outil(nom, o = {}) {
+  if (etat.vue !== "plan") changerVue("plan");
+  compte = 0;
+  etat.feuille = null; etat.sel = null;
+  plan.choisirOutil(nom, o);
+  rendreChrome();
+  /* le plan se recadre sous la bande d'aide, pour qu'elle ne cache rien */
+  const a = $("#ed-aide");
+  if (nom !== "choisir" && a) plan.cadrer({ haut: a.offsetHeight + 12 });
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-action]");
+  if (!b) return;
+  const a = b.dataset.action, P = etat.P, el = P && etat.sel && M.parId(P, etat.sel);
+  if (a === "langue") { changerLangue(); return; }
+  if (a === "nouveau") { const N = M.nouveauProjet("Mon plan"); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
+  if (a === "exemple") { const N = M.exemple(); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
+  if (a === "depuis") { const m = lireMaisons().find(x => x.id === b.dataset.id); if (!m) return; const N = M.depuisMaison(m); ecrireProjet(N); location.hash = `#/p/${N.id}`; return; }
+  if (a === "suppr-projet") { if (confirm("Supprimer ce plan ? Cette action est définitive.")) { supprimerProjet(b.dataset.id); accueil(); } return; }
+  if (!P) return;
+  if (a === "renommer-projet") { demander("Nom du plan", "", P.nom, v => { if (v.trim()) app.modifier(Q => { Q.nom = v.trim(); }); }, "text"); return; }
+  if (a === "annuler") { annuler(); return; }
+  if (a === "retablir") { retablir(); return; }
+  if (a === "vue") { changerVue(b.dataset.v); return; }
+  if (a === "niveau") {
+    if (etat.niv === b.dataset.id) { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); return; }
+    etat.niv = b.dataset.id; etat.sel = null;
+    if (plan.outil.nom !== "choisir") plan.choisirOutil("choisir");
+    rendreChrome();
+    if (etat.vue === "plan") plan.cadrer(); else { if (etat.vue === "visite") v3d.entrer(); v3d.construire(); if (etat.vue === "3d") v3d.cadrer(); }
+    return;
+  }
+  if (a === "filtre") { etat.filtre = b.dataset.m || null; redessiner(); rendreChrome(); return; }
+  if (a === "outil") { outil(b.dataset.o); return; }
+  if (a === "terminer") { plan.terminer(); return; }
+  if (a === "annuler-point") { plan.annulerPoint(); rendreAide(); return; }
+  if (a === "lg-dir") {
+    const L = parseFloat(($("#lg-suiv") || {}).value?.replace(",", "."));
+    if (!(L > 0)) { info("Entre d'abord la longueur du mur."); return; }
+    plan.longueurSuivante(L, +b.dataset.d);
+    return;
+  }
+  if (a === "feuille") { etat.feuille = etat.feuille === b.dataset.f ? null : b.dataset.f; if (etat.feuille) etat.sel = null; rendreChrome(); return; }
+  if (a === "fermer") { etat.feuille = null; etat.sel = null; redessiner(); rendreChrome(); return; }
+  if (a === "reduire") { if (e.target.closest("input,button")) return; etat.panneauReduit = !etat.panneauReduit; rendrePanneau(); return; }
+  if (a === "biblio") {
+    const k = b.dataset.k;
+    if (k === "action:creer") outil("mur", { statut: "a_creer", ep: 0.1 });
+    else if (k === "action:abattre") outil("choisirMur", { action: "abattre" });
+    else if (k === "action:replafonner") outil("choisirMur", { action: "replafonner" });
+    else if (k === "action:plafond") outil("choisirPiece", { action: "plafond" });
+    else if (k === "escalier") outil("escalier", { statut: "a_creer" });
+    else outil("poser", { type: k });
+    return;
+  }
+  if (a === "echelle") { outil("echelle"); return; }
+  if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
+  if (a === "aj-niveau") { let n; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1"); }); etat.niv = n.id; etat.feuille = null; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); return; }
+  if (a === "suppr-niveau") {
+    const n = M.duNiveau(P, etat.niv).length;
+    if (n && !confirm(`Ce niveau contient ${n} élément${n > 1 ? "s" : ""}. Le supprimer quand même ?`)) return;
+    app.modifier(Q => { Q.elements = Q.elements.filter(x => x.niveau !== etat.niv); Q.niveaux = Q.niveaux.filter(x => x.id !== etat.niv); delete Q.fonds[etat.niv]; });
+    etat.niv = (P.niveaux.find(x => x.e === 0) || etat.P.niveaux[0]).id; etat.feuille = null; rendreChrome(); redessiner();
+    return;
+  }
+  if (a === "aller") {
+    const x = M.parId(P, b.dataset.id);
+    if (!x) return;
+    etat.feuille = null;
+    if (x.niveau !== etat.niv) { etat.niv = x.niveau; if (etat.vue === "plan") plan.cadrer(); }
+    app.choisir(x.id);
+    return;
+  }
+  if (a === "recentrer") { v3d && v3d.cadrer(); return; }
+  if (a === "tous") { if (v3d) { v3d.tous = !v3d.tous; v3d.cadrer(); rendreChrome(); } return; }
+  if (a === "entrer") { v3d && (v3d.entrer(), v3d.demander()); return; }
+  if (a === "avancer") { v3d && v3d.avancer(+b.dataset.k * 1); return; }
+  if (a === "tourner") { v3d && v3d.tourner(+b.dataset.a * 0.4); return; }
+  if (!el) return;
+  if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
+  if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
+  if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
+  if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; }); return; }
+  if (a === "dupliquer") { let c; app.modifier(Q => { c = M.dupliquer(Q, el.id); }); if (c) app.choisir(c.id); return; }
+  if (a === "supprimer") { app.modifier(Q => M.supprimer(Q, el.id)); etat.sel = null; rendreChrome(); redessiner(); return; }
+  if (a === "suppr-photo") { app.modifier(() => { el.photos = el.photos.filter(x => x !== b.dataset.id); }); return; }
+});
+
+/* champs du panneau : appliqués quand on quitte le champ (ou touche OK sur le clavier) */
+document.addEventListener("change", async e => {
+  const t = e.target, P = etat.P;
+  if (!P) return;
+  if (t.matches("[data-fond]") && t.files && t.files[0]) {
+    const fichier = t.files[0];
+    if (/pdf/i.test(fichier.type)) { info("Les plans en PDF arrivent à l'étape suivante. Pour l'instant : une photo ou une capture d'écran du plan."); return; }
+    info("Photo du plan en cours d'ajout…");
+    const id = await ajouterPhoto(fichier, 2400), u = await urlPhoto(id);
+    const img = new Image();
+    img.onload = () => {
+      const w = 12, h = (12 * img.height) / img.width;
+      app.modifier(Q => { Q.fonds[etat.niv] = { photo: id, x: 0, y: 0, w, h, op: 0.55 }; });
+      plan.cadrer();
+      outil("echelle");
+    };
+    img.src = u;
+    return;
+  }
+  const el = etat.sel && M.parId(P, etat.sel);
+  if (t.matches("[data-photo-el]") && el && t.files) {
+    const ids = [];
+    for (const f of t.files) ids.push(await ajouterPhoto(f));
+    app.modifier(() => { el.photos = [...(el.photos || []), ...ids]; });
+    return;
+  }
+  const k = t.dataset.champ;
+  if (!k) return;
+  const num = parseFloat(String(t.value).replace(",", "."));
+  if (k === "niv-nom") { app.modifier(Q => { M.niveauDe(Q, etat.niv).nom = t.value.trim() || "Niveau"; }); return; }
+  if (k === "niv-h") { if (num > 1.5 && num < 8) app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
+  if (k === "fond-op") { app.modifier(Q => { Q.fonds[etat.niv].op = +t.value; }); return; }
+  if (!el) return;
+  app.modifier(() => {
+    const g = el.geo, cm = v => Math.max(0.01, v / 100);
+    if (k === "nom") el.nom = t.value.trim() || "Pièce";
+    else if (k === "note") el.note = t.value;
+    else if (k === "type") { el.type = t.value; const T = M.TYPES[t.value]; g.l = T.l; g.h = T.h; g.b = T.b; }
+    else if (k === "longueur" && num > 0.05) { if (el.type === "escalier") { const L = M.dist(g.a, g.b) || 1; g.b = [M.r2(g.a[0] + ((g.b[0] - g.a[0]) * num) / L), M.r2(g.a[1] + ((g.b[1] - g.a[1]) * num) / L)]; } else M.changerLongueur(el, num, etat.P); }
+    else if (k === "ep" && num > 0) g.ep = cm(num);
+    else if (k === "h") g.h = num > 0 ? num : undefined;
+    else if (k === "l" && num > 0) g.l = cm(num);
+    else if (k === "oh" && num > 0) g.h = cm(num);
+    else if (k === "b" && num >= 0) g.b = num / 100;
+    else if (k === "p" && num > 0) g.p = cm(num);
+    else if (k === "larg" && num > 0) g.larg = cm(num);
+    else if (k === "quantite" && num >= 1) el.quantite = Math.round(num);
+    else if (/^f[AB]-/.test(k)) { const f = k[1], c = k.slice(3); el.faces[f] = { ...(el.faces[f] || {}), [c]: isFinite(num) ? num : "" }; }
+  });
+});
+/* Entrée dans le champ « longueur du prochain mur » = mur vers la droite si une seule direction a du sens */
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "lg-suiv") { e.preventDefault(); info("Choisis la direction : → ↑ ← ↓"); }
+  if ((e.key === "Delete" || e.key === "Backspace") && etat.sel && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { app.modifier(Q => M.supprimer(Q, etat.sel)); etat.sel = null; rendreChrome(); redessiner(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); e.shiftKey ? retablir() : annuler(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value;
+});
+document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; });
+/* appui long : pas de menu ni de recherche sur le téléphone */
+document.addEventListener("contextmenu", e => { if (e.target.closest(".ed-scene")) e.preventDefault(); });
+
+activerLangue(DEMO_DIR, () => { if (etat.P) rendreChrome(); else route(); });
+route();
