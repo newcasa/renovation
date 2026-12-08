@@ -57,3 +57,22 @@ test("allonger un mur emporte le mur relié", () => {
   M.changerLongueur(a, 5, P);
   assert.deepEqual(b.geo.a, [5, 0]);
 });
+
+test("lecture du plan : pièces, murs, ouvertures, pièce à vérifier, photo calée même tournée", () => {
+  const P = M.nouveauProjet();
+  const pts = L => L.map(([x, y]) => ({ x, y }));
+  const lu = { lisible: true, cotes_lues: true, doutes: ["porte estimée"], contour_photo: pts([[0.1, 0.875], [0.9, 0.875], [0.9, 0.125], [0.1, 0.125]]),
+    niveaux: [{ etage: 0, contour: pts([[0, 0], [8, 0], [8, 6], [0, 6]]), escaliers: [], ouvertures: [{ type: "fenetre", x: 2, y: 0, largeur: 1.8 }],
+      pieces: [{ nom: "Séjour", type: "standard", points: pts([[0, 0], [4, 0], [4, 6], [0, 6]]), sol_m2: 24 }, { nom: "Bureau", type: "standard", points: pts([[4, 0], [8, 0], [8, 6], [4, 6]]), sol_m2: 12 }] }] };
+  const r = M.depuisLecture(P, [{ lu, photo: "ph", etage: 0 }]);
+  assert.equal(r.pieces, 2);
+  assert.equal(r.ouvertures, 1);
+  assert.equal(r.aVerifier, 1); // Bureau : 24 m² dessinés pour 12 écrits
+  assert.ok(r.murs >= 5);
+  const c = M.calerFond(r.fonds[0].contour, r.fonds[0].contourPhoto);
+  assert.deepEqual([c.tour, c.x, c.y, c.w, c.h], [0, -1, -1, 10, 8]);
+  /* la même photo prise avec la rue à gauche : un quart de tour */
+  const tourne = r.fonds[0].contourPhoto.map(([a, b]) => [1 - b, a]);
+  const c2 = M.calerFond(r.fonds[0].contour, tourne);
+  assert.deepEqual([c2.tour, c2.x, c2.y, c2.w, c2.h], [1, -1, -1, 10, 8]);
+});

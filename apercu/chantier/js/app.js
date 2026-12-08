@@ -7,6 +7,7 @@ import { vue3D } from "./vue3d.js?v=202612080900";
 import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612080900";
 import { lireMaisons } from "../../js/stockage.js?v=202612080900";
 import { reduire } from "../../js/photos.js?v=202612080900";
+import { pagesDe, lireTout, tournerImage } from "./analyse.js?v=202612080900";
 import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612080900";
 
 const V = "202612080900";
@@ -31,8 +32,8 @@ const DB = cle("valou_chantier_photos");
 let ouvDB = null;
 const base = () => (ouvDB ||= new Promise((ok, ko) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
 const tx = async (mode, f) => { const db = await base(); return new Promise((ok, ko) => { const t = db.transaction("photos", mode), r = f(t.objectStore("photos")); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); };
-async function ajouterPhoto(fichier, max = 1600) {
-  const blob = await reduire(fichier, max), id = M.nouvelId() + Date.now().toString(36);
+async function ajouterPhoto(fichier, max = 1600, telle = false) {
+  const blob = telle ? fichier : await reduire(fichier, max), id = M.nouvelId() + Date.now().toString(36);
   await tx("readwrite", s => s.put({ id, blob, date: Date.now() }));
   return id;
 }
@@ -245,7 +246,7 @@ function rendreAide() {
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirMur") t = `<p>Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
-  else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : ajoute la photo de ton plan (🖼️) et redessine les murs par-dessus (✏️). Sans photo, trace directement les murs.</p>`;
+  else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : touche 🖼️ Photo pour faire lire ton plan automatiquement (photo ou PDF), ou trace les murs toi-même (✏️).</p>`;
   h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
 }
 
@@ -280,6 +281,7 @@ function rendrePanneau() {
   else if (f === "escalier") corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
   else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
   else if (f === "piece") {
+    if (el.aVerifier) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
     corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span> · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span></p>`;
     [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
@@ -300,9 +302,14 @@ function feuille(k) {
   }
   if (k === "fond") {
     const F = P.fonds[etat.niv];
-    return `<div class="pn-t"><b>Photo du plan</b><small class="mu">${esc(M.niveauDe(P, etat.niv).nom)}</small>${ferme}</div><div class="pn-c">
+    return `<div class="pn-t"><b>Le plan</b><small class="mu">${esc(M.niveauDe(P, etat.niv).nom)}</small>${ferme}</div><div class="pn-c">
+      <h3>🔍 Lecture automatique</h3>
+      <p class="mu">Claude lit ton plan (photo ou PDF) et dessine les murs, les pièces, les portes, les fenêtres et l'escalier. Tu corriges ensuite ce qui ne va pas.</p>
+      <div class="actions"><label class="btn-1">📷 Photographier le plan<input type="file" accept="image/*" capture="environment" data-lire hidden></label><label class="btn-2">📄 Photo, image ou PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-lire hidden></label></div>
+      <p class="mu petit">Une seule photo : elle est lue comme « ${esc(M.niveauDe(P, etat.niv).nom)} ». Plusieurs photos ou un PDF de plusieurs pages : Claude trouve les étages. Le dessin des niveaux lus est remplacé.</p>
+      <h3>✏️ Ou je redessine moi-même</h3>
       <p class="mu">Mets la photo (ou l'image) du plan de ce niveau en fond, puis redessine les murs par-dessus.</p>
-      <div class="actions"><label class="btn-2">📷 Prendre en photo<input type="file" accept="image/*" capture="environment" data-fond hidden></label><label class="btn-2">🖼️ Choisir une image<input type="file" accept="image/*" data-fond hidden></label></div>
+      <div class="actions"><label class="btn-2">📷 Prendre en photo<input type="file" accept="image/*" capture="environment" data-fond hidden></label><label class="btn-2">🖼️ Image ou PDF<input type="file" accept="image/*,application/pdf,.pdf" data-fond hidden></label></div>
       ${F ? `<label class="champ"><span>Transparence de la photo</span><input type="range" min="0.1" max="1" step="0.05" value="${F.op ?? 0.55}" data-champ="fond-op"></label>
       <div class="actions"><button class="btn-1" data-action="echelle">📏 Mettre à l'échelle</button><button class="rouge" data-action="suppr-fond">Retirer la photo</button></div>
       <p class="mu petit">Mise à l'échelle : touche les deux bouts d'une longueur connue (par exemple un mur de 4,20 m) et entre sa vraie longueur. Tout le niveau se met à la bonne taille.</p>` : ""}
@@ -315,6 +322,17 @@ function feuille(k) {
       <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${champ("Hauteur des murs", "niv-h", nb(N.h), "m")}</div>
       <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">＋ Étage au-dessus</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
   }
+  if (k === "lecture" && etat.lecture) {
+    const r = etat.lecture;
+    return `<div class="pn-t"><b>Plan lu</b>${ferme}</div><div class="pn-c">
+      <p class="ok-l">✅ <span>${r.pieces} pièces</span> · <span>${r.murs} murs</span> · <span>${r.ouvertures} portes et fenêtres</span></p>
+      ${r.aVerifier ? `<p class="alerte">⚠️ <span>${r.aVerifier} pièce${r.aVerifier > 1 ? "s" : ""} à vérifier</span> <span>(en rouge sur le plan) : touche-la pour voir pourquoi, puis tire ses coins pour la corriger.</span></p>` : ""}
+      ${r.cotes ? `<p class="mu">Les dimensions viennent des cotes écrites sur le plan.</p>` : `<p class="alerte">⚠️ Pas de cotes lues sur le plan : les dimensions sont estimées. Vérifie avec une longueur que tu connais.</p>`}
+      ${r.illisibles ? `<p class="alerte">⚠️ <span>${r.illisibles} photo${r.illisibles > 1 ? "s" : ""} pas lue${r.illisibles > 1 ? "s" : ""}</span> <span>(illisible, pas un plan, ou pas de réponse).</span></p>` : ""}
+      ${r.doutes.length ? `<details><summary>Ce que Claude n'a pas pu lire avec certitude (${r.doutes.length})</summary><ul class="doutes">${r.doutes.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}
+      <div class="actions"><button class="btn-1" data-action="vue" data-v="3d">Voir en 3D</button><button data-action="echelle">📏 Vérifier l'échelle</button><button data-action="annuler-lecture">↶ Annuler la lecture</button></div>
+      <p class="mu petit">Tout reste modifiable : murs, pièces, portes et fenêtres, comme si tu les avais dessinés.</p></div>`;
+  }
   if (k === "liste") {
     const L = M.listeTravaux(P).filter(l => !etat.filtre || l.metier === etat.filtre);
     const parM = M.METIERS.map(m => ({ m, L: L.filter(l => l.metier === m.id) })).filter(g => g.L.length);
@@ -323,6 +341,63 @@ function feuille(k) {
       <p class="mu petit">Quantités et m² seulement : cet outil décrit les travaux, il ne donne pas de prix.</p></div>`;
   }
   return "";
+}
+
+/* ---------- lecture automatique du plan ---------- */
+async function lireLePlan(fichiers) {
+  const P = etat.P;
+  if (!P) return;
+  const voile = document.createElement("div");
+  voile.className = "modale";
+  voile.innerHTML = `<div class="modale-b lecture"><b>⏳ Lecture du plan…</b><p class="mu" id="lec-et">Préparation des images…</p><p class="mu petit">Ça prend environ une minute. Garde l'écran allumé.</p></div>`;
+  document.body.appendChild(voile);
+  const etape = t => { const e = voile.querySelector("#lec-et"); if (e) e.textContent = t; };
+  try {
+    let pages = [];
+    for (const f of fichiers) { pages.push(...(await pagesDe(f))); if (pages.length >= 10) break; }
+    pages = pages.slice(0, 10);
+    if (!pages.length) throw new Error("aucune image");
+    const ids = [];
+    for (const b of pages) ids.push(await ajouterPhoto(b, 0, true));
+    const etage = pages.length === 1 ? M.niveauDe(P, etat.niv).e : null;
+    etape(pages.length > 1 ? `0 sur ${pages.length} images lues` : "Claude lit le plan…");
+    const R = await lireTout(pages, etage, (fait, tot) => etape(`${fait} sur ${tot} images lues`));
+    const lectures = R.map((r, i) => ({ lu: r.lu, photo: ids[i], etage, erreur: r.erreur, blob: pages[i] }));
+    const ok = lectures.filter(x => x.lu && x.lu.lisible);
+    if (!ok.length) {
+      const err = lectures.find(x => x.erreur);
+      throw new Error(err ? err.erreur.message : "la photo ne ressemble pas à un plan, ou elle est illisible");
+    }
+    app.noter();
+    const res = M.depuisLecture(etat.P, lectures);
+    /* la photo de chaque niveau lu, calée sous le dessin (et tournée dans le bon sens) */
+    for (const f of res.fonds) {
+      const c = M.calerFond(f.contour, f.contourPhoto);
+      if (!c) continue;
+      const blob = lectures.find(x => x.photo === f.photo).blob;
+      const id = c.tour ? await ajouterPhoto(await tournerImage(blob, c.tour), 0, true) : f.photo;
+      await urlPhoto(id);
+      etat.P.fonds[f.niveau] = { photo: id, x: c.x, y: c.y, w: c.w, h: c.h, op: 0.35 };
+    }
+    etat.lecture = res;
+    etat.niv = res.niveaux.includes(etat.niv) ? etat.niv : res.niveaux[0] || etat.niv;
+    etat.sel = null; etat.feuille = "lecture";
+    if (etat.vue !== "plan") await changerVue("plan");
+    app.enregistrer();
+    plan.cadrer();
+  } catch (e) {
+    voile.remove();
+    demanderOk("La lecture n'a pas marché", `${e.message || e}. Tu peux réessayer, ou redessiner le plan toi-même par-dessus la photo.`);
+    return;
+  }
+  voile.remove();
+}
+function demanderOk(titre, texte) {
+  const d = document.createElement("div");
+  d.className = "modale";
+  d.innerHTML = `<div class="modale-b"><b>${esc(titre)}</b><p class="mu">${esc(texte)}</p><div class="modale-a"><button class="btn-1">OK</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("button").onclick = () => d.remove();
 }
 
 /* ---------- actions ---------- */
@@ -385,6 +460,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "echelle") { outil("echelle"); return; }
+  if (a === "annuler-lecture") { annuler(); etat.lecture = null; etat.feuille = null; rendreChrome(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
   if (a === "aj-niveau") { let n; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1"); }); etat.niv = n.id; etat.feuille = null; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-niveau") {
@@ -408,6 +484,7 @@ document.addEventListener("click", e => {
   if (a === "avancer") { v3d && v3d.avancer(+b.dataset.k * 1); return; }
   if (a === "tourner") { v3d && v3d.tourner(+b.dataset.a * 0.4); return; }
   if (!el) return;
+  if (a === "verifie") { app.modifier(() => { delete el.aVerifier; }); return; }
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
@@ -421,11 +498,14 @@ document.addEventListener("click", e => {
 document.addEventListener("change", async e => {
   const t = e.target, P = etat.P;
   if (!P) return;
+  if (t.matches("[data-lire]") && t.files && t.files.length) { lireLePlan([...t.files]); t.value = ""; return; }
   if (t.matches("[data-fond]") && t.files && t.files[0]) {
     const fichier = t.files[0];
-    if (/pdf/i.test(fichier.type)) { info("Les plans en PDF arrivent à l'étape suivante. Pour l'instant : une photo ou une capture d'écran du plan."); return; }
     info("Photo du plan en cours d'ajout…");
-    const id = await ajouterPhoto(fichier, 2400), u = await urlPhoto(id);
+    let id;
+    try { id = /pdf/i.test(fichier.type) || /\.pdf$/i.test(fichier.name) ? await ajouterPhoto((await pagesDe(fichier, 1))[0], 0, true) : await ajouterPhoto(fichier, 2400); }
+    catch (e) { info("Ce fichier ne peut pas être ouvert."); return; }
+    const u = await urlPhoto(id);
     const img = new Image();
     img.onload = () => {
       const w = 12, h = (12 * img.height) / img.width;

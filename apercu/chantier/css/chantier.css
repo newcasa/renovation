@@ -157,3 +157,12 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 @media (min-width: 900px) {
   .ed-panneau { left: auto; right: 12px; bottom: 76px; width: 400px; max-height: calc(100vh - 220px); border-radius: 20px; }
 }
+
+/* lecture automatique */
+.alerte { margin: 8px 0; padding: 9px 11px; border-radius: 12px; background: #FDECEC; color: #8E1F1A; font-size: 13.5px; }
+.alerte .btn-2 { margin-left: 6px; }
+.ok-l { font-weight: 800; font-size: 15px; margin: 4px 0 8px; }
+.doutes { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--mu); }
+.pn-c details summary { font-weight: 700; color: var(--bleu-2); cursor: pointer; font-size: 13.5px; }
+.pn-c h3:first-child { margin-top: 2px; }
+.modale-b.lecture { text-align: center; }

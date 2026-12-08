@@ -99,6 +99,7 @@ export function plan2D(hote, app) {
       const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : "#FFFFFF";
       h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="none"/>`);
       if (pl && pl.statut !== "existant" && !terne(el)) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="none" stroke="${M.statut(pl.statut).c}" stroke-width="3" stroke-dasharray="7 5" transform="" class="plafond"/>`);
+      if (el.aVerifier) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#D93A3A" fill-opacity=".1" stroke="#D93A3A" stroke-width="2.5" stroke-dasharray="6 4"/>`);
     });
     /* escaliers */
     els.filter(e => e.type === "escalier").forEach(el => {
@@ -150,6 +151,7 @@ export function plan2D(hote, app) {
     els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {
       const c = M.centre(el.geo.pts), pl = el.faces && el.faces.plafond;
       const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
+      if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
       if (pl && pl.statut !== "existant" && !terne(el)) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="${M.statut(pl.statut).c}" font-weight="800">Plafond : ${esc(M.statut(pl.statut).nom)}</tspan>`);
       if (k > 12) h.push(`<text x="${sx(c[0])}" y="${sy(c[1]) - 4}" class="nom-piece" text-anchor="middle">${lignes.join("")}</text>`);
     });

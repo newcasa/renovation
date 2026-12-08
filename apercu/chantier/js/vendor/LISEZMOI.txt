@@ -1,0 +1,1 @@
+/* pdf.js 4.10.38 (licence Apache-2.0, https://mozilla.github.io/pdf.js/) : lecture des plans en PDF dans le téléphone (chaque page devient une image), chargé seulement si besoin */

@@ -378,34 +378,135 @@ export function depuisMaison(m) {
   const idNiv = e => P.niveaux.find(n => n.e === e).id;
   P.niveaux.forEach(N => {
     const e = N.e;
-    const contour = ((m.planContours || {})[e] || []).map(([x, y]) => [+x, +y]);
-    const polys = pieces.filter(pc => (+pc.plan.e || 0) === e).map(pc => {
-      const pts = pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts.map(([x, y]) => [+x, +y]) : [[+pc.plan.x || 0, +pc.plan.y || 0], [(+pc.plan.x || 0) + +pc.plan.l, +pc.plan.y || 0], [(+pc.plan.x || 0) + +pc.plan.l, (+pc.plan.y || 0) + +pc.plan.p], [+pc.plan.x || 0, (+pc.plan.y || 0) + +pc.plan.p]];
-      return { nom: pc.nom, pts };
-    });
-    polys.forEach(p => { const el = creer("piece", N.id, { pts: p.pts.map(q => q.map(r2)) }, "existant"); el.nom = p.nom; P.elements.push(el); });
-    /* segments → murs (fusion des côtés alignés qui se recouvrent) */
-    const segs = [];
-    const bord = (pts, ext) => pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (dist(a, b) > 0.05) segs.push({ a, b, ext }); });
-    if (contour.length >= 3) bord(contour, true);
-    polys.forEach(p => bord(p.pts, false));
-    const ouverts = ((m.planMursOuverts || {})[e] || []).filter(s => s && s.length === 4).map(s => s.map(Number));
-    fusionnerSegments(segs, ouverts).forEach(s => P.elements.push(creer("mur", N.id, { a: s.a.map(r2), b: s.b.map(r2), ep: s.ext ? 0.3 : 0.1 }, "existant")));
-    ((m.planMursAjoutes || {})[e] || []).filter(s => s && s.length >= 4).forEach(s => P.elements.push(creer("mur", N.id, { a: [r2(+s[0]), r2(+s[1])], b: [r2(+s[2]), r2(+s[3])], ep: +s[5] >= 0.02 ? +s[5] : 0.1 }, "existant")));
-    ((m.planOuvertures || {})[e] || []).forEach(o => {
-      const type = { porte: "porte", porte_entree: "porte_entree", porte_garage: "porte_garage", fenetre: "fenetre", porte_fenetre: "porte_fenetre" }[o.t] || "porte";
-      const mp = murProche(P, N.id, [+o.x, +o.y], 0.6);
-      if (!mp) return;
-      const T = TYPES[type], l = Math.max(0.4, Math.min(5, +o.l || T.l));
-      P.elements.push(creer(type, N.id, { mur: mp.m.id, t: r2(mp.r.tc), l, h: +o.h > 0 ? +o.h : T.h, b: +o.b >= 0 && o.b !== null && o.b !== "" ? +o.b : T.b }, "existant"));
-    });
-    ((m.planEscaliers || {})[e] || []).filter(x => x.ligne && x.ligne.length >= 2).forEach(x => {
-      const q = x.ligne;
-      P.elements.push(creer("escalier", N.id, { a: q[0].map(v => r2(+v)), b: q[q.length - 1].map(v => r2(+v)), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }, "existant"));
+    remplirNiveau(P, N, {
+      contour: ((m.planContours || {})[e] || []).map(([x, y]) => [+x, +y]),
+      pieces: pieces.filter(pc => (+pc.plan.e || 0) === e).map(pc => ({ nom: pc.nom, pts: pc.plan.pts && pc.plan.pts.length >= 3 ? pc.plan.pts : null, x: pc.plan.x, y: pc.plan.y, l: pc.plan.l, p: pc.plan.p })),
+      ouverts: (m.planMursOuverts || {})[e], ajoutes: (m.planMursAjoutes || {})[e],
+      ouvertures: ((m.planOuvertures || {})[e] || []).map(o => ({ t: o.t, x: o.x, y: o.y, l: o.l, h: o.h, b: o.b })),
+      escaliers: (m.planEscaliers || {})[e],
     });
   });
   return P;
 }
+/* remplit un niveau à partir d'un plan lu : pièces (coins, ou rectangle x y l p), contour, portes et fenêtres, escaliers */
+export function remplirNiveau(P, N, { contour = [], pieces = [], ouverts = [], ajoutes = [], ouvertures = [], escaliers = [] }) {
+  const polys = pieces.map(pc => {
+    const pts = pc.pts && pc.pts.length >= 3 ? pc.pts.map(([x, y]) => [+x, +y]) : [[+pc.x || 0, +pc.y || 0], [(+pc.x || 0) + +pc.l, +pc.y || 0], [(+pc.x || 0) + +pc.l, (+pc.y || 0) + +pc.p], [+pc.x || 0, (+pc.y || 0) + +pc.p]];
+    return { ...pc, pts };
+  }).filter(p => aire(p.pts) > 0.2);
+  polys.forEach(p => { const el = creer("piece", N.id, { pts: p.pts.map(q => q.map(r2)) }, "existant"); el.nom = p.nom || "Pièce"; if (p.sol > 0) el.solPlan = +p.sol; P.elements.push(el); });
+  /* segments → murs (fusion des côtés alignés qui se recouvrent) */
+  const segs = [];
+  const bord = (pts, ext) => pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (dist(a, b) > 0.05) segs.push({ a, b, ext }); });
+  if (contour.length >= 3) bord(contour, true);
+  polys.forEach(p => bord(p.pts, false));
+  const ouv = (ouverts || []).filter(s => s && s.length === 4).map(s => s.map(Number));
+  fusionnerSegments(segs, ouv).forEach(s => P.elements.push(creer("mur", N.id, { a: s.a.map(r2), b: s.b.map(r2), ep: s.ext ? 0.3 : 0.1 }, "existant")));
+  (ajoutes || []).filter(s => s && s.length >= 4).forEach(s => P.elements.push(creer("mur", N.id, { a: [r2(+s[0]), r2(+s[1])], b: [r2(+s[2]), r2(+s[3])], ep: +s[5] >= 0.02 ? +s[5] : 0.1 }, "existant")));
+  (ouvertures || []).forEach(o => {
+    const type = { porte: "porte", porte_entree: "porte_entree", porte_garage: "porte_garage", fenetre: "fenetre", porte_fenetre: "porte_fenetre" }[o.t] || "porte";
+    if (!isFinite(+o.x) || !isFinite(+o.y)) return;
+    const mp = murProche(P, N.id, [+o.x, +o.y], 0.6);
+    if (!mp) return;
+    const T = TYPES[type], l = Math.max(0.4, Math.min(5, +o.l || T.l));
+    P.elements.push(creer(type, N.id, { mur: mp.m.id, t: r2(Math.max(l / 2, Math.min(mp.r.L - l / 2, mp.r.tc))), l, h: +o.h > 0 ? +o.h : T.h, b: +o.b >= 0 && o.b !== null && o.b !== "" ? +o.b : T.b }, "existant"));
+  });
+  (escaliers || []).filter(x => x.ligne && x.ligne.length >= 2).forEach(x => {
+    const q = x.ligne;
+    P.elements.push(creer("escalier", N.id, { a: q[0].map(v => r2(+v)), b: q[q.length - 1].map(v => r2(+v)), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }, "existant"));
+  });
+  verifierPieces(P, N.id);
+}
+/* contrôle des pièces lues : forme qui ne colle pas avec la surface écrite (> 20 %) ou qui chevauche une autre pièce */
+export function verifierPieces(P, nid) {
+  const L = P.elements.filter(e => e.type === "piece" && e.niveau === nid && e.geo.pts && e.geo.pts.length >= 3);
+  L.forEach(el => {
+    delete el.aVerifier;
+    const a = aire(el.geo.pts);
+    if (el.solPlan > 0 && Math.abs(a - el.solPlan) / el.solPlan > 0.2) el.aVerifier = `surface dessinée ${r2(a)} m², écrite sur le plan ${r2(el.solPlan)} m²`;
+  });
+  /* chevauchement : on pique des points dans chaque pièce et on regarde s'ils tombent dans une autre */
+  L.forEach(A => {
+    const xs = A.geo.pts.map(p => p[0]), ys = A.geo.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    let dans = 0, com = 0;
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+      const p = [x0 + ((i + 0.5) / 12) * (x1 - x0), y0 + ((j + 0.5) / 12) * (y1 - y0)];
+      if (!dedans(p, A.geo.pts)) continue;
+      dans++;
+      if (L.some(B => B !== A && dedans(p, B.geo.pts))) com++;
+    }
+    if (dans && com / dans > 0.15 && !A.aVerifier) A.aVerifier = "elle chevauche une autre pièce";
+  });
+  return L.filter(e => e.aVerifier).length;
+}
+
+/* ---------- la lecture automatique du plan (fonction lire-plan) devient des éléments ----------
+   lectures : [{ lu, photo, etage }] ; etage = le niveau imposé (une seule photo) ou null (Claude devine).
+   Renvoie le résumé : niveaux remplis, nombre de pièces, murs, ouvertures, pièces à vérifier, doutes. */
+export function depuisLecture(P, lectures) {
+  const parEtage = {};
+  lectures.filter(x => x.lu && x.lu.lisible).forEach(({ lu, photo, etage }) => {
+    const L = (lu.niveaux || []).filter(n => (n.pieces || []).length || (n.contour || []).length >= 3);
+    const principal = L.slice().sort((a, b) => (b.pieces || []).length - (a.pieces || []).length)[0];
+    const pris = etage != null ? (principal ? [{ ...principal, etage }] : []) : L;
+    pris.forEach(n => {
+      const e = +n.etage || 0, x = { n, photo: n === principal || etage != null ? photo : null, contourPhoto: n === principal || etage != null ? lu.contour_photo : null };
+      if (!parEtage[e] || (n.pieces || []).length > (parEtage[e].n.pieces || []).length) parEtage[e] = x;
+    });
+  });
+  const pts = L => (L || []).filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => [+q.x, +q.y]);
+  const res = { niveaux: [], pieces: 0, murs: 0, ouvertures: 0, aVerifier: 0, fonds: [] };
+  Object.keys(parEtage).map(Number).sort((a, b) => a - b).forEach(e => {
+    const { n, photo, contourPhoto } = parEtage[e];
+    let N = P.niveaux.find(x => x.e === e);
+    if (!N) { N = { id: "n" + nouvelId(), e, nom: e === 0 ? "Rez-de-chaussée" : e < 0 ? (e === -1 ? "Sous-sol" : `Sous-sol ${-e}`) : `Étage ${e}`, h: 2.5 }; P.niveaux.push(N); }
+    /* le niveau relu repart de zéro */
+    P.elements = P.elements.filter(x => x.niveau !== N.id);
+    remplirNiveau(P, N, {
+      contour: pts(n.contour),
+      pieces: (n.pieces || []).filter(p => p.type !== "exterieur").map(p => ({ nom: p.nom, pts: pts(p.points).length >= 3 ? pts(p.points) : null, x: p.x, y: p.y, l: p.l, p: p.p, sol: p.sol_m2 })),
+      ouvertures: (n.ouvertures || []).filter(o => o && o.largeur > 0.3).map(o => ({ t: o.type, x: o.x, y: o.y, l: o.largeur })),
+      escaliers: (n.escaliers || []).map(x => ({ ligne: pts(x.ligne), larg: +x.largeur || 0.9 })),
+    });
+    const E = duNiveau(P, N.id);
+    res.niveaux.push(N.id);
+    res.pieces += E.filter(x => x.type === "piece").length;
+    res.murs += E.filter(x => x.type === "mur").length;
+    res.ouvertures += E.filter(x => (TYPES[x.type] || {}).forme === "ouverture").length;
+    res.aVerifier += E.filter(x => x.aVerifier).length;
+    if (photo) res.fonds.push({ niveau: N.id, photo, contour: pts(n.contour), contourPhoto: pts(contourPhoto) });
+  });
+  const ok = lectures.filter(x => x.lu && x.lu.lisible);
+  res.cotes = ok.some(x => x.lu.cotes_lues);
+  res.doutes = [...new Set(ok.flatMap(x => x.lu.doutes || []))];
+  res.illisibles = lectures.length - ok.length;
+  return res;
+}
+/* caler la photo du plan sous le dessin : les coins du contour (en m) ↔ les mêmes coins sur la photo (fractions).
+   On essaie les 4 quarts de tour de la photo ; rendu : { tour (0 à 3, quarts de tour dans le sens inverse des aiguilles), x, y, w, h } ou null. */
+export const TOURS = [f => f, ([x, y]) => [y, 1 - x], ([x, y]) => [1 - x, 1 - y], ([x, y]) => [1 - y, x]];
+export function calerFond(contour, contourPhoto) {
+  if (!contour || contour.length < 3 || !contourPhoto || contourPhoto.length !== contour.length) return null;
+  const droite = (X, Y) => {
+    const n = X.length, mx = X.reduce((a, b) => a + b, 0) / n, my = Y.reduce((a, b) => a + b, 0) / n;
+    const sxx = X.reduce((a, x) => a + (x - mx) ** 2, 0);
+    if (sxx < 1e-9) return null;
+    const a = X.reduce((s, x, i) => s + (x - mx) * (Y[i] - my), 0) / sxx, b = my - a * mx;
+    return { a, b, err: Math.sqrt(X.reduce((s, x, i) => s + (a * x + b - Y[i]) ** 2, 0) / n) };
+  };
+  let best = null;
+  TOURS.forEach((f, tour) => {
+    const F = contourPhoto.map(f);
+    const fx = droite(contour.map(p => p[0]), F.map(q => q[0])), fy = droite(contour.map(p => p[1]), F.map(q => q[1]));
+    if (!fx || !fy || fx.a <= 0 || fy.a >= 0) return;
+    const err = fx.err + fy.err;
+    if (!best || err < best.err) best = { tour, err, fx, fy };
+  });
+  if (!best || best.err > 0.08) return null;
+  const w = 1 / best.fx.a, x = -best.fx.b * w, h = -1 / best.fy.a, haut = best.fy.b * h;
+  return { tour: best.tour, x: r2(x), y: r2(haut - h), w: r2(w), h: r2(h) };
+}
+
 /* regroupe les segments par droite porteuse, fait l'union des intervalles, enlève les parties ouvertes */
 export function fusionnerSegments(segs, ouverts = []) {
   const groupes = [];
