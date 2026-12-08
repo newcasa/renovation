@@ -152,3 +152,26 @@ test("pas de fusion quand une pièce est entre les deux murs (placard)", () => {
   assert.equal(m[0].geo.ep, 0.5);
   assert.deepEqual([m[0].geo.a, m[0].geo.b], [[0.2, 0], [0.2, 4]]);
 });
+
+test("escalier avec palier : marches, hauteur du palier, pièce posée dessus", () => {
+  const P = M.nouveauProjet();
+  P.niveaux.push({ id: "n1", e: 1, nom: "Étage 1", h: 2.5 });
+  const esc = M.creer("escalier", "n0", { a: [0, 0], via: [[0, 2]], b: [2, 2], larg: 0.9, marches: 15, palier: 0, marchesPalier: 6, mat: "bois", matPalier: "carrelage" }, "existant");
+  const wc = M.creer("piece", "n0", { pts: [[0.5, 2.5], [1.5, 2.5], [1.5, 3.5], [0.5, 3.5]] }, "existant");
+  wc.nom = "WC"; wc.geo.surPalier = esc.id;
+  P.elements.push(esc, wc);
+  const pr = M.profilEscalier(P, esc);
+  assert.equal(pr.n, 15);
+  assert.equal(pr.palier.nP, 6);
+  assert.ok(Math.abs(pr.palier.z - 6 * 2.7 / 15) < 1e-9);
+  /* sur le palier, la hauteur est celle du palier ; en haut, celle de l'étage */
+  assert.ok(Math.abs(pr.hauteur(2) - pr.palier.z) < 1e-9);
+  assert.ok(Math.abs(pr.hauteur(pr.Ltot - 0.01) - 2.7) < 1e-9);
+  assert.ok(Math.abs(M.solPiece(P, wc) - pr.palier.z) < 1e-9);
+  assert.ok(Math.abs(M.hauteurSol(P, "n0", [1, 3]) - pr.palier.z) < 1e-9);
+  assert.equal(M.hauteurSol(P, "n0", [5, 5]), 0);
+  assert.match(M.detailEscalier(P, esc), /15 marches en bois.*palier en carrelage après 6 marches/);
+  M.retirerTournant(esc);
+  assert.equal(esc.geo.palier, undefined);
+  assert.equal(M.solPiece(P, wc), 0);
+});

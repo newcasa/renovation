@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091500";
-import { plan2D } from "./plan2d.js?v=202612091500";
-import { vue3D } from "./vue3d.js?v=202612091500";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091500";
-import { lireMaisons } from "../../js/stockage.js?v=202612091500";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091500";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091500";
+import * as M from "./modele.js?v=202612091600";
+import { plan2D } from "./plan2d.js?v=202612091600";
+import { vue3D } from "./vue3d.js?v=202612091600";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091600";
+import { lireMaisons } from "../../js/stockage.js?v=202612091600";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091600";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091600";
 
-const V = "202612091500";
+const V = "202612091600";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -330,6 +330,19 @@ function rendreAide() {
 /* ---------- le panneau de l'élément choisi ---------- */
 const puceStatut = (s, on, act, extra = "") => `<button class="st ${on ? "on" : ""}" style="--c:${s.c}" data-action="${act}" data-s="${s.id}" ${extra}><i>${s.ico}</i>${esc(s.nom)}</button>`;
 const champ = (lab, id, val, unite, extra = "") => `<label class="champ"><span>${lab}</span><span class="champ-m"><input id="${id}" data-champ="${id}" inputmode="decimal" value="${esc(val)}" ${extra}><span>${unite}</span></span></label>`;
+/* marches, palier et matériaux d'un escalier */
+function champsMarches(el) {
+  const P = etat.P, pr = M.profilEscalier(P, el), nv = (el.geo.via || []).length;
+  const choix = (id, val, opts) => `<label class="champ"><span>${id === "mat" ? "Marches en" : id === "matPalier" ? "Sol du palier" : "Palier"}</span><select data-champ="${id}">${opts.map(([v, t]) => `<option value="${v}" ${String(val) === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  let c = `<div class="champs">${champ("Marches", "marches", pr.n, "", 'inputmode="numeric"')}${choix("mat", pr.mat, M.MATERIAUX)}`;
+  if (nv) c += choix("palier", pr.palier ? pr.palier.i : "", [["", "Pas de palier"], ...el.geo.via.map((q, i) => [i, nv > 1 ? `Au ${i + 1}${i ? "e" : "er"} quart tournant` : "Au quart tournant"])]);
+  if (pr.palier) c += champ("Marches pour monter au palier", "marchesPalier", pr.palier.nP, "", 'inputmode="numeric"') + choix("matPalier", pr.palier.mat, M.MATERIAUX);
+  c += `</div>`;
+  c += `<p class="mu petit">${pr.n} <span>marches de</span> ${Math.round(pr.mont * 100)} cm${pr.palier ? ` · <span>palier à</span> ${nb(pr.palier.z)} m, <span>puis</span> ${pr.n - pr.palier.nP} <span>marches</span>` : ""}.</p>`;
+  if (!nv) c += `<p class="mu petit"><span>Pour un palier, ajoute d'abord un quart tournant (↱).</span></p>`;
+  else if (pr.palier) c += `<p class="mu petit">🚽 <span>Une pièce sur le palier (un WC) : touche la pièce, puis 🟫 Sur palier.</span></p>`;
+  return c;
+}
 /* l'élément choisi : une barre d'icônes fine sur le côté ; les réglages s'ouvrent dans une petite carte, et « ⋯ » ouvre tout */
 function rendrePanneau() {
   const h = $("#ed-panneau"), cote = $("#ed-cote"), ti = $("#ed-titre");
@@ -359,10 +372,10 @@ function barreCote(el) {
   let h = "";
   if (tr && f !== "piece") h += M.STATUTS.map(s => `<button class="st-c ${el.statut === s.id ? "on" : ""}" style="--c:${s.c}" data-action="statut" data-s="${s.id}"><span>${s.ico}</span><small>${esc(s.court || s.nom)}</small></button>`).join("") + `<hr>`;
   if (mod) {
-    if (f === "piece") { h += B("mini", "✏️", "Nom", 'data-m="nom"', etat.mini === "nom" ? "on" : ""); if (el.aVerifier) h += B("verifie", "✅", "C'est bon"); }
+    if (f === "piece") { h += B("mini", "✏️", "Nom", 'data-m="nom"', etat.mini === "nom" ? "on" : ""); if (el.aVerifier) h += B("verifie", "✅", "C'est bon"); if (M.paliersDu(P, el.niveau).length) h += B("sur-palier", "🟫", "Sur palier", "", el.geo.surPalier ? "on" : ""); }
     else h += B("mini", "📏", f === "point" ? "Nombre" : "Mesures", 'data-m="mesures"', etat.mini === "mesures" ? "on" : "");
     if (f === "mur") { h += B("couper", "✂️", "Couper"); if (!tr && M.mursDoubles(P, el.niveau).some(([a, b]) => a === el.id || b === el.id)) h += B("fusion-mur", "⇉", "1 cloison", "", "or"); }
-    if (f === "escalier") { h += B("tournant", "↱", "Tournant", 'data-d="1"'); if ((el.geo.via || []).length) h += B("tournant", "↩", "Retirer", 'data-d="-1"'); h += B("inverser-escalier", "⇅", "Sens"); }
+    if (f === "escalier") { h += B("mini", "🪜", "Marches", 'data-m="marches"', etat.mini === "marches" ? "on" : ""); h += B("tournant", "↱", "Tournant", 'data-d="1"'); if ((el.geo.via || []).length) h += B("tournant", "↩", "Retirer", 'data-d="-1"'); h += B("inverser-escalier", "⇅", "Sens"); }
     else if (f === "ouverture") h += B("pivoter", "⇆", "Sens", 'data-a="0"');
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
     h += B("dupliquer", "⧉", "Copier") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
@@ -377,6 +390,7 @@ function miniCarte(el, k) {
   const x = `<button class="pn-x" data-action="mini-x" aria-label="Fermer">✕</button>`;
   let c = "", t = "";
   if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">`; }
+  else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
   else if (k === "mesures") {
     t = "Mesures";
@@ -420,11 +434,13 @@ function panneauComplet(h, P, el) {
     corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${nv ? `<p class="mu"><span>Longueur</span> : <b>${nb(M.longueurLigne(M.ligneEscalier(el)))} m</b></p>` : champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
     corps += `<div class="actions"><button data-action="tournant" data-d="1">↱ <span>Ajouter un quart tournant</span></button>${nv ? `<button data-action="tournant" data-d="-1">↶ <span>Retirer un quart tournant</span></button>` : ""}</div>`;
     corps += `<p class="mu petit">${nv ? `<span>${nv} quart${nv > 1 ? "s" : ""} tournant${nv > 1 ? "s" : ""}.</span> ` : ""}<span>Tire les ronds pour faire longer les murs à l'escalier : chaque rond du milieu est un quart tournant.</span></p>`;
+    corps += champsMarches(el);
   }
   else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
   else if (f === "piece") {
     if (el.aVerifier && mod) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
     corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span> · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span></p>`;
+    if (M.paliersDu(P, el.niveau).length && mod) corps += `<div class="actions"><button data-action="sur-palier" class="${el.geo.surPalier ? "on" : ""}">🟫 <span>${el.geo.surPalier ? "Posée sur le palier : la remettre au sol" : "Poser la pièce sur le palier de l'escalier"}</span></button></div>`;
     if (tr) [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
   const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
@@ -745,7 +761,16 @@ document.addEventListener("click", e => {
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
-  if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); }); return; }
+  if (a === "inverser-escalier") { app.modifier(() => { const pr = M.profilEscalier(etat.P, el); [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); if (pr.palier) { el.geo.palier = el.geo.via.length - 1 - pr.palier.i; el.geo.marchesPalier = pr.n - pr.palier.nP; } }); return; }
+  if (a === "sur-palier") {
+    const pal = M.paliersDu(etat.P, el.niveau);
+    if (!pal.length) return;
+    /* le palier le plus proche de la pièce */
+    const c = M.centre(el.geo.pts), proche = pal.sort((x, y) => M.dist(c, M.profilEscalier(etat.P, x).palier.centre) - M.dist(c, M.profilEscalier(etat.P, y).palier.centre))[0];
+    app.modifier(() => { if (el.geo.surPalier) delete el.geo.surPalier; else el.geo.surPalier = proche.id; });
+    info(el.geo.surPalier ? `${el.nom} est posée sur le palier (+${nb(M.solPiece(etat.P, el))} m).` : `${el.nom} est remise au sol.`);
+    return;
+  }
   if (a === "tournant") { app.modifier(() => { if (b.dataset.d === "1") M.ajouterTournant(el); else M.retirerTournant(el); }); return; }
   if (a === "fusion-mur") { let id = null; app.modifier(Q => { const avant = new Set(Q.elements.map(e => e.id)); M.fusionnerMursDoubles(Q, el.niveau, { seul: el.id }); const n = Q.elements.filter(e => !avant.has(e.id) && e.type === "mur").sort((x, y) => y.geo.ep - x.geo.ep)[0]; id = n && n.id; }); if (id) app.choisir(id); info("Une seule cloison, avec toute l'épaisseur."); return; }
   if (a === "couper") { outil("choisirMur", { action: "couper" }); return; }
@@ -811,6 +836,11 @@ document.addEventListener("change", async e => {
     else if (k === "b" && num >= 0) g.b = num / 100;
     else if (k === "p" && num > 0) g.p = cm(num);
     else if (k === "larg" && num > 0) g.larg = cm(num);
+    else if (k === "marches" && num >= 2 && num <= 60) g.marches = Math.round(num);
+    else if (k === "mat") g.mat = t.value;
+    else if (k === "matPalier") g.matPalier = t.value;
+    else if (k === "palier") { if (t.value === "") delete g.palier; else { g.palier = +t.value; if (!g.matPalier) g.matPalier = "carrelage"; } }
+    else if (k === "marchesPalier" && num >= 1) g.marchesPalier = Math.round(num);
     else if (k === "quantite" && num >= 1) el.quantite = Math.round(num);
     else if (/^f[AB]-/.test(k)) { const f = k[1], c = k.slice(3); el.faces[f] = { ...(el.faces[f] || {}), [c]: isFinite(num) ? num : "" }; }
   });

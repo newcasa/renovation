@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091500";
+import * as M from "./modele.js?v=202612091600";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -83,7 +83,7 @@ export function plan2D(hote, app) {
     const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : S().P;
     const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
     const h = [];
-    h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern></defs>`);
+    h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern><pattern id="carreaux" width="${Math.max(4, 0.3 * k)}" height="${Math.max(4, 0.3 * k)}" patternUnits="userSpaceOnUse" x="${vue.ox}" y="${vue.oy}"><rect width="100%" height="100%" fill="#EEEBE4"/><path d="M0 0H${Math.max(4, 0.3 * k)}M0 0V${Math.max(4, 0.3 * k)}" stroke="#B9B2A4" stroke-width="1"/></pattern></defs>`);
     /* grille : 1 m (et 0,5 m quand on zoome) */
     const pas = k > 60 ? 0.5 : k > 14 ? 1 : 5, x0 = Math.floor(-vue.ox / k / pas) * pas, x1 = (W - vue.ox) / k, y0 = Math.floor((vue.oy - H) / k / pas) * pas, y1 = vue.oy / k;
     let g = "";
@@ -105,20 +105,28 @@ export function plan2D(hote, app) {
     });
     /* escaliers */
     els.filter(e => e.type === "escalier").forEach(el => {
-      const larg = el.geo.larg, L = M.ligneEscalier(el), c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c;
-      let fond = "", d = "";
+      const larg = el.geo.larg, L = M.ligneEscalier(el), c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c, pr = M.profilEscalier(P, el);
+      let fond = "", d = "", s0 = 0, pal = "";
       for (let i = 0; i + 1 < L.length; i++) {
         const a = L[i], b = L[i + 1], l = M.dist(a, b) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = (-uy * larg) / 2, ny = (ux * larg) / 2;
         /* aux coudes, le tronçon déborde d'une demi-largeur : le carré du quart tournant est couvert */
         const e0 = i > 0 ? larg / 2 : 0, e1 = i + 2 < L.length ? larg / 2 : 0;
         const A = [a[0] - ux * e0, a[1] - uy * e0], B = [b[0] + ux * e1, b[1] + uy * e1];
         fond += `<polygon points="${[[A[0] + nx, A[1] + ny], [B[0] + nx, B[1] + ny], [B[0] - nx, B[1] - ny], [A[0] - nx, A[1] - ny]].map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1.5"/>`;
-        const t0 = e0, t1 = l - e1, n = Math.max(1, Math.round((t1 - t0) / 0.25));
-        for (let j = 0; j <= n; j++) { if ((j === 0 && i === 0) || (j === n && i + 2 === L.length)) continue; const t = t0 + ((t1 - t0) * j) / n, cx = a[0] + ux * t, cy = a[1] + uy * t; d += `M${pt([cx + nx, cy + ny])}L${pt([cx - nx, cy - ny])}`; }
-        /* quart tournant : marches en diagonale dans le carré du coude */
-        if (i + 2 < L.length) { const q = L[i + 1], m = L[i + 2], lm = M.dist(q, m) || 1, vx = (m[0] - q[0]) / lm, vy = (m[1] - q[1]) / lm, h = larg / 2; d += `M${pt([q[0] + (vx - ux) * h, q[1] + (vy - uy) * h])}L${pt([q[0] + (ux - vx) * h, q[1] + (uy - vy) * h])}`; }
+        /* un trait par marche (le vrai nombre de marches) */
+        pr.bornes.forEach(x => { const t = x - s0; if (t <= e0 + 0.01 || t >= l - e1 - 0.01) return; const cx = a[0] + ux * t, cy = a[1] + uy * t; d += `M${pt([cx + nx, cy + ny])}L${pt([cx - nx, cy - ny])}`; });
+        if (i + 2 < L.length) {
+          const q = L[i + 1], m = L[i + 2], lm = M.dist(q, m) || 1, vx = (m[0] - q[0]) / lm, vy = (m[1] - q[1]) / lm, h2 = larg / 2;
+          if (pr.palier && pr.palier.i === i) {
+            /* palier : un carré plat, carrelé */
+            const C = [[q[0] + (ux + vx) * h2, q[1] + (uy + vy) * h2], [q[0] + (ux - vx) * h2, q[1] + (uy - vy) * h2], [q[0] + (-ux - vx) * h2, q[1] + (-uy - vy) * h2], [q[0] + (vx - ux) * h2, q[1] + (vy - uy) * h2]];
+            pal += `<polygon points="${C.map(pt).join(" ")}" fill="${pr.palier.mat === "carrelage" ? "url(#carreaux)" : M.COUL_MAT[pr.palier.mat]}" stroke="${c}" stroke-width="1.5"/>`;
+            if (k > 25) pal += `<text x="${sx(q[0])}" y="${sy(q[1]) + 4}" text-anchor="middle" class="nom-palier">Palier</text>`;
+          } else d += `M${pt([q[0] + (vx - ux) * h2, q[1] + (vy - uy) * h2])}L${pt([q[0] + (ux - vx) * h2, q[1] + (uy - vy) * h2])}`; /* quart tournant : marches en diagonale */
+        }
+        s0 += M.dist(a, b);
       }
-      h.push(fond.replace(/stroke-width="1.5"\/>/g, 'stroke-width="1.5" stroke-linejoin="round"/>') + `<path d="${d}" stroke="${c}" stroke-width="1"/>`);
+      h.push(fond.replace(/stroke-width="1.5"\/>/g, 'stroke-width="1.5" stroke-linejoin="round"/>') + `<path d="${d}" stroke="${c}" stroke-width="1"/>` + pal);
       const b = L[L.length - 1];
       h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="${sx(b[0])}" cy="${sy(b[1])}" r="3.5" fill="${c}"/>`);
     });
@@ -166,6 +174,8 @@ export function plan2D(hote, app) {
       const c = M.centre(el.geo.pts), pl = el.faces && el.faces.plafond;
       const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
       if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
+      const zs = M.solPiece(P, el);
+      if (zs > 0) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#8A6A3E" font-weight="800">Sur le palier (+${f2(zs)} m)</tspan>`);
       if (pl && pl.statut !== "existant" && !terne(el)) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="${M.statut(pl.statut).c}" font-weight="800">Plafond : ${esc(M.statut(pl.statut).nom)}</tspan>`);
       if (k > 12) h.push(`<text x="${sx(c[0])}" y="${sy(c[1]) - 4}" class="nom-piece" text-anchor="middle">${lignes.join("")}</text>`);
     });

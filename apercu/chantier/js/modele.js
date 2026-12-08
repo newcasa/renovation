@@ -177,7 +177,70 @@ export function ajouterTournant(el) {
   const q = [r2(c[0] - d[1]), r2(c[1] + d[0])];
   if (k + 1 < el.geo.via.length) el.geo.via[k + 1] = q; else el.geo.b = q;
 }
-export function retirerTournant(el) { if (el.geo.via && el.geo.via.length) { el.geo.via.pop(); if (!el.geo.via.length) delete el.geo.via; } }
+/* ---------- marches, palier et matériaux d'un escalier ----------
+   geo.marches : nombre total de marches (sinon calculé, environ 19 cm chacune)
+   geo.palier : le quart tournant (0 = le 1er) qui est un palier plat ; geo.marchesPalier : marches pour y monter
+   geo.mat / geo.matPalier : matériau des marches / du palier */
+export const MATERIAUX = [["bois", "Bois"], ["carrelage", "Carrelage"], ["beton", "Béton"], ["pierre", "Pierre"], ["metal", "Métal"], ["moquette", "Moquette"]];
+export const COUL_MAT = { bois: "#C9A27A", carrelage: "#DCD8CF", beton: "#B9B8B2", pierre: "#CBC2B1", metal: "#9AA3AD", moquette: "#A99C8C" };
+export const nomMat = k => (MATERIAUX.find(m => m[0] === k) || MATERIAUX[0])[1];
+export function profilEscalier(P, el) {
+  const H = hauteurNiveau(P, el.niveau) + 0.2, Lg = ligneEscalier(el), Ltot = longueurLigne(Lg), h = el.geo.larg / 2, nv = (el.geo.via || []).length;
+  const n = Math.max(2, Math.round(+el.geo.marches) || Math.max(3, Math.round(H / 0.19))), mont = H / n;
+  const pi = el.geo.palier, ok = Number.isInteger(pi) && pi >= 0 && pi < nv;
+  let palier = null, bornes = [];
+  if (ok) {
+    let sV = 0;
+    for (let k = 0; k <= pi; k++) sV += dist(Lg[k], Lg[k + 1]);
+    const nP = Math.max(1, Math.min(n - 1, Math.round(+el.geo.marchesPalier) || Math.round(n / 2)));
+    const s0 = Math.max(0.05, sV - h), s1 = Math.min(Ltot - 0.05, sV + h), p1 = s0 / nP, p2 = Math.max(0.01, Ltot - s1) / (n - nP);
+    palier = { i: pi, nP, z: nP * mont, s0, s1, centre: Lg[pi + 1], mat: el.geo.matPalier || "carrelage" };
+    for (let k = 1; k < nP; k++) bornes.push(k * p1);
+    bornes.push(s0, s1);
+    for (let k = 1; k < n - nP; k++) bornes.push(s1 + k * p2);
+    const hauteur = s => (s < s0 ? Math.min(nP, Math.floor(s / p1) + 1) : s <= s1 ? nP : Math.min(n, nP + Math.floor((s - s1) / p2) + 1)) * mont;
+    return { n, mont, H, Ltot, palier, bornes, hauteur, mat: el.geo.mat || "bois" };
+  }
+  const pas = Ltot / n;
+  for (let k = 1; k < n; k++) bornes.push(k * pas);
+  return { n, mont, H, Ltot, palier, bornes, hauteur: s => Math.min(n, Math.floor(s / pas) + 1) * mont, mat: el.geo.mat || "bois" };
+}
+/* le sol d'une pièce : 0, ou la hauteur du palier sur lequel elle est posée */
+export function solPiece(P, pc) {
+  const id = pc.geo && pc.geo.surPalier;
+  if (!id) return 0;
+  const e = parId(P, id);
+  if (!e || e.type !== "escalier") return 0;
+  const pr = profilEscalier(P, e);
+  return pr.palier ? pr.palier.z : 0;
+}
+/* les paliers d'un niveau (pour y poser une pièce) */
+export const paliersDu = (P, nid) => P.elements.filter(e => e.type === "escalier" && e.niveau === nid && profilEscalier(P, e).palier);
+/* hauteur du sol sous un point (visite) : sur les marches, sur un palier, dans une pièce posée sur un palier */
+export function hauteurSol(P, nid, p) {
+  let z = null;
+  P.elements.forEach(e => {
+    if (e.niveau !== nid || e.type !== "escalier" || z !== null) return;
+    const Lg = ligneEscalier(e), pr = profilEscalier(P, e), h = e.geo.larg / 2;
+    let s = 0;
+    for (let k = 0; k + 1 < Lg.length; k++) {
+      const r = projeter(p, Lg[k], Lg[k + 1]);
+      if (r.d <= h + 0.02 && r.t >= -h && r.t <= r.L + h) { z = pr.hauteur(Math.max(0, Math.min(pr.Ltot - 1e-6, s + r.tc))); break; }
+      s += r.L;
+    }
+  });
+  if (z !== null) return z;
+  const pc = pieceEn(P, nid, p);
+  return pc ? solPiece(P, pc) : 0;
+}
+export function detailEscalier(P, el) {
+  const pr = profilEscalier(P, el), nv = (el.geo.via || []).length;
+  let t = `largeur ${Math.round(el.geo.larg * 100)} cm · ${pr.n} marches en ${nomMat(pr.mat).toLowerCase()}`;
+  if (nv) t += ` · ${nv} quart${nv > 1 ? "s" : ""} tournant${nv > 1 ? "s" : ""}`;
+  if (pr.palier) t += ` · palier en ${nomMat(pr.palier.mat).toLowerCase()} après ${pr.palier.nP} marche${pr.palier.nP > 1 ? "s" : ""} (${String(Math.round(pr.palier.z * 100) / 100).replace(".", ",")} m)`;
+  return t;
+}
+export function retirerTournant(el) { if (el.geo.via && el.geo.via.length) { el.geo.via.pop(); if (!el.geo.via.length) delete el.geo.via; if (el.geo.palier != null && el.geo.palier >= (el.geo.via || []).length) delete el.geo.palier; } }
 /* position (x, y) et direction d'une ouverture dans son mur */
 export function posOuverture(P, o) {
   const m = parId(P, o.geo.mur);
@@ -401,7 +464,7 @@ export function listeTravaux(P, { tout = false } = {}) {
       if (F.sol && faitQqch(F.sol.statut)) L.push({ ...base, metier: "gros_oeuvre", libelle: "Sol", statut: F.sol.statut, quantite: s, unite: "m²", detail: el.nom, piece: el.nom });
     } else if (faitQqch(el.statut) || tout) {
       const c = centreDe(P, el);
-      const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? `largeur ${Math.round(el.geo.larg * 100)} cm${el.geo.via ? ` · ${el.geo.via.length} quart${el.geo.via.length > 1 ? "s" : ""} tournant${el.geo.via.length > 1 ? "s" : ""}` : ""}` : "";
+      const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? detailEscalier(P, el) : "";
       L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
     }
   });

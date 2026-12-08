@@ -232,3 +232,4 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .aimant small { font-size: 13px; font-weight: 800; }
 .aimant:not(.on) { opacity: .75; }
 .aimant.on { background: #0B2A55; color: #fff; border-color: #0B2A55; }
+.plan2d .nom-palier { font: 800 10.5px Manrope, sans-serif; fill: #6B5A3E; paint-order: stroke; stroke: rgba(255, 255, 255, .9); stroke-width: 3px; pointer-events: none; }

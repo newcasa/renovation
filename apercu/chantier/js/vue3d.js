@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612091500";
+import * as M from "./modele.js?v=202612091600";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -52,6 +52,7 @@ export function vue3D(T, canvas, app) {
   const ray = new T.Raycaster();
   const orb = { yaw: -0.5, pitch: 0.85, dist: 18, cible: [4, 0, -4] };
   const vis = { pos: [4, 1.6, -2], yaw: 0, pitch: -0.05 };
+  let Pvue = null; // le projet tel qu'il est montré (pour la hauteur des yeux en visite)
   let mode = "orbite", tous = false, sale = false, objets = [], icones = [], cadrage = null, anim = null;
   const textures = new Map();
 
@@ -141,6 +142,7 @@ export function vue3D(T, canvas, app) {
   function construire() {
     vider();
     const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : app.etat.P;
+    Pvue = P;
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
     const mini = [Infinity, Infinity, -Infinity, -Infinity];
     niveaux.forEach(N => {
@@ -154,10 +156,12 @@ export function vue3D(T, canvas, app) {
       const pieces = els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3);
       pieces.forEach(el => {
         const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : "#F1EADF";
-        const c = coulEl(el, base);
+        const c = coulEl(el, base), zs = z0 + M.solPiece(P, el) + 0.005;
         let pts = el.geo.pts.map(([x, y]) => new T.Vector2(x, y));
         if (T.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
-        T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S.tri(V(pts[i].x, pts[i].y, z0 + 0.005), V(pts[j].x, pts[j].y, z0 + 0.005), V(pts[k].x, pts[k].y, z0 + 0.005), c));
+        T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S.tri(V(pts[i].x, pts[i].y, zs), V(pts[j].x, pts[j].y, zs), V(pts[k].x, pts[k].y, zs), c));
+        /* posée sur un palier : le bord du plancher surélevé */
+        if (zs > z0 + 0.05) { const cb = c.map(v => v * 0.8); el.geo.pts.forEach((p, i) => { const q = el.geo.pts[(i + 1) % el.geo.pts.length]; S.quad(V(p[0], p[1], z0), V(q[0], q[1], z0), V(q[0], q[1], zs), V(p[0], p[1], zs), cb, true); }); }
         el.geo.pts.forEach(p => etendre(...p));
         ajouterSac(S, el.id, { sol: true, niveau: N.id });
         /* plafond : en visite, ou coloré quand il est à refaire */
@@ -171,7 +175,7 @@ export function vue3D(T, canvas, app) {
         if (mode === "orbite") {
           const c0 = M.centre(el.geo.pts), xs = el.geo.pts.map(p => p[0]), lg = Math.max(...xs) - Math.min(...xs);
           const larg = Math.max(0.9, Math.min(2.6, lg * 0.8));
-          plan(el.id, V(c0[0], c0[1], z0 + 0.03), larg, larg * 160 / 512, texNom(el.nom, `${M.r2(M.aire(el.geo.pts)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
+          plan(el.id, V(c0[0], c0[1], zs + 0.025), larg, larg * 160 / 512, texNom(el.nom, `${M.r2(M.aire(el.geo.pts)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
         }
       });
       /* sans pièce : une dalle sous les murs */
@@ -248,25 +252,22 @@ export function vue3D(T, canvas, app) {
       /* escaliers : des marches jusqu'au niveau du dessus */
       els.filter(e => e.type === "escalier").forEach(el => {
         /* la ligne de foulée peut avoir des coudes (quarts tournants) : les marches la suivent, un carré de marche à chaque coude */
-        const larg = el.geo.larg, Lg = M.ligneEscalier(el), Ltot = M.longueurLigne(Lg);
+        const larg = el.geo.larg, Lg = M.ligneEscalier(el), pr = M.profilEscalier(P, el), Ltot = pr.Ltot;
         if (Ltot < 0.1) return;
-        const n = Math.max(3, Math.round((H + 0.2) / 0.19)), mont = (H + 0.2) / n, pas = Ltot / n, c = coulSt(el, "#C9A27A"), cb = c.map(v => v * 0.85);
-        const S = sac(), haut = d => z0 + Math.min(n, Math.floor(d / pas) + 1) * mont;
+        const c = coulSt(el, M.COUL_MAT[pr.mat] || "#C9A27A"), cb = c.map(v => v * 0.85);
+        const cp = coulSt(el, pr.palier ? M.COUL_MAT[pr.palier.mat] || "#DCD8CF" : "#C9A27A"), cpb = cp.map(v => v * 0.88);
+        const S = sac(), haut = d => z0 + pr.hauteur(Math.max(0, Math.min(Ltot - 1e-6, d)));
         let s0 = 0;
         for (let k = 0; k + 1 < Lg.length; k++) {
           const a = Lg[k], b = Lg[k + 1], l = M.dist(a, b);
-          if (l < 0.01) continue;
+          if (l < 0.01) { s0 += l; continue; }
           const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], h = larg / 2;
           const t0 = k > 0 ? Math.min(h, l / 2) : 0, t1 = k + 2 < Lg.length ? Math.max(t0, l - h) : l;
-          /* les marches de ce tronçon (hors carrés des coudes) */
-          let t = t0;
-          while (t < t1 - 0.005) {
-            const iStep = Math.floor((s0 + t + 1e-6) / pas), tFin = Math.min(t1, (iStep + 1) * pas - s0);
-            boite(S, a, u, t, Math.max(tFin, t + 0.01), -h, h, z0, haut(s0 + t), c, c, cb, false);
-            t = Math.max(tFin, t + 0.01);
-          }
-          /* le carré du coude, à la hauteur de la marche qui y passe */
-          if (k + 2 < Lg.length) boite(S, b, u, -h, h, -h, h, z0, haut(s0 + l), c, c, cb, false);
+          /* les marches de ce tronçon (hors carrés des coudes), coupées là où la hauteur change */
+          const cuts = [t0, ...pr.bornes.map(x => x - s0).filter(t => t > t0 + 0.005 && t < t1 - 0.005), t1];
+          for (let j = 0; j + 1 < cuts.length; j++) boite(S, a, u, cuts[j], cuts[j + 1], -h, h, z0, haut(s0 + (cuts[j] + cuts[j + 1]) / 2), c, c, cb, false);
+          /* le carré du coude : un palier plat (autre matériau) ou la marche qui y passe */
+          if (k + 2 < Lg.length) { const pal = pr.palier && pr.palier.i === k; boite(S, b, u, -h, h, -h, h, z0, pal ? z0 + pr.palier.z : haut(s0 + l), pal ? cp : c, pal ? cp : c, pal ? cpb : cb, false); }
           s0 += l;
         }
         ajouterSac(S, el.id, { niveau: N.id });
@@ -315,7 +316,7 @@ export function vue3D(T, canvas, app) {
       const pc = M.duNiveau(P, niv).filter(e => e.type === "piece" && e.geo.pts).sort((a, b) => M.aire(b.geo.pts) - M.aire(a.geo.pts))[0];
       c = pc ? M.centre(pc.geo.pts) : cadrage ? [(cadrage[0] + cadrage[2]) / 2, (cadrage[1] + cadrage[3]) / 2] : [4, 4];
     }
-    vis.pos = V(c[0], c[1], 1.6);
+    vis.pos = V(c[0], c[1], 1.6); vis.pos[1] = oeil(vis.pos[0], vis.pos[2]);
     /* regarder dans la direction la plus dégagée (pas le nez contre un mur) */
     const murs = M.duNiveau(P, niv).filter(e => e.type === "mur" && e.statut !== "a_supprimer");
     let best = -1;
@@ -358,7 +359,7 @@ export function vue3D(T, canvas, app) {
       } else {
         /* en visite : écarter les doigts = avancer */
         const pas = (d - g.d0) * 0.01, f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)];
-        vis.pos = [g.pos0[0] + f[0] * pas, 1.6, g.pos0[2] + f[1] * pas];
+        vis.pos = [g.pos0[0] + f[0] * pas, oeil(g.pos0[0] + f[0] * pas, g.pos0[2] + f[1] * pas), g.pos0[2] + f[1] * pas];
       }
       demander();
       return;
@@ -384,7 +385,7 @@ export function vue3D(T, canvas, app) {
   canvas.addEventListener("wheel", e => {
     e.preventDefault();
     if (mode === "orbite") orb.dist = Math.max(2, Math.min(120, orb.dist * Math.exp(e.deltaY * 0.0012)));
-    else { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], pas = -e.deltaY * 0.004; vis.pos = [vis.pos[0] + f[0] * pas, 1.6, vis.pos[2] + f[1] * pas]; }
+    else { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], pas = -e.deltaY * 0.004; vis.pos = [vis.pos[0] + f[0] * pas, 0, vis.pos[2] + f[1] * pas]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]); }
     demander();
   }, { passive: false });
   canvas.addEventListener("contextmenu", e => e.preventDefault());
@@ -408,11 +409,16 @@ export function vue3D(T, canvas, app) {
     if (mode === "visite" && h.object.userData.sol) { aller(h.point); return; }
     app.choisir(h.object.userData.id || null);
   }
+  /* hauteur des yeux en visite : 1,60 m au-dessus du sol sous les pieds (marches, palier, pièce sur le palier) */
+  function oeil(x, z) {
+    const P = Pvue || app.etat.P;
+    try { return 1.6 + M.hauteurSol(P, app.etat.niv, [x, -z]); } catch (e) { return 1.6; }
+  }
   function aller(p) {
-    const de = [...vis.pos], vers = [p.x, 1.6, p.z], t0 = performance.now();
+    const de = [...vis.pos], vers = [p.x, oeil(p.x, p.z), p.z], t0 = performance.now();
     const pas = () => {
       const k = Math.min(1, (performance.now() - t0) / 450), e = k * (2 - k);
-      vis.pos = [de[0] + (vers[0] - de[0]) * e, 1.6, de[2] + (vers[2] - de[2]) * e];
+      vis.pos = [de[0] + (vers[0] - de[0]) * e, 0, de[2] + (vers[2] - de[2]) * e]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]);
       rendre();
       anim = k < 1 ? requestAnimationFrame(pas) : null;
     };
@@ -424,7 +430,7 @@ export function vue3D(T, canvas, app) {
     const k = { ArrowUp: 1, ArrowDown: -1 }[e.key], t = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
     if (!k && !t) return;
     e.preventDefault();
-    if (mode === "visite") { if (k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; vis.pos = [vis.pos[0] + f[0] * 0.3 * k, 1.6, vis.pos[2] + f[1] * 0.3 * k]; } if (t) vis.yaw += 0.12 * t; }
+    if (mode === "visite") { if (k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; vis.pos = [vis.pos[0] + f[0] * 0.3 * k, 0, vis.pos[2] + f[1] * 0.3 * k]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]); } if (t) vis.yaw += 0.12 * t; }
     else { if (k) orb.dist = Math.max(2, orb.dist * (1 - 0.1 * k)); if (t) orb.yaw += 0.12 * t; }
     demander();
   };
@@ -446,7 +452,7 @@ export function vue3D(T, canvas, app) {
     bouger(av, lat) {
       if (mode !== "visite") return;
       const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], d = [Math.cos(vis.yaw), -Math.sin(vis.yaw)];
-      vis.pos = [vis.pos[0] + f[0] * av + d[0] * lat, 1.6, vis.pos[2] + f[1] * av + d[1] * lat];
+      vis.pos = [vis.pos[0] + f[0] * av + d[0] * lat, 0, vis.pos[2] + f[1] * av + d[1] * lat]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]);
       demander();
     },
     entrer,
