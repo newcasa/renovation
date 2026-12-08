@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612081730";
+import * as M from "./modele.js?v=202612090930";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -470,7 +470,7 @@ export function plan2D(hote, app) {
       const W = svg.clientWidth, H = svg.clientHeight, r = svg.getBoundingClientRect(), dispo = Math.min(H, window.innerHeight - bas - r.top) - 30;
       const X = sx(p[0]), Y = sy(p[1]);
       if (Y > dispo && dispo > 80) { vue.oy -= Y - dispo * 0.55; dessiner(); }
-      else if (Y < 30 || X < 10 || X > W - 10) { vue.ox += W / 2 - X; vue.oy += Math.max(80, dispo) * 0.5 - Y; dessiner(); }
+      else if (Y < 50 || X < 10 || X > W - 72) { vue.ox += (W - 66) / 2 - X; vue.oy += Math.max(80, dispo) * 0.5 - Y; dessiner(); }
     },
     effacerMesure() { mesureEchelle = null; dessiner(); },
     /* longueur entrée au clavier pour le prochain mur (dans la direction de l'aperçu, ou vers la droite) */

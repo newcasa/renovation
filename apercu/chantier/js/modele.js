@@ -7,11 +7,11 @@ export const VERSION_DONNEES = 1;
 
 /* ---------- statuts (couleur + icône, pour qu'on les reconnaisse aussi sans la couleur) ---------- */
 export const STATUTS = [
-  { id: "existant", nom: "Existant", c: "#9AA3AE", ico: "●" },
-  { id: "a_refaire", nom: "À refaire", c: "#F08C00", ico: "↻" },
-  { id: "a_remplacer", nom: "À remplacer", c: "#2F6FE0", ico: "⇄" },
-  { id: "a_creer", nom: "À créer", c: "#2E9E4F", ico: "＋" },
-  { id: "a_supprimer", nom: "À supprimer", c: "#D93A3A", ico: "✕" },
+  { id: "existant", nom: "Existant", court: "Existe", c: "#9AA3AE", ico: "●" },
+  { id: "a_refaire", nom: "À refaire", court: "Refaire", c: "#F08C00", ico: "↻" },
+  { id: "a_remplacer", nom: "À remplacer", court: "Remplacer", c: "#2F6FE0", ico: "⇄" },
+  { id: "a_creer", nom: "À créer", court: "Créer", c: "#2E9E4F", ico: "＋" },
+  { id: "a_supprimer", nom: "À supprimer", court: "Enlever", c: "#D93A3A", ico: "✕" },
 ];
 export const statut = id => STATUTS.find(s => s.id === id) || STATUTS[0];
 
