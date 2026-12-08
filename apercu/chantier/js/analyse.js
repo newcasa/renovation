@@ -2,9 +2,9 @@
    Les photos (ou les pages d'un PDF, transformées en images dans le téléphone) sont envoyées à la fonction
    Supabase « lire-plan » déjà en ligne (la même que la 3D de Valou, sans la modifier).
    Chaque photo est lue à part, toutes en même temps : l'attente est celle d'une seule photo. */
-import { configServeur } from "../../js/donnees.js?v=202612081130";
+import { configServeur } from "../../js/donnees.js?v=202612081300";
 
-const V = "202612081130";
+const V = "202612081300";
 
 /* ---------- toute photo → un vrai JPEG ----------
    Le service de lecture refuse une image qu'il ne sait pas ouvrir (« Could not process image ») :

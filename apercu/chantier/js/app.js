@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612081130";
-import { plan2D } from "./plan2d.js?v=202612081130";
-import { vue3D } from "./vue3d.js?v=202612081130";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081130";
-import { lireMaisons } from "../../js/stockage.js?v=202612081130";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081130";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081130";
+import * as M from "./modele.js?v=202612081300";
+import { plan2D } from "./plan2d.js?v=202612081300";
+import { vue3D } from "./vue3d.js?v=202612081300";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081300";
+import { lireMaisons } from "../../js/stockage.js?v=202612081300";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081300";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081300";
 
-const V = "202612081130";
+const V = "202612081300";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -290,7 +290,12 @@ function rendrePanneau() {
   } else if (f === "ouverture") {
     corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
   } else if (f === "velux") corps += `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`;
-  else if (f === "escalier") corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
+  else if (f === "escalier") {
+    const nv = (el.geo.via || []).length;
+    corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${nv ? `<p class="mu"><span>Longueur</span> : <b>${nb(M.longueurLigne(M.ligneEscalier(el)))} m</b></p>` : champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
+    corps += `<div class="actions"><button data-action="tournant" data-d="1">↱ <span>Ajouter un quart tournant</span></button>${nv ? `<button data-action="tournant" data-d="-1">↶ <span>Retirer un quart tournant</span></button>` : ""}</div>`;
+    corps += `<p class="mu petit">${nv ? `<span>${nv} quart${nv > 1 ? "s" : ""} tournant${nv > 1 ? "s" : ""}.</span> ` : ""}<span>Tire les ronds pour faire longer les murs à l'escalier : chaque rond du milieu est un quart tournant.</span></p>`;
+  }
   else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
   else if (f === "piece") {
     if (el.aVerifier) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
@@ -513,7 +518,8 @@ document.addEventListener("click", e => {
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
-  if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; }); return; }
+  if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); }); return; }
+  if (a === "tournant") { app.modifier(() => { if (b.dataset.d === "1") M.ajouterTournant(el); else M.retirerTournant(el); }); return; }
   if (a === "couper") { outil("choisirMur", { action: "couper" }); return; }
   if (a === "dupliquer") { let c; app.modifier(Q => { c = M.dupliquer(Q, el.id); }); if (c) app.choisir(c.id); return; }
   if (a === "supprimer") { app.modifier(Q => M.supprimer(Q, el.id)); etat.sel = null; rendreChrome(); redessiner(); return; }

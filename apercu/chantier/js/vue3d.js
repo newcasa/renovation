@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612081130";
+import * as M from "./modele.js?v=202612081300";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -243,11 +243,28 @@ export function vue3D(T, canvas, app) {
       });
       /* escaliers : des marches jusqu'au niveau du dessus */
       els.filter(e => e.type === "escalier").forEach(el => {
-        const { a, b, larg } = el.geo, L = M.dist(a, b);
-        if (L < 0.1) return;
-        const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = Math.max(3, Math.round((H + 0.2) / 0.19)), mont = (H + 0.2) / n, c = coulSt(el, "#C9A27A"), cb = c.map(v => v * 0.85);
-        const S = sac();
-        for (let i = 0; i < n; i++) boite(S, a, u, (i / n) * L, ((i + 1) / n) * L, -larg / 2, larg / 2, z0, z0 + (i + 1) * mont, c, c, cb, false);
+        /* la ligne de foulée peut avoir des coudes (quarts tournants) : les marches la suivent, un carré de marche à chaque coude */
+        const larg = el.geo.larg, Lg = M.ligneEscalier(el), Ltot = M.longueurLigne(Lg);
+        if (Ltot < 0.1) return;
+        const n = Math.max(3, Math.round((H + 0.2) / 0.19)), mont = (H + 0.2) / n, pas = Ltot / n, c = coulSt(el, "#C9A27A"), cb = c.map(v => v * 0.85);
+        const S = sac(), haut = d => z0 + Math.min(n, Math.floor(d / pas) + 1) * mont;
+        let s0 = 0;
+        for (let k = 0; k + 1 < Lg.length; k++) {
+          const a = Lg[k], b = Lg[k + 1], l = M.dist(a, b);
+          if (l < 0.01) continue;
+          const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], h = larg / 2;
+          const t0 = k > 0 ? Math.min(h, l / 2) : 0, t1 = k + 2 < Lg.length ? Math.max(t0, l - h) : l;
+          /* les marches de ce tronçon (hors carrés des coudes) */
+          let t = t0;
+          while (t < t1 - 0.005) {
+            const iStep = Math.floor((s0 + t + 1e-6) / pas), tFin = Math.min(t1, (iStep + 1) * pas - s0);
+            boite(S, a, u, t, Math.max(tFin, t + 0.01), -h, h, z0, haut(s0 + t), c, c, cb, false);
+            t = Math.max(tFin, t + 0.01);
+          }
+          /* le carré du coude, à la hauteur de la marche qui y passe */
+          if (k + 2 < Lg.length) boite(S, b, u, -h, h, -h, h, z0, haut(s0 + l), c, c, cb, false);
+          s0 += l;
+        }
         ajouterSac(S, el.id, { niveau: N.id });
       });
       /* équipements */

@@ -26,7 +26,7 @@ export const METIERS = [
 export const metier = id => METIERS.find(m => m.id === id);
 
 /* ---------- types d'éléments ----------
-   forme : mur (segment a→b), piece (polygone), escalier (ligne de foulée a→b),
+   forme : mur (segment a→b), piece (polygone), escalier (ligne de foulée a→…via…→b : les coudes sont les quarts tournants),
            ouverture (posée dans un mur : porte, fenêtre), velux (rectangle au plafond), point (équipement).
    d : dimensions du bloc en 3D [largeur, profondeur, hauteur] ; z : hauteur du centre au-dessus du sol
    (« plafond » = collé au plafond) ; mural : se colle au mur le plus proche. */
@@ -149,6 +149,33 @@ export function creer(type, niveau, geo, statutId) {
 /* ---------- murs et ouvertures ---------- */
 export const ouverturesDuMur = (P, mur) => P.elements.filter(o => TYPES[o.type] && TYPES[o.type].forme === "ouverture" && o.geo.mur === mur.id);
 export const longueur = el => dist(el.geo.a, el.geo.b);
+/* la ligne de foulée d'un escalier (avec ses coudes) et sa longueur */
+export const ligneEscalier = el => [el.geo.a, ...(el.geo.via || []), el.geo.b];
+export const longueurLigne = L => L.slice(1).reduce((s, q, i) => s + dist(L[i], q), 0);
+/* retire les points inutiles d'une ligne (doublons, points alignés) */
+export function simplifierLigne(L) {
+  const out = [];
+  L.forEach(q => { if (!out.length || dist(out[out.length - 1], q) > 0.05) out.push(q); });
+  for (let i = out.length - 2; i >= 1; i--) {
+    const a = out[i - 1], b = out[i], c = out[i + 1], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+    if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.08 * Math.hypot(...u) * Math.hypot(...v)) out.splice(i, 1);
+  }
+  return out;
+}
+/* ajouter un quart tournant : un coude au milieu du plus long tronçon, décalé d'un côté (on le tire ensuite au bon endroit) */
+export function ajouterTournant(el) {
+  const L = ligneEscalier(el);
+  let k = 0;
+  for (let i = 1; i < L.length - 1; i++) if (dist(L[i], L[i + 1]) > dist(L[k], L[k + 1])) k = i;
+  const a = L[k], b = L[k + 1];
+  el.geo.via = [...(el.geo.via || [])];
+  el.geo.via.splice(k, 0, [r2((a[0] + b[0]) / 2), r2((a[1] + b[1]) / 2)]);
+  /* le coude devient un angle droit : le bout suivant pivote d'un quart de tour autour du coude */
+  const c = el.geo.via[k], fin = k + 1 < el.geo.via.length ? el.geo.via[k + 1] : el.geo.b, d = [fin[0] - c[0], fin[1] - c[1]];
+  const q = [r2(c[0] - d[1]), r2(c[1] + d[0])];
+  if (k + 1 < el.geo.via.length) el.geo.via[k + 1] = q; else el.geo.b = q;
+}
+export function retirerTournant(el) { if (el.geo.via && el.geo.via.length) { el.geo.via.pop(); if (!el.geo.via.length) delete el.geo.via; } }
 /* position (x, y) et direction d'une ouverture dans son mur */
 export function posOuverture(P, o) {
   const m = parId(P, o.geo.mur);
@@ -283,6 +310,7 @@ export function dupliquer(P, id) {
   const c = clone(el); c.id = nouvelId(); c.photos = [];
   const D = 0.5, g = c.geo;
   if (g.a) { g.a = [r2(g.a[0] + D), r2(g.a[1] - D)]; g.b = [r2(g.b[0] + D), r2(g.b[1] - D)]; }
+  if (g.via) g.via = g.via.map(([x, y]) => [r2(x + D), r2(y - D)]);
   if (g.pts) g.pts = g.pts.map(([x, y]) => [r2(x + D), r2(y - D)]);
   if (g.x != null) { g.x = r2(g.x + D); g.y = r2(g.y - D); delete g.mur; }
   if (TYPES[c.type].forme === "ouverture") { const m = parId(P, g.mur); g.t = Math.min(longueur(m) - g.l / 2, g.t + g.l + 0.2); }
@@ -294,6 +322,7 @@ export function dupliquer(P, id) {
 }
 export function centreDe(P, el) {
   const g = el.geo, f = (TYPES[el.type] || {}).forme;
+  if (g.via) return centre(ligneEscalier(el));
   if (g.a) return [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2];
   if (g.pts) return centre(g.pts);
   if (f === "ouverture") { const p = posOuverture(P, el); return p ? [p.x, p.y] : [0, 0]; }
@@ -302,6 +331,7 @@ export function centreDe(P, el) {
 export function deplacer(el, dx, dy) {
   const g = el.geo;
   if (g.a) { g.a = [r2(g.a[0] + dx), r2(g.a[1] + dy)]; g.b = [r2(g.b[0] + dx), r2(g.b[1] + dy)]; }
+  if (g.via) g.via = g.via.map(([x, y]) => [r2(x + dx), r2(y + dy)]);
   if (g.pts) g.pts = g.pts.map(([x, y]) => [r2(x + dx), r2(y + dy)]);
   if (g.x != null) { g.x = r2(g.x + dx); g.y = r2(g.y + dy); }
 }
@@ -309,6 +339,7 @@ export function pivoter(P, el, deg) {
   const g = el.geo, c = centreDe(P, el), f = TYPES[el.type].forme;
   if (f === "ouverture") { el.geo.inv = !el.geo.inv; return; } // une porte : on inverse le sens d'ouverture
   if (g.a) { g.a = tourner(g.a, c, deg).map(r2); g.b = tourner(g.b, c, deg).map(r2); }
+  if (g.via) g.via = g.via.map(p => tourner(p, c, deg).map(r2));
   if (g.pts) g.pts = g.pts.map(p => tourner(p, c, deg).map(r2));
   if (g.rot != null) g.rot = (((g.rot + deg) % 360) + 360) % 360;
 }
@@ -322,6 +353,7 @@ export function mettreAEchelle(P, nid, k) {
   duNiveau(P, nid).forEach(el => {
     const g = el.geo;
     if (g.a) { g.a = g.a.map(v => r2(v * k)); g.b = g.b.map(v => r2(v * k)); }
+    if (g.via) g.via = g.via.map(p => p.map(v => r2(v * k)));
     if (g.pts) g.pts = g.pts.map(p => p.map(v => r2(v * k)));
     if (g.x != null) { g.x = r2(g.x * k); g.y = r2(g.y * k); }
     if (TYPES[el.type].forme === "ouverture") g.t = r2(g.t * k);
@@ -356,7 +388,7 @@ export function listeTravaux(P, { tout = false } = {}) {
       if (F.sol && faitQqch(F.sol.statut)) L.push({ ...base, metier: "gros_oeuvre", libelle: "Sol", statut: F.sol.statut, quantite: s, unite: "m²", detail: el.nom, piece: el.nom });
     } else if (faitQqch(el.statut) || tout) {
       const c = centreDe(P, el);
-      const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? `largeur ${Math.round(el.geo.larg * 100)} cm` : "";
+      const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? `largeur ${Math.round(el.geo.larg * 100)} cm${el.geo.via ? ` · ${el.geo.via.length} quart${el.geo.via.length > 1 ? "s" : ""} tournant${el.geo.via.length > 1 ? "s" : ""}` : ""}` : "";
       L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
     }
   });
@@ -429,8 +461,11 @@ export function remplirNiveau(P, N, { contour = [], pieces = [], ouverts = [], a
     P.elements.push(creer(type, N.id, { mur: mp.m.id, t: r2(Math.max(l / 2, Math.min(mp.r.L - l / 2, mp.r.tc))), l, h: +o.h > 0 ? +o.h : T.h, b: +o.b >= 0 && o.b !== null && o.b !== "" ? +o.b : T.b }, "existant"));
   });
   (escaliers || []).filter(x => x.ligne && x.ligne.length >= 2).forEach(x => {
-    const q = x.ligne;
-    P.elements.push(creer("escalier", N.id, { a: q[0].map(v => r2(+v)), b: q[q.length - 1].map(v => r2(+v)), larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) }, "existant"));
+    const q = simplifierLigne(x.ligne.map(p => p.map(v => r2(+v))).filter(p => p.every(isFinite)));
+    if (q.length < 2) return;
+    const g = { a: q[0], b: q[q.length - 1], larg: Math.max(0.6, Math.min(1.6, +x.larg || 0.9)) };
+    if (q.length > 2) g.via = q.slice(1, -1);
+    P.elements.push(creer("escalier", N.id, g, "existant"));
   });
   verifierPieces(P, N.id);
 }

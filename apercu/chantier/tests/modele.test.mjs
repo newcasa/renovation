@@ -90,3 +90,21 @@ test("couper un mur : deux morceaux, la fenêtre va sur le bon", () => {
   assert.equal(f.geo.t, 2.5);
   assert.equal(M.couperMur(P, m.id, 0.05), null);
 });
+
+test("escalier lu avec 2 quarts tournants : les coudes sont gardés", () => {
+  const P = M.nouveauProjet("t");
+  P.niveaux = []; P.elements = [];
+  const r = M.depuisLecture(P, [{ lu: { lisible: true, cotes_lues: true, largeur: 10, profondeur: 8, doutes: [], niveaux: [{ etage: 0, contour: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], ouvertures: [], pieces: [], escaliers: [{ ligne: [{ x: 9.5, y: 2 }, { x: 9.5, y: 5 }, { x: 9.5, y: 7.5 }, { x: 6.5, y: 7.5 }, { x: 6.5, y: 5 }], largeur: 0.9 }] }] }, photo: "x", etage: null }]);
+  const e = P.elements.find(x => x.type === "escalier");
+  assert.ok(r);
+  assert.deepEqual(e.geo.via, [[9.5, 7.5], [6.5, 7.5]]); // le point aligné (9,5 ; 5) est retiré
+  assert.equal(M.longueurLigne(M.ligneEscalier(e)), 11);
+  M.deplacer(e, 1, 0);
+  assert.deepEqual(e.geo.via[0], [10.5, 7.5]);
+  const s = M.creer("escalier", P.niveaux[0].id, { a: [0, 0], b: [4, 0], larg: 0.9 });
+  M.ajouterTournant(s);
+  assert.deepEqual(s.geo.via, [[2, 0]]);
+  assert.deepEqual(s.geo.b, [2, 2]);
+  M.retirerTournant(s);
+  assert.equal(s.geo.via, undefined);
+});

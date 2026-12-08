@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612081130";
+import * as M from "./modele.js?v=202612081300";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -56,7 +56,7 @@ export function plan2D(hote, app) {
   function sousLeDoigt(p) {
     const P = S().P, niv = S().niv, tol = 16 / vue.k, sel = S().sel && M.parId(P, S().sel), filtre = S().filtre;
     if (sel && sel.niveau === niv) {
-      const poignees = sel.geo.a ? [["a", sel.geo.a], ["b", sel.geo.b]] : (sel.geo.pts || []).map((q, i) => [i, q]);
+      const poignees = sel.geo.a ? [["a", sel.geo.a], ["b", sel.geo.b], ...(sel.geo.via || []).map((q, i) => ["v" + i, q])] : (sel.geo.pts || []).map((q, i) => [i, q]);
       for (const [k, q] of poignees) if (M.dist(p, q) < tol * 1.2) return { el: sel, poignee: k };
     }
     const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
@@ -67,7 +67,7 @@ export function plan2D(hote, app) {
       if (f === "point") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < tol) prendre(el, d, 5); }
       else if (f === "ouverture") { const o = M.posOuverture(P, el); if (o) { const d = M.distSeg(p, o.a, o.b); if (d < Math.max(tol * 0.8, 0.15)) prendre(el, d, 4); } }
       else if (f === "velux") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < Math.max(el.geo.l, el.geo.p) / 2 + tol / 2) prendre(el, d, 3); }
-      else if (f === "escalier") { const d = M.distSeg(p, el.geo.a, el.geo.b); if (d < el.geo.larg / 2) prendre(el, d, 3); }
+      else if (f === "escalier") { const L = M.ligneEscalier(el), d = Math.min(...L.slice(1).map((q, i) => M.distSeg(p, L[i], q))); if (d < el.geo.larg / 2 + 0.05) prendre(el, d, 3); }
       else if (f === "mur") { const d = M.distSeg(p, el.geo.a, el.geo.b); if (d < Math.max(el.geo.ep / 2 + 0.05, tol * 0.7)) prendre(el, d, 2); }
       else if (f === "piece" && el.geo.pts && M.dedans(p, el.geo.pts)) prendre(el, M.aire(el.geo.pts), 1);
     });
@@ -103,14 +103,22 @@ export function plan2D(hote, app) {
     });
     /* escaliers */
     els.filter(e => e.type === "escalier").forEach(el => {
-      const { a, b, larg } = el.geo, L = M.dist(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * larg / 2, ny = ux * larg / 2;
-      const c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c;
-      const coins = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
-      let d = "";
-      const n = Math.max(2, Math.round(L / 0.25));
-      for (let i = 1; i < n; i++) { const t = (i / n) * L, cx = a[0] + ux * t, cy = a[1] + uy * t; d += `M${pt([cx + nx, cy + ny])}L${pt([cx - nx, cy - ny])}`; }
-      h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1.5"/><path d="${d}" stroke="${c}" stroke-width="1"/>`);
-      h.push(`<path d="M${pt(a)}L${pt(b)}" stroke="${c}" stroke-width="1.5"/><circle cx="${sx(b[0])}" cy="${sy(b[1])}" r="3.5" fill="${c}"/>`);
+      const larg = el.geo.larg, L = M.ligneEscalier(el), c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c;
+      let fond = "", d = "";
+      for (let i = 0; i + 1 < L.length; i++) {
+        const a = L[i], b = L[i + 1], l = M.dist(a, b) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = (-uy * larg) / 2, ny = (ux * larg) / 2;
+        /* aux coudes, le tronçon déborde d'une demi-largeur : le carré du quart tournant est couvert */
+        const e0 = i > 0 ? larg / 2 : 0, e1 = i + 2 < L.length ? larg / 2 : 0;
+        const A = [a[0] - ux * e0, a[1] - uy * e0], B = [b[0] + ux * e1, b[1] + uy * e1];
+        fond += `<polygon points="${[[A[0] + nx, A[1] + ny], [B[0] + nx, B[1] + ny], [B[0] - nx, B[1] - ny], [A[0] - nx, A[1] - ny]].map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1.5"/>`;
+        const t0 = e0, t1 = l - e1, n = Math.max(1, Math.round((t1 - t0) / 0.25));
+        for (let j = 0; j <= n; j++) { if ((j === 0 && i === 0) || (j === n && i + 2 === L.length)) continue; const t = t0 + ((t1 - t0) * j) / n, cx = a[0] + ux * t, cy = a[1] + uy * t; d += `M${pt([cx + nx, cy + ny])}L${pt([cx - nx, cy - ny])}`; }
+        /* quart tournant : marches en diagonale dans le carré du coude */
+        if (i + 2 < L.length) { const q = L[i + 1], m = L[i + 2], lm = M.dist(q, m) || 1, vx = (m[0] - q[0]) / lm, vy = (m[1] - q[1]) / lm, h = larg / 2; d += `M${pt([q[0] + (vx - ux) * h, q[1] + (vy - uy) * h])}L${pt([q[0] + (ux - vx) * h, q[1] + (uy - vy) * h])}`; }
+      }
+      h.push(fond.replace(/stroke-width="1.5"\/>/g, 'stroke-width="1.5" stroke-linejoin="round"/>') + `<path d="${d}" stroke="${c}" stroke-width="1"/>`);
+      const b = L[L.length - 1];
+      h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="${sx(b[0])}" cy="${sy(b[1])}" r="3.5" fill="${c}"/>`);
     });
     /* murs */
     els.filter(e => e.type === "mur").forEach(el => {
@@ -171,7 +179,11 @@ export function plan2D(hote, app) {
     const s = sel && M.parId(P, sel);
     if (s && s.niveau === niv) {
       const f = M.TYPES[s.type].forme, o = "#EC8224";
-      if (s.geo.a) {
+      if (s.geo.via) {
+        const L = M.ligneEscalier(s);
+        h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${o}" stroke-width="${s.geo.larg * k + 4}" stroke-opacity=".35" stroke-linejoin="round"/>`);
+        L.forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+      } else if (s.geo.a) {
         h.push(`<path d="M${pt(s.geo.a)}L${pt(s.geo.b)}" stroke="${o}" stroke-width="${Math.max(4, (s.geo.ep || s.geo.larg || 0.1) * k + 4)}" stroke-opacity=".35" stroke-linecap="round"/>`);
         [s.geo.a, s.geo.b].forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
         h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
@@ -407,10 +419,15 @@ export function plan2D(hote, app) {
   }
   function deplacement(g, p) {
     const P = S().P, el = g.el, dx = p[0] - g.p0[0], dy = p[1] - g.p0[1], f = M.TYPES[el.type].forme;
+    if (typeof g.poignee === "string" && g.poignee[0] === "v") {
+      const i = +g.poignee.slice(1), L = M.ligneEscalier(el);
+      el.geo.via[i] = aimanter(p, { depuis: L[i], sauf: new Set([el.id]) }).p;
+      return;
+    }
     if (g.poignee != null) {
       const sauf = new Set([el.id, ...g.lies.map(l => l.w.id)]);
       if (el.geo.a) {
-        const autre = g.poignee === "a" ? el.geo.b : el.geo.a;
+        const Lg = el.geo.via ? M.ligneEscalier(el) : [el.geo.a, el.geo.b], autre = g.poignee === "a" ? Lg[1] : Lg[Lg.length - 2];
         const q = aimanter(p, { depuis: autre, sauf }).p;
         el.geo[g.poignee] = q;
         g.lies.forEach(l => { l.w.geo[l.k] = [...q]; });
