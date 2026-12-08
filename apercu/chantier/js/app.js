@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091100";
-import { plan2D } from "./plan2d.js?v=202612091100";
-import { vue3D } from "./vue3d.js?v=202612091100";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091100";
-import { lireMaisons } from "../../js/stockage.js?v=202612091100";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091100";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091100";
+import * as M from "./modele.js?v=202612091200";
+import { plan2D } from "./plan2d.js?v=202612091200";
+import { vue3D } from "./vue3d.js?v=202612091200";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091200";
+import { lireMaisons } from "../../js/stockage.js?v=202612091200";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091200";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091200";
 
-const V = "202612091100";
+const V = "202612091200";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -364,7 +364,7 @@ function miniCarte(el, k) {
   else if (k === "mesures") {
     t = "Mesures";
     if (f === "mur") c = `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
-    else if (f === "ouverture") c = `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
+    else if (f === "ouverture") c = `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre", "baie"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
     else if (f === "velux") c = `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`;
     else if (f === "escalier") c = `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${(el.geo.via || []).length ? "" : champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
     else if (f === "point") c = `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
@@ -395,7 +395,7 @@ function panneauComplet(h, P, el) {
         <details ${partiel ? "open" : ""}><summary>Seulement une partie de la face</summary><div class="champs">${champ("De", `f${k}-t0`, nb(z.t0), "m")}${champ("À", `f${k}-t1`, nb(z.t1), "m")}${champ("Hauteur de", `f${k}-h0`, nb(z.z0), "m")}${champ("à", `f${k}-h1`, nb(z.z1), "m")}</div><small class="mu">Mesures depuis le bout ${k === "A" ? "de départ" : "de départ"} du mur et depuis le sol. Portes et fenêtres déduites.</small></details></div>`;
     });
   } else if (f === "ouverture") {
-    if (mod) corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
+    if (mod) corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre", "baie"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
   } else if (f === "velux") { if (mod) corps += `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`; }
   else if (f === "escalier" && !mod) corps += `<p class="mu"><span>Largeur</span> : <b>${Math.round(el.geo.larg * 100)} cm</b></p>`;
   else if (f === "escalier") {

@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091100";
+import * as M from "./modele.js?v=202612091200";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -145,7 +145,11 @@ export function plan2D(hote, app) {
       const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el);
       const c = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
       h.push(`<polygon points="${[[o.a[0] + nx, o.a[1] + ny], [o.b[0] + nx, o.b[1] + ny], [o.b[0] - nx, o.b[1] - ny], [o.a[0] - nx, o.a[1] - ny]].map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1"/>`);
-      if (/porte/.test(el.type) && el.type !== "porte_fenetre" && el.type !== "porte_garage") {
+      if (el.type === "baie") {
+        /* ouverture sans porte : le mur s'arrête, deux traits aux bords */
+        h.push(`<path d="M${pt([o.a[0] + nx, o.a[1] + ny])}L${pt([o.a[0] - nx, o.a[1] - ny])}M${pt([o.b[0] + nx, o.b[1] + ny])}L${pt([o.b[0] - nx, o.b[1] - ny])}" stroke="${c}" stroke-width="2"/>`);
+        h.push(`<path d="M${pt(o.a)}L${pt(o.b)}" stroke="${c}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`);
+      } else if (/porte/.test(el.type) && el.type !== "porte_fenetre" && el.type !== "porte_garage") {
         /* battant + arc d'ouverture (côté A, ou B si inversé) */
         const s = el.geo.inv ? -1 : 1, l = el.geo.l, piv = o.a, bout = [piv[0] - o.uy * l * s, piv[1] + o.ux * l * s];
         h.push(`<path d="M${pt(piv)}L${pt(bout)}M${pt(bout)}A${l * k} ${l * k} 0 0 ${s > 0 ? 1 : 0} ${pt(o.b)}" stroke="${c}" stroke-width="1.4" fill="none"/>`);

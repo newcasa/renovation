@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612091100";
+import * as M from "./modele.js?v=202612091200";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -211,7 +211,11 @@ export function vue3D(T, canvas, app) {
         if (!o) return;
         const ep = o.mur.geo.ep, u = [o.ux, o.uy], t0 = o.t - el.geo.l / 2, t1 = o.t + el.geo.l / 2, zb = z0 + el.geo.b, zh = zb + el.geo.h, a = o.mur.geo.a;
         const S = sac(), cadre = coulSt(el, /porte/.test(el.type) && el.type !== "porte_fenetre" ? "#B98A5E" : "#F4F6F8"), f = 0.05;
-        if (/porte/.test(el.type) && el.type !== "porte_fenetre") {
+        if (el.type === "baie") {
+          /* ouverture sans porte : juste le passage (un seuil à peine visible, pour pouvoir la toucher) */
+          const cs = coulSt(el, "#E6DDCF");
+          boite(S, a, u, t0, t1, -ep / 2, ep / 2, zb, zb + 0.012, cs, cs, cs, false);
+        } else if (/porte/.test(el.type) && el.type !== "porte_fenetre") {
           /* porte : un battant plein (entrouvert pour les portes intérieures) */
           if (el.type === "porte") {
             const s = el.geo.inv ? -1 : 1, piv = [a[0] + u[0] * t0, a[1] + u[1] * t0], ang = 0.5 * s, d = [u[0] * Math.cos(ang) - u[1] * Math.sin(ang), u[0] * Math.sin(ang) + u[1] * Math.cos(ang)];
