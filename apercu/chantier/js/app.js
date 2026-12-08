@@ -1,16 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612080900";
-import { plan2D } from "./plan2d.js?v=202612080900";
-import { vue3D } from "./vue3d.js?v=202612080900";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612080900";
-import { lireMaisons } from "../../js/stockage.js?v=202612080900";
-import { reduire } from "../../js/photos.js?v=202612080900";
-import { pagesDe, lireTout, tournerImage } from "./analyse.js?v=202612080900";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612080900";
+import * as M from "./modele.js?v=202612081000";
+import { plan2D } from "./plan2d.js?v=202612081000";
+import { vue3D } from "./vue3d.js?v=202612081000";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081000";
+import { lireMaisons } from "../../js/stockage.js?v=202612081000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081000";
 
-const V = "202612080900";
+const V = "202612081000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -33,7 +32,7 @@ let ouvDB = null;
 const base = () => (ouvDB ||= new Promise((ok, ko) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
 const tx = async (mode, f) => { const db = await base(); return new Promise((ok, ko) => { const t = db.transaction("photos", mode), r = f(t.objectStore("photos")); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); };
 async function ajouterPhoto(fichier, max = 1600, telle = false) {
-  const blob = telle ? fichier : await reduire(fichier, max), id = M.nouvelId() + Date.now().toString(36);
+  const blob = telle ? fichier : await enJpeg(fichier, max, 0.8), id = M.nouvelId() + Date.now().toString(36);
   await tx("readwrite", s => s.put({ id, blob, date: Date.now() }));
   return id;
 }
@@ -47,7 +46,7 @@ async function urlPhoto(id) {
 }
 
 /* ---------- l'état de l'éditeur ---------- */
-const etat = { P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false };
+const etat = { P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false, aLire: [] };
 const hist = M.historique();
 let plan = null, v3d = null, three = null, minuteur = null;
 
@@ -305,8 +304,10 @@ function feuille(k) {
     return `<div class="pn-t"><b>Le plan</b><small class="mu">${esc(M.niveauDe(P, etat.niv).nom)}</small>${ferme}</div><div class="pn-c">
       <h3>🔍 Lecture automatique</h3>
       <p class="mu">Claude lit ton plan (photo ou PDF) et dessine les murs, les pièces, les portes, les fenêtres et l'escalier. Tu corriges ensuite ce qui ne va pas.</p>
-      <div class="actions"><label class="btn-1">📷 Photographier le plan<input type="file" accept="image/*" capture="environment" data-lire hidden></label><label class="btn-2">📄 Photo, image ou PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-lire hidden></label></div>
-      <p class="mu petit">Une seule photo : elle est lue comme « ${esc(M.niveauDe(P, etat.niv).nom)} ». Plusieurs photos ou un PDF de plusieurs pages : Claude trouve les étages. Le dessin des niveaux lus est remplacé.</p>
+      <div class="actions"><label class="btn-2">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" data-lire hidden></label><label class="btn-2">🖼️ Photos de la galerie<input type="file" accept="image/*" multiple data-lire hidden></label><label class="btn-2">📄 PDF<input type="file" accept="application/pdf,.pdf" multiple data-lire hidden></label></div>
+      ${etat.aLire.length ? `<div class="a-lire">${etat.aLire.map((x, i) => `<div class="a-lire-v">${x.pdf ? `<span class="a-lire-pdf">📄<small>${esc(x.nom)}</small></span>` : `<img src="${x.url}" alt="">`}<button data-action="a-lire-x" data-i="${i}" aria-label="Retirer">✕</button></div>`).join("")}</div>
+      <div class="actions"><button class="btn-1" data-action="lire-plan">🔍 <span>${etat.aLire.length > 1 ? `Lire les ${etat.aLire.length} documents` : "Lire le plan"}</span></button></div>` : ""}
+      <p class="mu petit">Ajoute autant de photos que tu veux (jusqu'à 10) : reprends une photo après l'autre, ou choisis-en plusieurs dans la galerie. Puis touche « Lire ». Une seule photo : elle est lue comme « ${esc(M.niveauDe(P, etat.niv).nom)} ». Plusieurs photos : Claude trouve les étages. Le dessin des niveaux lus est remplacé.</p>
       <h3>✏️ Ou je redessine moi-même</h3>
       <p class="mu">Mets la photo (ou l'image) du plan de ce niveau en fond, puis redessine les murs par-dessus.</p>
       <div class="actions"><label class="btn-2">📷 Prendre en photo<input type="file" accept="image/*" capture="environment" data-fond hidden></label><label class="btn-2">🖼️ Image ou PDF<input type="file" accept="image/*,application/pdf,.pdf" data-fond hidden></label></div>
@@ -354,9 +355,10 @@ async function lireLePlan(fichiers) {
   const etape = t => { const e = voile.querySelector("#lec-et"); if (e) e.textContent = t; };
   try {
     let pages = [];
-    for (const f of fichiers) { pages.push(...(await pagesDe(f))); if (pages.length >= 10) break; }
+    let rate = null;
+    for (const f of fichiers) { try { pages.push(...(await pagesDe(f))); } catch (e) { rate ||= e; } if (pages.length >= 10) break; }
     pages = pages.slice(0, 10);
-    if (!pages.length) throw new Error("aucune image");
+    if (!pages.length) throw rate || new Error("aucune image");
     const ids = [];
     for (const b of pages) ids.push(await ajouterPhoto(b, 0, true));
     const etage = pages.length === 1 ? M.niveauDe(P, etat.niv).e : null;
@@ -379,6 +381,7 @@ async function lireLePlan(fichiers) {
       await urlPhoto(id);
       etat.P.fonds[f.niveau] = { photo: id, x: c.x, y: c.y, w: c.w, h: c.h, op: 0.35 };
     }
+    etat.aLire.forEach(x => x.url && URL.revokeObjectURL(x.url)); etat.aLire = [];
     etat.lecture = res;
     etat.niv = res.niveaux.includes(etat.niv) ? etat.niv : res.niveaux[0] || etat.niv;
     etat.sel = null; etat.feuille = "lecture";
@@ -447,6 +450,8 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "feuille") { etat.feuille = etat.feuille === b.dataset.f ? null : b.dataset.f; if (etat.feuille) etat.sel = null; rendreChrome(); return; }
+  if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
+  if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
   if (a === "fermer") { etat.feuille = null; etat.sel = null; redessiner(); rendreChrome(); return; }
   if (a === "reduire") { if (e.target.closest("input,button")) return; etat.panneauReduit = !etat.panneauReduit; rendrePanneau(); return; }
   if (a === "biblio") {
@@ -498,7 +503,15 @@ document.addEventListener("click", e => {
 document.addEventListener("change", async e => {
   const t = e.target, P = etat.P;
   if (!P) return;
-  if (t.matches("[data-lire]") && t.files && t.files.length) { lireLePlan([...t.files]); t.value = ""; return; }
+  if (t.matches("[data-lire]") && t.files && t.files.length) {
+    const L = [...t.files];
+    t.value = "";
+    for (const f of L) { if (etat.aLire.length >= 10) { info("10 documents au plus pour une lecture."); break; } etat.aLire.push({ f, pdf: estPdf(f), nom: f.name || "PDF", url: estPdf(f) ? "" : URL.createObjectURL(f) }); }
+    rendrePanneau();
+    const bl = $("[data-action=lire-plan]");
+    if (bl) bl.scrollIntoView({ block: "end", behavior: "smooth" });
+    return;
+  }
   if (t.matches("[data-fond]") && t.files && t.files[0]) {
     const fichier = t.files[0];
     info("Photo du plan en cours d'ajout…");
