@@ -304,6 +304,17 @@ export function couperMur(P, id, t) {
   P.elements.push(n);
   return n;
 }
+/* ---------- deux modes : « Ma maison » (la maison telle qu'elle est) et « Travaux » ----------
+   Les éléments créés en mode Travaux portent travaux: true (ils n'existent pas encore).
+   En mode Ma maison, on voit la maison seule : sans ces éléments, tout « Existant », sans faces à refaire. */
+export function vueMaison(P) {
+  const Q = clone(P);
+  const caches = new Set(Q.elements.filter(e => e.travaux).map(e => e.id));
+  Q.elements = Q.elements.filter(e => !caches.has(e.id) && !(TYPES[e.type].forme === "ouverture" && caches.has(e.geo.mur)));
+  Q.elements.forEach(e => { e.statut = "existant"; e.faces = {}; });
+  return Q;
+}
+export const modeDe = P => P.mode || (P.elements.some(e => e.statut !== "existant" || Object.values(e.faces || {}).some(F => F && F.statut && F.statut !== "existant")) ? "travaux" : "maison");
 export function dupliquer(P, id) {
   const el = parId(P, id);
   if (!el) return null;

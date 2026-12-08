@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612081300";
+import * as M from "./modele.js?v=202612081430";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -140,7 +140,7 @@ export function vue3D(T, canvas, app) {
   /* ---------- construire la scène à partir du projet ---------- */
   function construire() {
     vider();
-    const { P, niv, sel, filtre } = app.etat;
+    const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : app.etat.P;
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
     const mini = [Infinity, Infinity, -Infinity, -Infinity];
     niveaux.forEach(N => {

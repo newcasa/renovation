@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612081300";
+import * as M from "./modele.js?v=202612081430";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -73,12 +73,12 @@ export function plan2D(hote, app) {
     });
     return best ? { el: best.el } : null;
   }
-  const visible = (el, filtre) => !filtre || M.toujoursVisible(el) || M.concerne(el, filtre) || (M.TYPES[el.type].forme === "ouverture");
+  const visible = (el, filtre) => !(S().mode === "maison" && el.travaux) && (!filtre || M.toujoursVisible(el) || M.concerne(el, filtre) || (M.TYPES[el.type].forme === "ouverture"));
 
   /* ---------- dessin ---------- */
   function dessiner() {
     if (!S().P || !svg.isConnected) return;
-    const { P, niv, sel, filtre } = S();
+    const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : S().P;
     const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
     const h = [];
     h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern></defs>`);
@@ -178,18 +178,18 @@ export function plan2D(hote, app) {
     /* sélection */
     const s = sel && M.parId(P, sel);
     if (s && s.niveau === niv) {
-      const f = M.TYPES[s.type].forme, o = "#EC8224";
+      const f = M.TYPES[s.type].forme, o = "#EC8224", mod = app.modifiable(s);
       if (s.geo.via) {
         const L = M.ligneEscalier(s);
         h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${o}" stroke-width="${s.geo.larg * k + 4}" stroke-opacity=".35" stroke-linejoin="round"/>`);
-        L.forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+        L.forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
       } else if (s.geo.a) {
         h.push(`<path d="M${pt(s.geo.a)}L${pt(s.geo.b)}" stroke="${o}" stroke-width="${Math.max(4, (s.geo.ep || s.geo.larg || 0.1) * k + 4)}" stroke-opacity=".35" stroke-linecap="round"/>`);
-        [s.geo.a, s.geo.b].forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+        [s.geo.a, s.geo.b].forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
         h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
       } else if (s.geo.pts) {
         h.push(`<polygon points="${s.geo.pts.map(pt).join(" ")}" fill="${o}" fill-opacity=".12" stroke="${o}" stroke-width="3"/>`);
-        s.geo.pts.forEach(q => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
+        s.geo.pts.forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
       } else if (f === "ouverture") {
         const p = M.posOuverture(P, s);
         if (p) { h.push(`<path d="M${pt(p.a)}L${pt(p.b)}" stroke="${o}" stroke-width="${p.mur.geo.ep * k + 8}" stroke-opacity=".45"/>`); h.push(cote(p.a, p.b, 16 + (p.mur.geo.ep * k) / 2)); }
@@ -311,7 +311,7 @@ export function plan2D(hote, app) {
     }
     if (outil.nom === "choisir") {
       const h = sousLeDoigt(p);
-      if (h && S().sel === h.el.id) {
+      if (h && S().sel === h.el.id && app.modifiable(h.el)) {
         geste.type = "bouger"; geste.el = h.el; geste.poignee = h.poignee;
         preparerDeplacement(geste);
       } else { geste.type = "pan"; geste.hit = h; geste.ox0 = vue.ox; geste.oy0 = vue.oy; }

@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612081300";
-import { plan2D } from "./plan2d.js?v=202612081300";
-import { vue3D } from "./vue3d.js?v=202612081300";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081300";
-import { lireMaisons } from "../../js/stockage.js?v=202612081300";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081300";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081300";
+import * as M from "./modele.js?v=202612081430";
+import { plan2D } from "./plan2d.js?v=202612081430";
+import { vue3D } from "./vue3d.js?v=202612081430";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081430";
+import { lireMaisons } from "../../js/stockage.js?v=202612081430";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081430";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081430";
 
-const V = "202612081300";
+const V = "202612081430";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -54,7 +54,16 @@ const app = {
   etat,
   urlFond: niv => { const F = etat.P && etat.P.fonds[niv]; return F && urls.get(F.photo); },
   noter: () => hist.noter(etat.P),
-  modifier(fn) { hist.noter(etat.P); fn(etat.P); app.enregistrer(); },
+  modifier(fn) {
+    hist.noter(etat.P);
+    const avant = new Set(etat.P.elements.map(e => e.id));
+    fn(etat.P);
+    /* ce qui vient d'être créé : en mode Ma maison, c'est la maison telle qu'elle est ; en mode Travaux, c'est un travail */
+    etat.P.elements.forEach(e => { if (avant.has(e.id)) return; if (etat.mode === "maison") { e.statut = "existant"; delete e.travaux; } else e.travaux = true; });
+    app.enregistrer();
+  },
+  /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
+  modifiable: el => etat.mode === "maison" || !!el.travaux,
   enregistrer() {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => ecrireProjet(etat.P), 250);
@@ -174,8 +183,10 @@ function ouvrir(id) {
   if (!P) { location.hash = "#/"; return; }
   if (etat.P && etat.P.id === id && plan) return;
   fermerEditeur();
-  Object.assign(etat, { P, niv: (P.niveaux.find(n => n.e === 0) || P.niveaux[0]).id, sel: null, filtre: null, vue: "plan", feuille: null, aide: null });
+  Object.assign(etat, { P, mode: M.modeDe(P), niv: (P.niveaux.find(n => n.e === 0) || P.niveaux[0]).id, sel: null, filtre: null, vue: "plan", feuille: null, aide: null });
   hist.vider();
+  /* un élément « À créer » n'existe pas encore : c'est un travail (plans faits avant les deux modes) */
+  P.elements.forEach(e => { if (e.statut === "a_creer" && e.travaux === undefined) e.travaux = true; });
   racine.innerHTML = `
   <div class="ed">
     <header class="ed-top" id="ed-top"></header>
@@ -225,14 +236,21 @@ function rendreChrome() {
     <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
   const niveaux = M.niveauxTries(P).reverse();
+  const tr = etat.mode === "travaux";
   $("#ed-barre").innerHTML = `
+    <div class="seg mode">${[["maison", "🏠 Ma maison"], ["travaux", "🔨 Travaux"]].map(([k, t]) => `<button class="${etat.mode === k ? "on" : ""}" data-action="mode" data-m="${k}">${t}</button>`).join("")}</div>
     <div class="seg">${[["plan", "Plan"], ["3d", "3D"], ["visite", "Visite"]].map(([k, t]) => `<button class="${vue === k ? "on" : ""}" data-action="vue" data-v="${k}">${t}</button>`).join("")}</div>
-    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button><span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span></div>`;
+    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
+  const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
   $("#ed-outils").innerHTML = vue === "plan"
-    ? bouton("outil", "👆", "Choisir", o === "choisir", 'data-o="choisir"') + bouton("outil", "✏️", "Murs", o === "mur" && (plan.outil.statut || "existant") === "existant", 'data-o="mur"') + bouton("outil", "⬚", "Pièce", o === "piece", 'data-o="piece"') + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"') + bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"') + bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"')
-    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false)) + bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"');
+    ? bouton("outil", "👆", "Choisir", o === "choisir", 'data-o="choisir"')
+      + (tr ? bouton("outil", "🧱", "Mur à créer", o === "mur", 'data-o="mur-creer"')
+        : bouton("outil", "✏️", "Murs", o === "mur", 'data-o="mur"') + bouton("outil", "⬚", "Pièce", o === "piece", 'data-o="piece"'))
+      + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"')
+      + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
+    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false)) + liste;
   $("#ed-visite").innerHTML = vue === "visite" ? `<div class="pad"><button data-action="tourner" data-a="1" aria-label="Tourner à gauche">↺</button><button data-action="avancer" data-k="1" aria-label="Avancer">▲</button><button data-action="avancer" data-k="-1" aria-label="Reculer">▼</button><button data-action="tourner" data-a="-1" aria-label="Tourner à droite">↻</button></div><p class="pad-t">Glisse pour regarder · touche le sol pour y aller</p>` : "";
   rendreAide();
   rendrePanneau();
@@ -255,6 +273,7 @@ function rendreAide() {
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirMur") t = `<p>${o.action === "couper" ? "<b>Couper</b> — touche le mur à l'endroit où il faut le couper." : `Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.`}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
+  else if (etat.vue === "plan" && etat.mode === "travaux" && !M.duNiveau(etat.P, etat.niv).length) t = `<p>Dessine d'abord ta maison dans <b>🏠 Ma maison</b>, puis reviens ici pour dire ce qu'il faut faire.</p>`;
   else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : touche 🖼️ Photo pour faire lire ton plan automatiquement (photo ou PDF), ou trace les murs toi-même (✏️).</p>`;
   h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
 }
@@ -275,21 +294,24 @@ function rendrePanneau() {
   const titre = f === "piece" ? `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">` : `<b>${esc(M.nomType(el))}</b>`;
   const metiers = M.metiersDe(el).map(m => M.metier(m)).map(m => `<span class="tag">${m.ico} ${esc(m.nom)}</span>`).join("");
   let corps = "";
-  if (f === "mur" || f === "piece" || f === "escalier") corps += `<p class="mu petit astuce">👆 <span>${f === "piece" ? "Glisse la pièce pour la déplacer, ou ses ronds pour changer sa forme." : f === "escalier" ? "Glisse l'escalier pour le déplacer, ou ses ronds pour l'allonger." : "Glisse le mur pour le déplacer, ou ses ronds pour l'allonger."}</span></p>`;
+  const tr = etat.mode === "travaux", mod = app.modifiable(el);
+  if (tr && !mod) corps += `<p class="mu petit astuce">🏠 <span>Fait partie de la maison : choisis ce qu'il faut faire. Pour changer sa forme ou sa place, passe dans « Ma maison ».</span></p>`;
+  else if (f === "mur" || f === "piece" || f === "escalier") corps += `<p class="mu petit astuce">👆 <span>${f === "piece" ? "Glisse la pièce pour la déplacer, ou ses ronds pour changer sa forme." : f === "escalier" ? "Glisse l'escalier pour le déplacer, ou ses ronds pour l'allonger." : "Glisse le mur pour le déplacer, ou ses ronds pour l'allonger."}</span></p>`;
   else if (f !== "ouverture") corps += `<p class="mu petit astuce">👆 <span>Glisse-le pour le déplacer.</span></p>`;
   else corps += `<p class="mu petit astuce">👆 <span>Glisse-la le long du mur pour la déplacer.</span></p>`;
-  if (f !== "piece") corps += `<div class="sts">${M.STATUTS.map(s => puceStatut(s, el.statut === s.id, "statut")).join("")}</div>`;
+  if (tr && f !== "piece") corps += `<div class="sts">${M.STATUTS.map(s => puceStatut(s, el.statut === s.id, "statut")).join("")}</div>`;
   if (f === "mur") {
-    corps += `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
-    ["A", "B"].forEach(k => {
+    if (mod) corps += `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
+    if (tr) ["A", "B"].forEach(k => {
       const F = el.faces[k] || { statut: "existant" }, z = M.zoneFace(P, el, k), partiel = ["t0", "t1", "h0", "h1"].some(x => F[x] !== undefined && F[x] !== "");
       corps += `<div class="face"><div class="face-t"><span><b>Face ${k}</b> · <span>${esc(M.coteFace(P, el, k))}</span></span><span>${nb(M.surfaceFace(P, el, k))} m²</span></div>
         <div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div>
         <details ${partiel ? "open" : ""}><summary>Seulement une partie de la face</summary><div class="champs">${champ("De", `f${k}-t0`, nb(z.t0), "m")}${champ("À", `f${k}-t1`, nb(z.t1), "m")}${champ("Hauteur de", `f${k}-h0`, nb(z.z0), "m")}${champ("à", `f${k}-h1`, nb(z.z1), "m")}</div><small class="mu">Mesures depuis le bout ${k === "A" ? "de départ" : "de départ"} du mur et depuis le sol. Portes et fenêtres déduites.</small></details></div>`;
     });
   } else if (f === "ouverture") {
-    corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
-  } else if (f === "velux") corps += `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`;
+    if (mod) corps += `<div class="champs"><label class="champ"><span>Type</span><select data-champ="type">${["porte", "porte_entree", "porte_garage", "fenetre", "porte_fenetre"].map(t => `<option value="${t}" ${el.type === t ? "selected" : ""}>${esc(M.TYPES[t].nom)}</option>`).join("")}</select></label>${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Hauteur", "oh", Math.round(el.geo.h * 100), "cm")}${champ("Allège", "b", Math.round(el.geo.b * 100), "cm")}</div>`;
+  } else if (f === "velux") { if (mod) corps += `<div class="champs">${champ("Largeur", "l", Math.round(el.geo.l * 100), "cm")}${champ("Longueur", "p", Math.round(el.geo.p * 100), "cm")}</div>`; }
+  else if (f === "escalier" && !mod) corps += `<p class="mu"><span>Largeur</span> : <b>${Math.round(el.geo.larg * 100)} cm</b></p>`;
   else if (f === "escalier") {
     const nv = (el.geo.via || []).length;
     corps += `<div class="champs">${champ("Largeur", "larg", Math.round(el.geo.larg * 100), "cm")}${nv ? `<p class="mu"><span>Longueur</span> : <b>${nb(M.longueurLigne(M.ligneEscalier(el)))} m</b></p>` : champ("Longueur", "longueur", nb(M.dist(el.geo.a, el.geo.b)), "m")}</div>`;
@@ -298,13 +320,13 @@ function rendrePanneau() {
   }
   else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
   else if (f === "piece") {
-    if (el.aVerifier) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
+    if (el.aVerifier && mod) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
     corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span> · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span></p>`;
-    [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
+    if (tr) [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
   const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
-  corps += `<div class="actions">${f === "mur" ? `<button data-action="couper">✂️ Couper</button>` : ""}${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
-  corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
+  if (mod) corps += `<div class="actions">${f === "mur" ? `<button data-action="couper">✂️ Couper</button>` : ""}${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
+  if (tr) corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
   corps += `<div class="photos">${(el.photos || []).map(id => `<span class="ph"><img data-photo="${esc(id)}" alt="Photo"><button data-action="suppr-photo" data-id="${esc(id)}" aria-label="Retirer la photo">✕</button></span>`).join("")}<label class="ph-aj">📷<small>Photo</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label><label class="ph-aj">🖼️<small>Galerie</small><input type="file" accept="image/*" multiple data-photo-el hidden></label></div>`;
   h.innerHTML = `<div class="pn-t" data-action="reduire"><span class="pn-ico">${T.ico}</span>${titre}${pc ? `<small class="mu">${esc(pc.nom)}</small>` : ""}<span class="pn-tags">${metiers}</span><button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button></div><div class="pn-c">${corps}</div>`;
   h.querySelectorAll("img[data-photo]").forEach(i => urlPhoto(i.dataset.photo).then(u => { i.src = u; }));
@@ -314,8 +336,9 @@ function rendrePanneau() {
 function feuille(k) {
   const P = etat.P, ferme = `<button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button>`;
   if (k === "biblio") {
-    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre);
-    return `<div class="pn-t"><b>Ajouter</b><small class="mu">par corps de métier</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}<p class="mu petit">Un élément ajouté est « À créer » ; les compteurs, le tableau et la chaudière sont « Existant ». Tu peux changer ensuite.</p></div>`;
+    const tr = etat.mode === "travaux";
+    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k)) })).filter(g => g.items.length);
+    return `<div class="pn-t"><b>${tr ? "Ajouter un travail" : "Ajouter à la maison"}</b><small class="mu">par corps de métier</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}${tr ? `<p class="mu petit">Un élément ajouté ici est un travail « À créer ». Tu peux changer son statut ensuite.</p>` : `<p class="mu petit">Ce que tu ajoutes ici fait partie de la maison telle qu'elle est aujourd'hui.</p>`}</div>`;
   }
   if (k === "fond") {
     const F = P.fonds[etat.niv];
@@ -465,7 +488,17 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "filtre") { etat.filtre = b.dataset.m || null; redessiner(); rendreChrome(); return; }
-  if (a === "outil") { outil(b.dataset.o); return; }
+  if (a === "outil") { if (b.dataset.o === "mur-creer") outil("mur", { statut: "a_creer", ep: 0.1 }); else outil(b.dataset.o); return; }
+  if (a === "mode") {
+    if (etat.mode === b.dataset.m) return;
+    etat.mode = b.dataset.m; etat.P.mode = etat.mode; ecrireProjet(etat.P);
+    etat.sel = null; etat.filtre = null; etat.lecture = null;
+    if (["fond", "liste", "lecture", "biblio"].includes(etat.feuille)) etat.feuille = null;
+    if (plan) plan.choisirOutil("choisir");
+    redessiner(); rendreChrome();
+    info(etat.mode === "maison" ? "Ma maison : dessine et modifie la maison telle qu'elle est." : "Travaux : touche un élément pour dire ce qu'il faut faire, et pour quel artisan.");
+    return;
+  }
   if (a === "terminer") { plan.terminer(); return; }
   if (a === "annuler-point") { annuler(); rendreAide(); return; }
   if (a === "lg-dir") {
@@ -590,7 +623,7 @@ document.addEventListener("change", async e => {
 /* Entrée dans le champ « longueur du prochain mur » = mur vers la droite si une seule direction a du sens */
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "lg-suiv") { e.preventDefault(); info("Choisis la direction : → ↑ ← ↓"); }
-  if ((e.key === "Delete" || e.key === "Backspace") && etat.sel && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { app.modifier(Q => M.supprimer(Q, etat.sel)); etat.sel = null; rendreChrome(); redessiner(); }
+  if ((e.key === "Delete" || e.key === "Backspace") && etat.sel && app.modifiable(M.parId(etat.P, etat.sel) || {}) && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { app.modifier(Q => M.supprimer(Q, etat.sel)); etat.sel = null; rendreChrome(); redessiner(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); e.shiftKey ? retablir() : annuler(); }
 });
 document.addEventListener("input", e => {

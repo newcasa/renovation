@@ -108,3 +108,19 @@ test("escalier lu avec 2 quarts tournants : les coudes sont gardés", () => {
   M.retirerTournant(s);
   assert.equal(s.geo.via, undefined);
 });
+
+test("mode Ma maison : la maison seule, sans les travaux", () => {
+  const P = M.nouveauProjet("t"), n = P.niveaux[0].id;
+  const m = M.creer("mur", n, { a: [0, 0], b: [4, 0], ep: 0.2 }, "a_supprimer");
+  m.faces.A = { statut: "a_refaire" };
+  const neuf = M.creer("mur", n, { a: [0, 2], b: [4, 2], ep: 0.1 }, "a_creer"); neuf.travaux = true;
+  const f = M.creer("fenetre", n, { mur: neuf.id, t: 1 }); f.travaux = true;
+  P.elements.push(m, neuf, f);
+  const Q = M.vueMaison(P);
+  assert.equal(Q.elements.length, 1);
+  assert.equal(Q.elements[0].statut, "existant");
+  assert.deepEqual(Q.elements[0].faces, {});
+  assert.equal(P.elements.length, 3); // le projet n'est pas touché
+  assert.equal(M.modeDe(P), "travaux");
+  assert.equal(M.modeDe(M.nouveauProjet("x")), "maison");
+});
