@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091030";
-import { plan2D } from "./plan2d.js?v=202612091030";
-import { vue3D } from "./vue3d.js?v=202612091030";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091030";
-import { lireMaisons } from "../../js/stockage.js?v=202612091030";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091030";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091030";
+import * as M from "./modele.js?v=202612091100";
+import { plan2D } from "./plan2d.js?v=202612091100";
+import { vue3D } from "./vue3d.js?v=202612091100";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091100";
+import { lireMaisons } from "../../js/stockage.js?v=202612091100";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091100";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091100";
 
-const V = "202612091030";
+const V = "202612091100";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -276,7 +276,7 @@ function rendreChrome() {
       + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"')
       + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
     : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + liste;
-  $("#ed-visite").innerHTML = vue === "visite" ? `<div class="pad"><button data-action="tourner" data-a="1" aria-label="Tourner à gauche">↺</button><button data-action="avancer" data-k="1" aria-label="Avancer">▲</button><button data-action="avancer" data-k="-1" aria-label="Reculer">▼</button><button data-action="tourner" data-a="-1" aria-label="Tourner à droite">↻</button></div><p class="pad-t">${etat.traceV ? "Glisse pour regarder · ▲ ▼ pour avancer" : "Glisse pour regarder · touche le sol pour y aller"}</p>` : "";
+  $("#ed-visite").innerHTML = vue === "visite" ? `<div class="joy" aria-label="Joystick : avancer, reculer, aller sur le côté"><div class="joy-b"></div></div><p class="pad-t">${etat.traceV ? "Joystick : bouger · glisser l'écran : regarder" : "Joystick : bouger · glisser l'écran : regarder · toucher le sol : y aller"}</p>` : "";
   rendreAide();
   rendrePanneau();
 }
@@ -289,7 +289,7 @@ function rendreAide() {
   let t = "";
   if (etat.vue === "visite" && etat.traceV) {
     const L = etat.traceV.pts;
-    t = `<p><b>${etat.mode === "travaux" ? "Mur à créer" : "Cloison"}</b> — ${L.length ? "touche le sol au coin suivant : le mur se trace depuis le dernier point (piquet orange)." : "touche le sol là où la cloison commence."} <span class="mu">Glisse pour regarder, ▲ ▼ pour avancer.</span></p>
+    t = `<p><b>${etat.mode === "travaux" ? "Mur à créer" : "Cloison"}</b> — ${L.length ? "touche le sol au coin suivant : le mur se trace depuis le dernier point (piquet orange)." : "touche le sol là où la cloison commence."} <span class="mu">Joystick pour bouger, glisse l'écran pour regarder.</span></p>
       <div class="aide-l">${L.length ? `<button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}<select id="ep-mur-v" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3].map(v => `<option value="${v}" ${Math.abs(etat.traceV.ep - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select><button class="btn-1 petit" data-action="cloison-v">Terminer</button></div>`;
     h.innerHTML = `<div class="aide">${t}</div>`;
     return;
@@ -539,6 +539,45 @@ function demanderOk(titre, texte) {
   document.body.appendChild(d);
   d.querySelector("button").onclick = () => d.remove();
 }
+
+/* ---------- joystick de la visite : haut = avancer, bas = reculer, côtés = pas de côté ---------- */
+let joy = null;
+document.addEventListener("pointerdown", e => {
+  const j = e.target.closest(".joy");
+  if (!j || !v3d) return;
+  e.preventDefault();
+  j.setPointerCapture(e.pointerId);
+  const r = j.getBoundingClientRect();
+  joy = { id: e.pointerId, el: j, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 2 - 8, dx: 0, dy: 0, t: performance.now() };
+  bougerJoy(e);
+  const pas = t => {
+    if (!joy) return;
+    const dt = Math.min(0.05, (t - joy.t) / 1000); joy.t = t;
+    const n = Math.hypot(joy.dx, joy.dy);
+    if (n > 0.12) { const v = 1.8 * Math.min(1, n) * dt; v3d.bouger(-joy.dy * v, joy.dx * v); }
+    joy.raf = requestAnimationFrame(pas);
+  };
+  joy.raf = requestAnimationFrame(pas);
+});
+function bougerJoy(e) {
+  if (!joy || e.pointerId !== joy.id) return;
+  let dx = (e.clientX - joy.cx) / joy.R, dy = (e.clientY - joy.cy) / joy.R;
+  const n = Math.hypot(dx, dy);
+  if (n > 1) { dx /= n; dy /= n; }
+  joy.dx = dx; joy.dy = dy;
+  const b = joy.el.querySelector(".joy-b");
+  if (b) b.style.transform = `translate(${dx * joy.R}px, ${dy * joy.R}px)`;
+}
+document.addEventListener("pointermove", bougerJoy);
+const finJoy = e => {
+  if (!joy || e.pointerId !== joy.id) return;
+  cancelAnimationFrame(joy.raf);
+  const b = joy.el.querySelector(".joy-b");
+  if (b) b.style.transform = "";
+  joy = null;
+};
+document.addEventListener("pointerup", finJoy);
+document.addEventListener("pointercancel", finJoy);
 
 /* ---------- actions ---------- */
 /* aimant de la visite (en mètres) : coins des murs, angle droit avec le mur précédent, longueur ronde, sur un mur proche */

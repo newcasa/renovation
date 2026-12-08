@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612091030";
+import * as M from "./modele.js?v=202612091100";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -438,6 +438,13 @@ export function vue3D(T, canvas, app) {
     set tous(v) { tous = !!v; construire(); },
     avancer(k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; aller({ x: vis.pos[0] + f[0] * k, z: vis.pos[2] + f[1] * k }); },
     tourner(a) { vis.yaw += a; demander(); },
+    /* joystick : av > 0 avance, lat > 0 va à droite (en mètres) */
+    bouger(av, lat) {
+      if (mode !== "visite") return;
+      const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], d = [Math.cos(vis.yaw), -Math.sin(vis.yaw)];
+      vis.pos = [vis.pos[0] + f[0] * av + d[0] * lat, 1.6, vis.pos[2] + f[1] * av + d[1] * lat];
+      demander();
+    },
     entrer,
     detruire() { window.removeEventListener("keydown", clavier); ro.disconnect(); vider(); renderer.dispose(); },
   };
