@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612090930";
-import { plan2D } from "./plan2d.js?v=202612090930";
-import { vue3D } from "./vue3d.js?v=202612090930";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612090930";
-import { lireMaisons } from "../../js/stockage.js?v=202612090930";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612090930";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612090930";
+import * as M from "./modele.js?v=202612091030";
+import { plan2D } from "./plan2d.js?v=202612091030";
+import { vue3D } from "./vue3d.js?v=202612091030";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091030";
+import { lireMaisons } from "../../js/stockage.js?v=202612091030";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091030";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091030";
 
-const V = "202612090930";
+const V = "202612091030";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -71,6 +71,18 @@ const app = {
     /* ce qui vient d'être créé : en mode Ma maison, c'est la maison telle qu'elle est ; en mode Travaux, c'est un travail */
     etat.P.elements.forEach(e => { if (avant.has(e.id)) return; if (etat.mode === "maison") { e.statut = "existant"; delete e.travaux; } else e.travaux = true; });
     app.enregistrer();
+  },
+  /* cloison tracée dans la visite : chaque point touché au sol ajoute un mur depuis le point précédent */
+  pointVisite(p) {
+    const T = etat.traceV;
+    if (!T) return;
+    const prec = T.pts[T.pts.length - 1], q = aimanterVisite(p, prec);
+    if (prec && M.dist(prec, q) < 0.1) { info("Point trop près du précédent."); return; }
+    T.pts.push(q);
+    if (prec) app.modifier(P => P.elements.push(M.creer("mur", etat.niv, { a: prec, b: q, ep: T.ep }, etat.mode === "travaux" ? "a_creer" : "existant")));
+    else v3d && v3d.construire();
+    rendreAide();
+    if (prec) info(`Mur de ${nb(M.dist(prec, q))} m`);
   },
   /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
   modifiable: el => etat.mode === "maison" || !!el.travaux,
@@ -224,6 +236,7 @@ function redessiner() {
   else v3d && v3d.construire();
 }
 async function changerVue(v) {
+  if (v !== "visite") etat.traceV = null;
   if (v !== "plan" && plan && plan.outil.nom !== "choisir") { plan.choisirOutil("choisir"); etat.aide = null; }
   etat.vue = v;
   $("#hote-plan").hidden = v !== "plan";
@@ -262,8 +275,8 @@ function rendreChrome() {
         : bouton("outil", "✏️", "Murs", o === "mur", 'data-o="mur"') + bouton("outil", "⬚", "Pièce", o === "piece", 'data-o="piece"'))
       + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"')
       + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
-    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false)) + liste;
-  $("#ed-visite").innerHTML = vue === "visite" ? `<div class="pad"><button data-action="tourner" data-a="1" aria-label="Tourner à gauche">↺</button><button data-action="avancer" data-k="1" aria-label="Avancer">▲</button><button data-action="avancer" data-k="-1" aria-label="Reculer">▼</button><button data-action="tourner" data-a="-1" aria-label="Tourner à droite">↻</button></div><p class="pad-t">Glisse pour regarder · touche le sol pour y aller</p>` : "";
+    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + liste;
+  $("#ed-visite").innerHTML = vue === "visite" ? `<div class="pad"><button data-action="tourner" data-a="1" aria-label="Tourner à gauche">↺</button><button data-action="avancer" data-k="1" aria-label="Avancer">▲</button><button data-action="avancer" data-k="-1" aria-label="Reculer">▼</button><button data-action="tourner" data-a="-1" aria-label="Tourner à droite">↻</button></div><p class="pad-t">${etat.traceV ? "Glisse pour regarder · ▲ ▼ pour avancer" : "Glisse pour regarder · touche le sol pour y aller"}</p>` : "";
   rendreAide();
   rendrePanneau();
 }
@@ -274,6 +287,13 @@ function rendreAide() {
   const o = plan && etat.vue === "plan" ? plan.outil : { nom: "choisir" }, n = o.nom;
   const fin = `<button class="btn-1 petit" data-action="terminer">Terminer</button>`;
   let t = "";
+  if (etat.vue === "visite" && etat.traceV) {
+    const L = etat.traceV.pts;
+    t = `<p><b>${etat.mode === "travaux" ? "Mur à créer" : "Cloison"}</b> — ${L.length ? "touche le sol au coin suivant : le mur se trace depuis le dernier point (piquet orange)." : "touche le sol là où la cloison commence."} <span class="mu">Glisse pour regarder, ▲ ▼ pour avancer.</span></p>
+      <div class="aide-l">${L.length ? `<button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}<select id="ep-mur-v" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3].map(v => `<option value="${v}" ${Math.abs(etat.traceV.ep - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select><button class="btn-1 petit" data-action="cloison-v">Terminer</button></div>`;
+    h.innerHTML = `<div class="aide">${t}</div>`;
+    return;
+  }
   if (n === "mur") {
     const dp = plan.dernierPoint;
     t = `<p>${o.statut === "a_creer" ? "<b>Mur à créer</b> — " : ""}${dp ? "Touche et glisse jusqu'au coin suivant. Le mur part du dernier point." : "Touche et glisse d'un coin à l'autre pour tracer un mur."} <span id="aide-lg" class="lg"></span></p>
@@ -521,7 +541,31 @@ function demanderOk(titre, texte) {
 }
 
 /* ---------- actions ---------- */
+/* aimant de la visite (en mètres) : coins des murs, angle droit avec le mur précédent, longueur ronde, sur un mur proche */
+function aimanterVisite(p, depuis) {
+  const P = etat.P, coins = [];
+  M.duNiveau(P, etat.niv).forEach(e => { if (e.type === "mur") coins.push(e.geo.a, e.geo.b); });
+  if (etat.traceV) coins.push(...etat.traceV.pts);
+  let best = null;
+  coins.forEach(c => { const d = M.dist(p, c); if (d < 0.3 && (!best || d < best.d)) best = { d, c }; });
+  if (best) return [...best.c];
+  let q = [...p];
+  if (depuis) {
+    const dx = q[0] - depuis[0], dy = q[1] - depuis[1], ang = Math.abs((Math.atan2(dy, dx) * 180) / Math.PI) % 90;
+    if (ang < 10 || ang > 80) { if (Math.abs(dx) > Math.abs(dy)) q[1] = depuis[1]; else q[0] = depuis[0]; }
+    const L = M.dist(depuis, q), Lr = Math.round(L * 20) / 20;
+    if (L > 0.01) q = [depuis[0] + ((q[0] - depuis[0]) * Lr) / L, depuis[1] + ((q[1] - depuis[1]) * Lr) / L];
+  }
+  const mp = M.murProche(P, etat.niv, q, 0.2);
+  if (mp) q = mp.r.q;
+  return q.map(M.r2);
+}
 function annuler() {
+  if (etat.vue === "visite" && etat.traceV && etat.traceV.pts.length) {
+    const avecMur = etat.traceV.pts.length >= 2;
+    etat.traceV.pts.pop();
+    if (!avecMur) { rendreAide(); v3d && v3d.construire(); return; }
+  }
   if (plan && etat.vue === "plan" && plan.annulerTrace() === "fait") { rendreAide(); rendreChrome(); return; }
   const r = hist.annuler(etat.P); if (r) { etat.P = r; if (etat.sel && !M.parId(r, etat.sel)) etat.sel = null; ecrireProjet(r); redessiner(); rendreChrome(); } }
 function retablir() { const r = hist.retablir(etat.P); if (r) { etat.P = r; ecrireProjet(r); redessiner(); rendreChrome(); } }
@@ -577,6 +621,11 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "terminer") { plan.terminer(); return; }
+  if (a === "cloison-v") {
+    if (etat.traceV) { const n = Math.max(0, etat.traceV.pts.length - 1); etat.traceV = null; if (n) info(`${n} mur${n > 1 ? "s" : ""} tracé${n > 1 ? "s" : ""}.`); }
+    else { etat.traceV = { pts: [], ep: 0.1 }; etat.sel = null; }
+    v3d && v3d.construire(); rendreChrome(); return;
+  }
   if (a === "annuler-point") { annuler(); rendreAide(); return; }
   if (a === "lg-dir") {
     const L = parseFloat(($("#lg-suiv") || {}).value?.replace(",", "."));
@@ -711,7 +760,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("input", e => {
   if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value;
 });
-document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; });
+document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; if (e.target.id === "ep-mur-v" && etat.traceV) etat.traceV.ep = +e.target.value; });
 /* appui long : pas de menu ni de recherche sur le téléphone */
 document.addEventListener("contextmenu", e => { if (e.target.closest(".ed-scene")) e.preventDefault(); });
 

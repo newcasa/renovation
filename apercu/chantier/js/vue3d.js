@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612090930";
+import * as M from "./modele.js?v=202612091030";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -285,6 +285,12 @@ export function vue3D(T, canvas, app) {
         icones.push(plan(el.id, p, taille, taille, texIcone(M.TYPES[el.type].ico, coul, el.statut === "a_supprimer"), 5, { devant: mode === "orbite" }));
       }
     });
+    /* les points de la cloison en cours : des piquets orange, et un trait au sol entre eux */
+    if (mode === "visite" && app.etat.traceV && app.etat.traceV.pts.length) {
+      const S = sac(), L = app.etat.traceV.pts;
+      L.forEach((q, i) => { const k = i === L.length - 1 ? 0.07 : 0.045; boite(S, [q[0] - k, q[1]], [1, 0], 0, 2 * k, -k, k, 0, i === L.length - 1 ? 1.4 : 1, ORANGE, ORANGE, ORANGE, false); });
+      ajouterSac(S, null, { niveau: niv });
+    }
     if (!isFinite(mini[0])) { mini[0] = 0; mini[1] = 0; mini[2] = 10; mini[3] = 8; }
     cadrage = mini;
     demander();
@@ -383,6 +389,14 @@ export function vue3D(T, canvas, app) {
   function toucher(cx, cy) {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), cam);
+    /* tracé d'une cloison en visite : le point touché au sol (plan y = 0 de la visite) */
+    if (mode === "visite" && app.etat.traceV) {
+      const o = ray.ray.origin, d = ray.ray.direction;
+      if (d.y > -0.02) { app.info("Touche le sol, pas le mur ni le plafond."); return; }
+      const t = -o.y / d.y;
+      app.pointVisite([o.x + d.x * t, -(o.z + d.z * t)]);
+      return;
+    }
     const hits = ray.intersectObjects(objets.filter(o => o.isMesh && o.userData && (o.userData.id || o.userData.sol)), false);
     const icone = hits.find(h => icones.includes(h.object));
     const h = icone || hits[0];
