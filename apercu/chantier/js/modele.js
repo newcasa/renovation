@@ -461,8 +461,18 @@ export function remplirNiveau(P, N, { contour = [], pieces = [], ouverts = [], a
   if (contour.length >= 3) bord(contour, true);
   polys.forEach(p => bord(p.pts, false));
   const ouv = (ouverts || []).filter(s => s && s.length === 4).map(s => s.map(Number));
-  fusionnerSegments(segs, ouv).forEach(s => P.elements.push(creer("mur", N.id, { a: s.a.map(r2), b: s.b.map(r2), ep: s.ext ? 0.3 : 0.1 }, "existant")));
+  fusionnerSegments(segs, ouv).forEach(s => {
+    if (!s.ext || contour.length < 3) { P.elements.push(creer("mur", N.id, { a: s.a.map(r2), b: s.b.map(r2), ep: s.ext ? 0.3 : 0.1 }, "existant")); return; }
+    /* mur extérieur : sa face extérieure suit le contour, le mur est dedans */
+    const L = dist(s.a, s.b) || 1, nx = -(s.b[1] - s.a[1]) / L, ny = (s.b[0] - s.a[0]) / L, m = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
+    const k = dedans([m[0] + nx * 0.05, m[1] + ny * 0.05], contour) ? 0.15 : -0.15;
+    const el = creer("mur", N.id, { a: [r2(s.a[0] + nx * k), r2(s.a[1] + ny * k)], b: [r2(s.b[0] + nx * k), r2(s.b[1] + ny * k)], ep: 0.3 }, "existant");
+    el.exterieur = true;
+    P.elements.push(el);
+  });
   (ajoutes || []).filter(s => s && s.length >= 4).forEach(s => P.elements.push(creer("mur", N.id, { a: [r2(+s[0]), r2(+s[1])], b: [r2(+s[2]), r2(+s[3])], ep: +s[5] >= 0.02 ? +s[5] : 0.1 }, "existant")));
+  /* deux pièces côte à côte : une seule cloison au lieu de deux murs */
+  fusionnerMursDoubles(P, N.id, { seul: "*" });
   (ouvertures || []).forEach(o => {
     const type = { porte: "porte", porte_entree: "porte_entree", porte_garage: "porte_garage", fenetre: "fenetre", porte_fenetre: "porte_fenetre" }[o.t] || "porte";
     if (!isFinite(+o.x) || !isFinite(+o.y)) return;
@@ -571,6 +581,102 @@ export function calerFond(contour, contourPhoto) {
 }
 
 /* regroupe les segments par droite porteuse, fait l'union des intervalles, enlève les parties ouvertes */
+/* ---------- murs doubles → une seule cloison ----------
+   Deux pièces côte à côte donnent deux murs parallèles très proches (chacun suit le bord de sa pièce).
+   Là où ils se font face, on les remplace par un seul mur qui garde toute l'épaisseur (d'une face extérieure à l'autre).
+   Les bouts qui ne se font pas face restent comme avant ; les portes et fenêtres passent sur le bon morceau. */
+function paireDouble(w1, w2, max, pieces = []) {
+  const L1 = longueur(w1), L2 = longueur(w2);
+  if (L1 < 0.2 || L2 < 0.2) return null;
+  const u = [(w1.geo.b[0] - w1.geo.a[0]) / L1, (w1.geo.b[1] - w1.geo.a[1]) / L1], n = [-u[1], u[0]];
+  const off = q => (q[0] - w1.geo.a[0]) * n[0] + (q[1] - w1.geo.a[1]) * n[1], tt = q => (q[0] - w1.geo.a[0]) * u[0] + (q[1] - w1.geo.a[1]) * u[1];
+  const oa = off(w2.geo.a), ob = off(w2.geo.b);
+  if (Math.abs(oa - ob) > 0.04) return null; // pas parallèles
+  const so = (oa + ob) / 2;
+  if (Math.abs(so) > max) return null;
+  const ta = tt(w2.geo.a), tb = tt(w2.geo.b), t20 = Math.min(ta, tb), t21 = Math.max(ta, tb);
+  const o0 = Math.max(0, t20), o1 = Math.min(L1, t21);
+  if (o1 - o0 < 0.25) return null; // ils ne se font pas face
+  /* une pièce entre les deux (un placard, un couloir étroit…) : ce ne sont pas deux faces d'une même cloison */
+  if (Math.abs(so) > 0.15) for (const f of [0.25, 0.5, 0.75]) { const t = o0 + (o1 - o0) * f, m = [w1.geo.a[0] + u[0] * t + n[0] * so / 2, w1.geo.a[1] + u[1] * t + n[1] * so / 2]; if (pieces.some(pc => dedans(m, pc.geo.pts))) return null; }
+  return { u, n, so, o0, o1, L1, ta, tb };
+}
+export function mursDoubles(P, nid, max = 0.45) {
+  const M_ = duNiveau(P, nid).filter(e => e.type === "mur"), pcs = duNiveau(P, nid).filter(e => e.type === "piece" && e.geo.pts), L = [];
+  for (let i = 0; i < M_.length; i++) for (let j = i + 1; j < M_.length; j++) if (paireDouble(M_[i], M_[j], M_[i].exterieur || M_[j].exterieur ? Math.max(max, 0.75) : max, pcs)) L.push([M_[i].id, M_[j].id]);
+  return L;
+}
+export function fusionnerMursDoubles(P, nid, { max = 0.45, seul = null } = {}) {
+  let n = 0;
+  for (let garde = 0; garde < 500; garde++) {
+    const paires = mursDoubles(P, nid, max).filter(([a, b]) => !seul || a === seul || b === seul || seul === "*");
+    if (!paires.length) break;
+    let [i1, i2] = paires[0], w1 = parId(P, i1), w2 = parId(P, i2);
+    if (w2.exterieur && !w1.exterieur) { [w1, w2] = [w2, w1]; [i1, i2] = [i2, i1]; }
+    const ext = !!w1.exterieur && !w2.exterieur, r = paireDouble(w1, w2, ext ? Math.max(max, 0.75) : max, duNiveau(P, nid).filter(e => e.type === "piece" && e.geo.pts));
+    let { u, n: nn, so, o0, o1, L1, ta, tb } = r;
+    const A = w1.geo.a;
+    /* contre un mur extérieur : du dehors jusqu'à la face de la pièce ; entre deux pièces : toute l'épaisseur des deux murs */
+    const lo = ext ? (so > 0 ? -w1.geo.ep / 2 : so) : Math.min(-w1.geo.ep / 2, so - w2.geo.ep / 2);
+    const hi = ext ? (so > 0 ? so : w1.geo.ep / 2) : Math.max(w1.geo.ep / 2, so + w2.geo.ep / 2), c = (lo + hi) / 2;
+    /* le mur extérieur ne garde pas de petits bouts à part (coins, bas des cloisons) */
+    if (ext) { if (o0 < 0.7) o0 = 0; if (L1 - o1 < 0.7) o1 = L1; }
+    const pt = (t, o) => [r2(A[0] + u[0] * t + nn[0] * o), r2(A[1] + u[1] * t + nn[1] * o)];
+    const nouveaux = [];
+    const morceau = (w, a, b, extra = {}) => { const k = clone(w); k.id = nouvelId(); k.photos = []; k.geo.a = a; k.geo.b = b; Object.assign(k.geo, extra); Object.values(k.faces || {}).forEach(F => ["t0", "t1"].forEach(x => delete F[x])); nouveaux.push(k); return k; };
+    /* la cloison unique, là où les deux murs se font face */
+    const cl = morceau(w1, pt(o0, c), pt(o1, c), { ep: r2(hi - lo), h: Math.max(+w1.geo.h || 0, +w2.geo.h || 0) || w1.geo.h });
+    if (w1.statut !== w2.statut) cl.statut = "existant";
+    cl.faces = {};
+    if (!w1.travaux || !w2.travaux) delete cl.travaux;
+    if (w1.exterieur || w2.exterieur) cl.exterieur = true; else delete cl.exterieur;
+    /* ce qui dépasse de chaque côté */
+    /* (un reste de moins de 20 cm n'est qu'un bout au croisement de deux cloisons : on ne le garde pas) */
+    if (o0 > 0.2) morceau(w1, [...A], pt(o0, 0));
+    if (L1 - o1 > 0.2) morceau(w1, pt(o1, 0), [...w1.geo.b]);
+    const t20 = Math.min(ta, tb), t21 = Math.max(ta, tb), b0 = ta <= tb ? w2.geo.a : w2.geo.b, b1 = ta <= tb ? w2.geo.b : w2.geo.a;
+    if (o0 - t20 > 0.2) morceau(w2, [...b0], pt(o0, so));
+    if (t21 - o1 > 0.2) morceau(w2, pt(o1, so), [...b1]);
+    /* portes et fenêtres : sur le morceau le plus proche */
+    P.elements.filter(o => TYPES[o.type].forme === "ouverture" && (o.geo.mur === w1.id || o.geo.mur === w2.id)).forEach(o => {
+      const q = posOuverture(P, o), p = q ? [q.x, q.y] : null;
+      if (!p) return;
+      let best = null;
+      nouveaux.forEach(k => { const rr = projeter(p, k.geo.a, k.geo.b); if (!best || rr.d < best.rr.d) best = { k, rr }; });
+      o.geo.mur = best.k.id;
+      o.geo.t = r2(Math.max(o.geo.l / 2, Math.min(best.rr.L - o.geo.l / 2, best.rr.tc)));
+    });
+    P.elements = P.elements.filter(e => e.id !== i1 && e.id !== i2).concat(nouveaux);
+    if (seul && seul !== "*") seul = cl.id;
+    n++;
+  }
+  if (n) raccorderMurs(P, nid);
+  return n;
+}
+/* deux morceaux de mur dans le prolongement l'un de l'autre, même épaisseur, séparés de moins de 30 cm : un seul mur */
+export function raccorderMurs(P, nid) {
+  for (let garde = 0; garde < 500; garde++) {
+    const M_ = duNiveau(P, nid).filter(e => e.type === "mur");
+    let fait = false;
+    for (let i = 0; i < M_.length && !fait; i++) for (let j = i + 1; j < M_.length && !fait; j++) {
+      const w1 = M_[i], w2 = M_[j], L1 = longueur(w1);
+      if (L1 < 0.01 || longueur(w2) < 0.01 || Math.abs(w1.geo.ep - w2.geo.ep) > 0.011 || w1.statut !== w2.statut || !!w1.travaux !== !!w2.travaux) continue;
+      const u = [(w1.geo.b[0] - w1.geo.a[0]) / L1, (w1.geo.b[1] - w1.geo.a[1]) / L1], nn = [-u[1], u[0]];
+      const off = q => (q[0] - w1.geo.a[0]) * nn[0] + (q[1] - w1.geo.a[1]) * nn[1], tt = q => (q[0] - w1.geo.a[0]) * u[0] + (q[1] - w1.geo.a[1]) * u[1];
+      if (Math.abs(off(w2.geo.a)) > 0.02 || Math.abs(off(w2.geo.b)) > 0.02) continue;
+      const t0 = Math.min(tt(w2.geo.a), tt(w2.geo.b)), t1 = Math.max(tt(w2.geo.a), tt(w2.geo.b));
+      if (t0 > L1 + 0.3 || t1 < -0.3) continue;
+      const a = Math.min(0, t0), b = Math.max(L1, t1), A = w1.geo.a, q = t => [r2(A[0] + u[0] * t), r2(A[1] + u[1] * t)];
+      const ouv = P.elements.filter(o => TYPES[o.type].forme === "ouverture" && (o.geo.mur === w1.id || o.geo.mur === w2.id)).map(o => { const ps = posOuverture(P, o); return { o, p: ps && [ps.x, ps.y] }; });
+      w1.geo.a = q(a); w1.geo.b = q(b);
+      if (w2.exterieur) w1.exterieur = true;
+      ouv.forEach(({ o, p }) => { if (!p) return; const rr = projeter(p, w1.geo.a, w1.geo.b); o.geo.mur = w1.id; o.geo.t = r2(Math.max(o.geo.l / 2, Math.min(rr.L - o.geo.l / 2, rr.tc))); });
+      P.elements = P.elements.filter(e => e.id !== w2.id);
+      fait = true;
+    }
+    if (!fait) break;
+  }
+}
 export function fusionnerSegments(segs, ouverts = []) {
   const groupes = [];
   const cle = (a, b) => {

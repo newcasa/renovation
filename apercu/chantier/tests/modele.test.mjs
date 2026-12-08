@@ -124,3 +124,31 @@ test("mode Ma maison : la maison seule, sans les travaux", () => {
   assert.equal(M.modeDe(P), "travaux");
   assert.equal(M.modeDe(M.nouveauProjet("x")), "maison");
 });
+
+test("deux pièces côte à côte : une seule cloison avec toute l'épaisseur", () => {
+  const P = M.nouveauProjet("t");
+  P.niveaux = []; P.elements = [];
+  const pc = (nom, x0, x1) => ({ nom, type: "sejour", points: [{ x: x0, y: 0 }, { x: x1, y: 0 }, { x: x1, y: 8 }, { x: x0, y: 8 }], sol_m2: (x1 - x0) * 8 });
+  M.depuisLecture(P, [{ lu: { lisible: true, cotes_lues: true, largeur: 10, profondeur: 8, doutes: [], niveaux: [{ etage: 0, contour: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], ouvertures: [{ type: "porte", x: 6, y: 3, largeur: 0.8 }], escaliers: [], pieces: [pc("Living", 0, 5.95), pc("Hall", 6.05, 10)] }] }, photo: "x", etage: null }]);
+  const murs = P.elements.filter(e => e.type === "mur");
+  const cl = murs.filter(m => Math.abs(m.geo.a[0] - m.geo.b[0]) < 0.01 && m.geo.a[0] > 5 && m.geo.a[0] < 7);
+  assert.equal(cl.length, 1, "une seule cloison entre les deux pièces");
+  assert.equal(cl[0].geo.a[0], 6);
+  assert.equal(cl[0].geo.ep, 0.2);
+  const porte = P.elements.find(e => e.type === "porte");
+  assert.equal(porte.geo.mur, cl[0].id);
+  assert.equal(M.mursDoubles(P, P.niveaux[0].id).length, 0);
+});
+
+test("pas de fusion quand une pièce est entre les deux murs (placard)", () => {
+  const P = M.nouveauProjet("t"), n = P.niveaux[0].id;
+  P.elements.push(M.creer("mur", n, { a: [0, 0], b: [0, 4], ep: 0.1 }), M.creer("mur", n, { a: [0.4, 0], b: [0.4, 4], ep: 0.1 }));
+  const pl = M.creer("piece", n, { pts: [[0, 0], [0.4, 0], [0.4, 4], [0, 4]] }); P.elements.push(pl);
+  assert.equal(M.mursDoubles(P, n).length, 0);
+  P.elements = P.elements.filter(e => e !== pl);
+  assert.equal(M.fusionnerMursDoubles(P, n, { seul: "*" }), 1);
+  const m = P.elements.filter(e => e.type === "mur");
+  assert.equal(m.length, 1);
+  assert.equal(m[0].geo.ep, 0.5);
+  assert.deepEqual([m[0].geo.a, m[0].geo.b], [[0.2, 0], [0.2, 4]]);
+});

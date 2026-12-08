@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612081430";
-import { plan2D } from "./plan2d.js?v=202612081430";
-import { vue3D } from "./vue3d.js?v=202612081430";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081430";
-import { lireMaisons } from "../../js/stockage.js?v=202612081430";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081430";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081430";
+import * as M from "./modele.js?v=202612081630";
+import { plan2D } from "./plan2d.js?v=202612081630";
+import { vue3D } from "./vue3d.js?v=202612081630";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081630";
+import { lireMaisons } from "../../js/stockage.js?v=202612081630";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081630";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081630";
 
-const V = "202612081430";
+const V = "202612081630";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -325,6 +325,7 @@ function rendrePanneau() {
     if (tr) [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
   const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
+  if (mod && f === "mur" && !tr && M.mursDoubles(P, el.niveau).some(([a, b]) => a === el.id || b === el.id)) corps += `<div class="alerte">⇉ <span>Un autre mur est collé contre celui-ci.</span> <button class="btn-1 petit" data-action="fusion-mur">Faire une seule cloison</button></div>`;
   if (mod) corps += `<div class="actions">${f === "mur" ? `<button data-action="couper">✂️ Couper</button>` : ""}${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
   if (tr) corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
   corps += `<div class="photos">${(el.photos || []).map(id => `<span class="ph"><img data-photo="${esc(id)}" alt="Photo"><button data-action="suppr-photo" data-id="${esc(id)}" aria-label="Retirer la photo">✕</button></span>`).join("")}<label class="ph-aj">📷<small>Photo</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label><label class="ph-aj">🖼️<small>Galerie</small><input type="file" accept="image/*" multiple data-photo-el hidden></label></div>`;
@@ -355,6 +356,7 @@ function feuille(k) {
       ${F ? `<label class="champ"><span>Transparence de la photo</span><input type="range" min="0.1" max="1" step="0.05" value="${F.op ?? 0.55}" data-champ="fond-op"></label>
       <div class="actions"><button class="btn-1" data-action="echelle">📏 Mettre à l'échelle</button><button class="rouge" data-action="suppr-fond">Retirer la photo</button></div>
       <p class="mu petit">Mise à l'échelle : touche les deux bouts d'une longueur connue (par exemple un mur de 4,20 m) et entre sa vraie longueur. Tout le niveau se met à la bonne taille.</p>` : ""}
+      ${M.mursDoubles(P, etat.niv).length ? `<h3>⇉ Murs doubles</h3><p class="mu">Deux pièces côte à côte ont chacune leur mur : <span>${M.mursDoubles(P, etat.niv).length} endroit${M.mursDoubles(P, etat.niv).length > 1 ? "s" : ""}</span>.</p><div class="actions"><button class="btn-1" data-action="fusion-tous">Faire une seule cloison partout</button></div>` : ""}
       ${M.duNiveau(P, etat.niv).length && !F ? `<div class="actions"><button class="btn-2" data-action="echelle">📏 Mettre à l'échelle avec une cote connue</button></div>` : ""}
     </div>`;
   }
@@ -546,6 +548,7 @@ document.addEventListener("click", e => {
   if (a === "entrer") { v3d && (v3d.entrer(), v3d.demander()); return; }
   if (a === "avancer") { v3d && v3d.avancer(+b.dataset.k * 1); return; }
   if (a === "tourner") { v3d && v3d.tourner(+b.dataset.a * 0.4); return; }
+  if (a === "fusion-tous") { let n = 0; app.modifier(Q => { n = M.fusionnerMursDoubles(Q, etat.niv, { seul: "*" }); }); info(`${n} cloison${n > 1 ? "s" : ""} refaite${n > 1 ? "s" : ""} : un seul mur, avec toute l'épaisseur.`); return; }
   if (!el) return;
   if (a === "verifie") { app.modifier(() => { delete el.aVerifier; }); return; }
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
@@ -553,6 +556,7 @@ document.addEventListener("click", e => {
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
   if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); }); return; }
   if (a === "tournant") { app.modifier(() => { if (b.dataset.d === "1") M.ajouterTournant(el); else M.retirerTournant(el); }); return; }
+  if (a === "fusion-mur") { let id = null; app.modifier(Q => { const avant = new Set(Q.elements.map(e => e.id)); M.fusionnerMursDoubles(Q, el.niveau, { seul: el.id }); const n = Q.elements.filter(e => !avant.has(e.id) && e.type === "mur").sort((x, y) => y.geo.ep - x.geo.ep)[0]; id = n && n.id; }); if (id) app.choisir(id); info("Une seule cloison, avec toute l'épaisseur."); return; }
   if (a === "couper") { outil("choisirMur", { action: "couper" }); return; }
   if (a === "dupliquer") { let c; app.modifier(Q => { c = M.dupliquer(Q, el.id); }); if (c) app.choisir(c.id); return; }
   if (a === "supprimer") { app.modifier(Q => M.supprimer(Q, el.id)); etat.sel = null; rendreChrome(); redessiner(); return; }
