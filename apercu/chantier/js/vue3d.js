@@ -3,7 +3,7 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612091600";
+import * as M from "./modele.js?v=202612091700";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -197,6 +197,8 @@ export function vue3D(T, canvas, app) {
         const fA = (el.faces || {}).A, fB = (el.faces || {}).B, plaf = !filtre || filtre === "plafonnage";
         const S = sac();
         M.rectsSansOuvertures(0, L, 0, Hm, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout));
+        /* une porte montée sur un palier peut dépasser le haut du mur : le mur monte autour d'elle */
+        trous.filter(tr => tr.z1 > Hm - 0.1).forEach(tr => M.rectsSansOuvertures(Math.max(0, tr.t0 - 0.15), Math.min(L, tr.t1 + 0.15), Hm, tr.z1 + 0.15, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout)));
         /* faces : une fine peau colorée sur la zone choisie */
         [["A", fA, 1], ["B", fB, -1]].forEach(([f, F, s]) => {
           if (!F || F.statut === "existant" || !plaf || el.statut === "a_supprimer") return;
@@ -213,7 +215,7 @@ export function vue3D(T, canvas, app) {
       els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
         const o = M.posOuverture(P, el);
         if (!o) return;
-        const ep = o.mur.geo.ep, u = [o.ux, o.uy], t0 = o.t - el.geo.l / 2, t1 = o.t + el.geo.l / 2, zb = z0 + el.geo.b, zh = zb + el.geo.h, a = o.mur.geo.a;
+        const ep = o.mur.geo.ep, u = [o.ux, o.uy], t0 = o.t - el.geo.l / 2, t1 = o.t + el.geo.l / 2, zb = z0 + M.baseOuverture(P, el), zh = zb + el.geo.h, a = o.mur.geo.a;
         const S = sac(), cadre = coulSt(el, /porte/.test(el.type) && el.type !== "porte_fenetre" ? "#B98A5E" : "#F4F6F8"), f = 0.05;
         if (el.type === "baie") {
           /* ouverture sans porte : juste le passage (un seuil à peine visible, pour pouvoir la toucher) */

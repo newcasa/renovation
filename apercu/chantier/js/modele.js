@@ -265,8 +265,16 @@ export function rectsSansOuvertures(t0, t1, z0, z1, trous) {
   return out;
 }
 export function trousDuMur(P, mur) {
-  return ouverturesDuMur(P, mur).map(o => { const p = posOuverture(P, o); return p ? { t0: p.t - o.geo.l / 2, t1: p.t + o.geo.l / 2, z0: o.geo.b, z1: o.geo.b + o.geo.h, o } : null; }).filter(Boolean);
+  return ouverturesDuMur(P, mur).map(o => { const p = posOuverture(P, o); if (!p) return null; const z = baseOuverture(P, o); return { t0: p.t - o.geo.l / 2, t1: p.t + o.geo.l / 2, z0: z, z1: z + o.geo.h, o }; }).filter(Boolean);
 }
+/* une porte ou une fenêtre d'une pièce posée sur un palier monte avec elle (le plus haut des deux côtés du mur) */
+export function surelevation(P, o) {
+  const p = posOuverture(P, o);
+  if (!p) return 0;
+  const d = (p.mur.geo.ep || 0.1) / 2 + 0.15, n = [-p.uy, p.ux];
+  return Math.max(0, ...[1, -1].map(k => { const pc = pieceEn(P, p.mur.niveau, [p.x + n[0] * d * k, p.y + n[1] * d * k]); return pc ? solPiece(P, pc) : 0; }));
+}
+export const baseOuverture = (P, o) => (o.geo.b || 0) + surelevation(P, o);
 /* la zone d'une face (toute la face par défaut, ou une partie : de / à en longueur et en hauteur) */
 export function zoneFace(P, mur, f) {
   const L = longueur(mur), H = hauteurMur(P, mur), z = (mur.faces || {})[f] || {};

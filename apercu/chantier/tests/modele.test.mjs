@@ -175,3 +175,19 @@ test("escalier avec palier : marches, hauteur du palier, pièce posée dessus", 
   assert.equal(esc.geo.palier, undefined);
   assert.equal(M.solPiece(P, wc), 0);
 });
+
+test("la porte d'une pièce posée sur un palier monte avec elle", () => {
+  const P = M.nouveauProjet();
+  const esc = M.creer("escalier", "n0", { a: [0.5, 0], via: [[0.5, 2]], b: [2.5, 2], larg: 0.9, marches: 15, palier: 0, marchesPalier: 6 }, "existant");
+  const mur = M.creer("mur", "n0", { a: [0, 2.6], b: [3, 2.6], ep: 0.1 }, "existant");
+  const wc = M.creer("piece", "n0", { pts: [[0, 2.65], [3, 2.65], [3, 4], [0, 4]] }, "existant");
+  wc.geo.surPalier = esc.id;
+  const porte = M.creer("porte", "n0", { mur: mur.id, t: 0.6 }, "existant");
+  const autre = M.creer("porte", "n0", { mur: mur.id, t: 2.4 }, "existant");
+  P.elements.push(esc, mur, wc, porte, autre);
+  const z = M.profilEscalier(P, esc).palier.z;
+  assert.ok(Math.abs(M.baseOuverture(P, porte) - z) < 1e-9);
+  assert.ok(Math.abs(M.trousDuMur(P, mur)[0].z0 - z) < 1e-9);
+  delete wc.geo.surPalier;
+  assert.equal(M.baseOuverture(P, porte), 0);
+});
