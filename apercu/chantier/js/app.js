@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612081630";
-import { plan2D } from "./plan2d.js?v=202612081630";
-import { vue3D } from "./vue3d.js?v=202612081630";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081630";
-import { lireMaisons } from "../../js/stockage.js?v=202612081630";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081630";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081630";
+import * as M from "./modele.js?v=202612081730";
+import { plan2D } from "./plan2d.js?v=202612081730";
+import { vue3D } from "./vue3d.js?v=202612081730";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081730";
+import { lireMaisons } from "../../js/stockage.js?v=202612081730";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081730";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081730";
 
-const V = "202612081630";
+const V = "202612081730";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -19,11 +19,21 @@ const racine = $("#chantier");
 const CLE = cle("valou_chantier_projets");
 const lireProjets = () => { try { return JSON.parse(localStorage.getItem(CLE) || "[]"); } catch (e) { return []; } };
 function ecrireProjet(P) {
+  if (!P) return;
   P.modifie = Date.now();
   const L = lireProjets().filter(x => x.id !== P.id);
   L.unshift(P);
-  try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire du téléphone pleine : le plan n'a pas pu être enregistré."); }
+  try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire du téléphone pleine : le plan n'a pas pu être enregistré."); return false; }
+  return true;
 }
+/* avant de quitter le plan (retour, autre appli, écran éteint, onglet fermé) : le champ en cours de saisie est validé, puis tout est enregistré */
+function toutEnregistrer() {
+  const a = document.activeElement;
+  if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest("#ed-panneau, .ed")) a.blur();
+  if (etat.P) ecrireProjet(etat.P);
+}
+window.addEventListener("pagehide", toutEnregistrer);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") toutEnregistrer(); });
 const supprimerProjet = id => { try { localStorage.setItem(CLE, JSON.stringify(lireProjets().filter(x => x.id !== id))); } catch (e) {} };
 
 /* ---------- photos (IndexedDB) ---------- */
@@ -65,8 +75,8 @@ const app = {
   /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
   modifiable: el => etat.mode === "maison" || !!el.travaux,
   enregistrer() {
-    clearTimeout(minuteur);
-    minuteur = setTimeout(() => ecrireProjet(etat.P), 250);
+    /* enregistré tout de suite : rien ne se perd si on quitte le plan juste après */
+    if (etat.P) ecrireProjet(etat.P);
     redessiner();
     rendreChrome();
   },
@@ -202,6 +212,7 @@ function ouvrir(id) {
   requestAnimationFrame(() => plan.cadrer());
 }
 function fermerEditeur() {
+  toutEnregistrer();
   if (v3d) { v3d.detruire(); v3d = null; }
   plan = null;
   etat.P = null;
@@ -413,8 +424,11 @@ async function lireLePlan(fichiers) {
       const err = lectures.find(x => x.erreur);
       throw new Error(err ? err.erreur.message : "la photo ne ressemble pas à un plan, ou elle est illisible");
     }
-    app.noter();
-    const res = M.depuisLecture(etat.P, lectures);
+    /* si on a quitté le plan pendant la lecture, le résultat va quand même dans le bon plan, enregistré */
+    const ici = etat.P && etat.P.id === P.id, Q = ici ? etat.P : lireProjets().find(x => x.id === P.id);
+    if (!Q) { voile.remove(); return; }
+    if (ici) app.noter();
+    const res = M.depuisLecture(Q, lectures);
     /* la photo de chaque niveau lu, calée sous le dessin (et tournée dans le bon sens) */
     for (const f of res.fonds) {
       const c = M.calerFond(f.contour, f.contourPhoto);
@@ -422,9 +436,14 @@ async function lireLePlan(fichiers) {
       const blob = lectures.find(x => x.photo === f.photo).blob;
       const id = c.tour ? await ajouterPhoto(await tournerImage(blob, c.tour), 0, true) : f.photo;
       await urlPhoto(id);
-      etat.P.fonds[f.niveau] = { photo: id, x: c.x, y: c.y, w: c.w, h: c.h, op: 0.35 };
+      Q.fonds[f.niveau] = { photo: id, x: c.x, y: c.y, w: c.w, h: c.h, op: 0.35 };
     }
     etat.aLire.forEach(x => x.url && URL.revokeObjectURL(x.url)); etat.aLire = [];
+    if (Q !== etat.P) {
+      ecrireProjet(Q); voile.remove(); info("Plan lu et enregistré.");
+      if (etat.P && etat.P.id === Q.id) { etat.P = Q; redessiner(); rendreChrome(); }
+      return;
+    }
     etat.lecture = res;
     etat.niv = res.niveaux.includes(etat.niv) ? etat.niv : res.niveaux[0] || etat.niv;
     etat.sel = null; etat.feuille = "lecture";
@@ -465,7 +484,8 @@ function outil(nom, o = {}) {
 /* sur téléphone, le toucher qui choisit un élément du plan produit ensuite un « clic » au même endroit :
    le panneau qui vient de s'ouvrir sous le doigt le recevait (et se refermait). On l'ignore. */
 document.addEventListener("click", e => {
-  if (etat.finToucher && Date.now() - etat.finToucher < 450 && !e.target.closest("svg.plan2d")) { e.stopPropagation(); e.preventDefault(); }
+  const f = etat.finToucher;
+  if (f && Date.now() - f.t < 450 && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 30 && !e.target.closest("svg.plan2d")) { e.stopPropagation(); e.preventDefault(); }
 }, true);
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-action]");
