@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091400";
+import * as M from "./modele.js?v=202612091500";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -33,6 +33,8 @@ export function plan2D(hote, app) {
       cand.forEach(q => { const d = M.dist(p, q); if (d < tol && (!best || d < best.d)) best = { d, q }; });
     });
     if (trace && trace.pts.length >= 3 && outil.nom === "piece") { const d = M.dist(p, trace.pts[0]); if (d < tol) return { p: [...trace.pts[0]], coin: true, ferme: true }; }
+    /* aimant coupé (bouton 🧲) : le point va exactement là où est le doigt, au centimètre */
+    if (S().aimant === false) return { p: p.map(M.r2) };
     if (best) return { p: [...best.q], coin: true };
     let q = [...p];
     if (depuis) {
@@ -448,7 +450,7 @@ export function plan2D(hote, app) {
       if (mp) { el.geo.mur = mp.m.id; el.geo.t = M.r2(Math.max(el.geo.l / 2, Math.min(mp.r.L - el.geo.l / 2, mp.r.tc))); }
       return;
     }
-    const pas = v => Math.round(v * 20) / 20;
+    const pas = v => (S().aimant === false ? M.r2(v) : Math.round(v * 20) / 20);
     const ddx = pas(dx), ddy = pas(dy);
     el.geo = M.clone(g.depart);
     if (f === "point") { M.collerAuMur(P, el, [g.depart.x + dx, g.depart.y + dy]); if (!M.TYPES[el.type].mural) { el.geo.x = M.r2(g.depart.x + ddx); el.geo.y = M.r2(g.depart.y + ddy); } return; }
