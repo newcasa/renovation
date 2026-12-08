@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612081000";
+import * as M from "./modele.js?v=202612081130";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -349,6 +349,7 @@ export function plan2D(hote, app) {
   }
   const fin = e => {
     if (!ptrs.has(e.pointerId)) return;
+    app.etat.finToucher = Date.now();
     ptrs.delete(e.pointerId);
     if (!geste) return;
     if (geste.type === "pince") { if (ptrs.size === 0) geste = null; return; }
@@ -370,7 +371,7 @@ export function plan2D(hote, app) {
     if (outil.nom === "poser") { app.poser(outil.type, aimanter(p).p); return; }
     if (outil.nom === "choisirMur") {
       const mp = M.murProche(S().P, S().niv, p, Math.max(0.3, 18 / vue.k));
-      if (mp) app.murChoisi(mp.m.id, outil.action, mp.r.s >= 0 ? "A" : "B"); else app.info("Touche un mur.");
+      if (mp) app.murChoisi(mp.m.id, outil.action, mp.r.s >= 0 ? "A" : "B", mp.r.tc); else app.info("Touche un mur.");
       return;
     }
     if (outil.nom === "choisirPiece") {
@@ -398,6 +399,8 @@ export function plan2D(hote, app) {
       const bouts = g.poignee ? [g.poignee] : ["a", "b"];
       P.elements.forEach(w => {
         if (w.type !== "mur" || w.id === el.id || w.niveau !== el.niveau) return;
+        /* un mur dans le prolongement (par exemple l'autre morceau d'un mur coupé) ne suit pas quand on glisse tout le mur : il resterait de travers */
+        if (!g.poignee) { const u = [el.geo.b[0] - el.geo.a[0], el.geo.b[1] - el.geo.a[1]], v = [w.geo.b[0] - w.geo.a[0], w.geo.b[1] - w.geo.a[1]]; if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.05 * Math.hypot(...u) * Math.hypot(...v)) return; }
         ["a", "b"].forEach(k => bouts.forEach(kb => { if (M.dist(w.geo[k], el.geo[kb]) < 0.03) g.lies.push({ w, k, kb, depart: [...w.geo[k]] }); }));
       });
     }
@@ -436,12 +439,14 @@ export function plan2D(hote, app) {
   return {
     dessiner, cadrer, choisirOutil, terminer,
     get outil() { return outil; },
-    annulerPoint() {
-      if (!trace || !trace.pts.length) return false;
-      trace.pts.pop();
-      if (outil.nom === "mur") app.annulerDernier();
+    /* ↶ pendant un tracé : retire le dernier point. Renvoie "modele" si un mur avait été créé avec ce point
+       (l'appelant annule alors aussi le mur), "fait" si seul le tracé change, null s'il n'y a pas de tracé. */
+    annulerTrace() {
+      if (!trace || !trace.pts.length) return null;
+      const avecMur = outil.nom === "mur" && trace.pts.length >= 2;
+      trace.pts.pop(); trace.apercu = null;
       dessiner();
-      return true;
+      return avecMur ? "modele" : "fait";
     },
     /* que le point soit visible au-dessus du panneau du bas */
     montrer(p, bas = 0) {

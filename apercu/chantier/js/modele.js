@@ -260,6 +260,23 @@ export function supprimer(P, id) {
   if (el.type === "mur") ouverturesDuMur(P, el).forEach(o => enlever.add(o.id));
   P.elements = P.elements.filter(x => !enlever.has(x.id));
 }
+/* couper un mur en deux à la distance t du bout A ; les portes et fenêtres vont sur le bon morceau */
+export function couperMur(P, id, t) {
+  const m = parId(P, id);
+  if (!m || m.type !== "mur") return null;
+  const L = longueur(m);
+  t = Math.round(t * 20) / 20;
+  if (t < 0.1 || t > L - 0.1) return null;
+  const ux = (m.geo.b[0] - m.geo.a[0]) / L, uy = (m.geo.b[1] - m.geo.a[1]) / L, c = [r2(m.geo.a[0] + ux * t), r2(m.geo.a[1] + uy * t)];
+  const n = clone(m); n.id = nouvelId(); n.photos = [];
+  n.geo.a = [...c]; m.geo.b = [...c];
+  /* une zone partielle de face ne suit pas la coupe : on la retire */
+  [m, n].forEach(w => Object.values(w.faces || {}).forEach(F => ["t0", "t1"].forEach(k => delete F[k])));
+  P.elements.filter(o => TYPES[o.type].forme === "ouverture" && o.geo.mur === m.id && o.geo.t > t).forEach(o => { o.geo.mur = n.id; o.geo.t = r2(Math.max(o.geo.l / 2, Math.min(L - t - o.geo.l / 2, o.geo.t - t))); });
+  P.elements.filter(o => TYPES[o.type].forme === "ouverture" && o.geo.mur === m.id).forEach(o => { o.geo.t = r2(Math.max(o.geo.l / 2, Math.min(t - o.geo.l / 2, o.geo.t))); });
+  P.elements.push(n);
+  return n;
+}
 export function dupliquer(P, id) {
   const el = parId(P, id);
   if (!el) return null;

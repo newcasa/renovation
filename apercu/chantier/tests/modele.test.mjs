@@ -76,3 +76,17 @@ test("lecture du plan : pièces, murs, ouvertures, pièce à vérifier, photo ca
   const c2 = M.calerFond(r.fonds[0].contour, tourne);
   assert.deepEqual([c2.tour, c2.x, c2.y, c2.w, c2.h], [1, -1, -1, 10, 8]);
 });
+
+test("couper un mur : deux morceaux, la fenêtre va sur le bon", () => {
+  const P = M.nouveauProjet("t"), n = P.niveaux[0].id;
+  const m = M.creer("mur", n, { a: [0, 0], b: [6, 0], ep: 0.2 });
+  const f = M.creer("fenetre", n, { mur: m.id, t: 4.5 });
+  P.elements.push(m, f);
+  const k = M.couperMur(P, m.id, 2);
+  assert.deepEqual(m.geo.b, [2, 0]);
+  assert.deepEqual(k.geo.a, [2, 0]);
+  assert.deepEqual(k.geo.b, [6, 0]);
+  assert.equal(f.geo.mur, k.id);
+  assert.equal(f.geo.t, 2.5);
+  assert.equal(M.couperMur(P, m.id, 0.05), null);
+});

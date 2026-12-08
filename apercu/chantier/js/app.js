@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612081000";
-import { plan2D } from "./plan2d.js?v=202612081000";
-import { vue3D } from "./vue3d.js?v=202612081000";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081000";
-import { lireMaisons } from "../../js/stockage.js?v=202612081000";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081000";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081000";
+import * as M from "./modele.js?v=202612081130";
+import { plan2D } from "./plan2d.js?v=202612081130";
+import { vue3D } from "./vue3d.js?v=202612081130";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612081130";
+import { lireMaisons } from "../../js/stockage.js?v=202612081130";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612081130";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612081130";
 
-const V = "202612081000";
+const V = "202612081130";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -80,7 +80,18 @@ const app = {
     } else app.modifier(P => { const el = M.creer(type, etat.niv, {}); if (T.forme === "velux") { el.geo.x = p[0]; el.geo.y = p[1]; } else M.collerAuMur(P, el, p); P.elements.push(el); compte++; });
     rendreAide();
   },
-  murChoisi(id, action, face) {
+  murChoisi(id, action, face, t) {
+    if (action === "couper") {
+      const m = M.parId(etat.P, id);
+      if (!m || t < 0.1 || t > M.longueur(m) - 0.1) { info("Touche le mur plus loin de ses bouts."); return; }
+      let ok = null;
+      app.modifier(P => { ok = M.couperMur(P, id, t); });
+      if (!ok) return;
+      plan.choisirOutil("choisir"); etat.aide = null;
+      info("Mur coupé en deux : touche un morceau pour le modifier ou le supprimer.");
+      app.choisir(ok.id);
+      return;
+    }
     app.modifier(P => {
       const m = M.parId(P, id);
       if (action === "abattre") m.statut = "a_supprimer";
@@ -108,7 +119,6 @@ const app = {
   infoTrace() { rendreAide(); },
   infoLongueur(L) { const e = $("#aide-lg"); if (e) e.textContent = L == null ? "" : `${nb(L)} m`; },
   outilFini() { etat.aide = null; rendreChrome(); },
-  annulerDernier() { annuler(); },
   info,
 };
 let compte = 0;
@@ -212,7 +222,7 @@ function rendreChrome() {
   $("#ed-top").innerHTML = `
     <a class="ed-ret" href="#/" aria-label="Retour à mes plans">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
-    <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
+    <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
   const niveaux = M.niveauxTries(P).reverse();
   $("#ed-barre").innerHTML = `
@@ -243,7 +253,7 @@ function rendreAide() {
   else if (n === "escalier") t = `<p>Touche le bas de l'escalier puis le haut (ou glisse de l'un à l'autre).</p><div class="aide-l">${fin}</div>`;
   else if (n === "echelle") t = `<p><b>Mise à l'échelle</b> — touche les deux bouts d'une longueur que tu connais (par exemple un mur de 4,20 m), puis entre sa vraie longueur.</p><div class="aide-l">${fin}</div>`;
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
-  else if (n === "choisirMur") t = `<p>Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.</p><div class="aide-l">${fin}</div>`;
+  else if (n === "choisirMur") t = `<p>${o.action === "couper" ? "<b>Couper</b> — touche le mur à l'endroit où il faut le couper." : `Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.`}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
   else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : touche 🖼️ Photo pour faire lire ton plan automatiquement (photo ou PDF), ou trace les murs toi-même (✏️).</p>`;
   h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
@@ -265,6 +275,9 @@ function rendrePanneau() {
   const titre = f === "piece" ? `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">` : `<b>${esc(M.nomType(el))}</b>`;
   const metiers = M.metiersDe(el).map(m => M.metier(m)).map(m => `<span class="tag">${m.ico} ${esc(m.nom)}</span>`).join("");
   let corps = "";
+  if (f === "mur" || f === "piece" || f === "escalier") corps += `<p class="mu petit astuce">👆 <span>${f === "piece" ? "Glisse la pièce pour la déplacer, ou ses ronds pour changer sa forme." : f === "escalier" ? "Glisse l'escalier pour le déplacer, ou ses ronds pour l'allonger." : "Glisse le mur pour le déplacer, ou ses ronds pour l'allonger."}</span></p>`;
+  else if (f !== "ouverture") corps += `<p class="mu petit astuce">👆 <span>Glisse-le pour le déplacer.</span></p>`;
+  else corps += `<p class="mu petit astuce">👆 <span>Glisse-la le long du mur pour la déplacer.</span></p>`;
   if (f !== "piece") corps += `<div class="sts">${M.STATUTS.map(s => puceStatut(s, el.statut === s.id, "statut")).join("")}</div>`;
   if (f === "mur") {
     corps += `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
@@ -285,7 +298,7 @@ function rendrePanneau() {
     [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
   const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
-  corps += `<div class="actions">${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
+  corps += `<div class="actions">${f === "mur" ? `<button data-action="couper">✂️ Couper</button>` : ""}${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
   corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
   corps += `<div class="photos">${(el.photos || []).map(id => `<span class="ph"><img data-photo="${esc(id)}" alt="Photo"><button data-action="suppr-photo" data-id="${esc(id)}" aria-label="Retirer la photo">✕</button></span>`).join("")}<label class="ph-aj">📷<small>Photo</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label><label class="ph-aj">🖼️<small>Galerie</small><input type="file" accept="image/*" multiple data-photo-el hidden></label></div>`;
   h.innerHTML = `<div class="pn-t" data-action="reduire"><span class="pn-ico">${T.ico}</span>${titre}${pc ? `<small class="mu">${esc(pc.nom)}</small>` : ""}<span class="pn-tags">${metiers}</span><button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button></div><div class="pn-c">${corps}</div>`;
@@ -404,7 +417,9 @@ function demanderOk(titre, texte) {
 }
 
 /* ---------- actions ---------- */
-function annuler() { const r = hist.annuler(etat.P); if (r) { etat.P = r; if (etat.sel && !M.parId(r, etat.sel)) etat.sel = null; ecrireProjet(r); redessiner(); rendreChrome(); } }
+function annuler() {
+  if (plan && etat.vue === "plan" && plan.annulerTrace() === "fait") { rendreAide(); rendreChrome(); return; }
+  const r = hist.annuler(etat.P); if (r) { etat.P = r; if (etat.sel && !M.parId(r, etat.sel)) etat.sel = null; ecrireProjet(r); redessiner(); rendreChrome(); } }
 function retablir() { const r = hist.retablir(etat.P); if (r) { etat.P = r; ecrireProjet(r); redessiner(); rendreChrome(); } }
 function outil(nom, o = {}) {
   if (etat.vue !== "plan") changerVue("plan");
@@ -417,6 +432,11 @@ function outil(nom, o = {}) {
   if (nom !== "choisir" && a) plan.cadrer({ haut: a.offsetHeight + 12 });
 }
 
+/* sur téléphone, le toucher qui choisit un élément du plan produit ensuite un « clic » au même endroit :
+   le panneau qui vient de s'ouvrir sous le doigt le recevait (et se refermait). On l'ignore. */
+document.addEventListener("click", e => {
+  if (etat.finToucher && Date.now() - etat.finToucher < 450 && !e.target.closest("svg.plan2d")) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-action]");
   if (!b) return;
@@ -442,7 +462,7 @@ document.addEventListener("click", e => {
   if (a === "filtre") { etat.filtre = b.dataset.m || null; redessiner(); rendreChrome(); return; }
   if (a === "outil") { outil(b.dataset.o); return; }
   if (a === "terminer") { plan.terminer(); return; }
-  if (a === "annuler-point") { plan.annulerPoint(); rendreAide(); return; }
+  if (a === "annuler-point") { annuler(); rendreAide(); return; }
   if (a === "lg-dir") {
     const L = parseFloat(($("#lg-suiv") || {}).value?.replace(",", "."));
     if (!(L > 0)) { info("Entre d'abord la longueur du mur."); return; }
@@ -494,6 +514,7 @@ document.addEventListener("click", e => {
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
   if (a === "inverser-escalier") { app.modifier(() => { [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; }); return; }
+  if (a === "couper") { outil("choisirMur", { action: "couper" }); return; }
   if (a === "dupliquer") { let c; app.modifier(Q => { c = M.dupliquer(Q, el.id); }); if (c) app.choisir(c.id); return; }
   if (a === "supprimer") { app.modifier(Q => M.supprimer(Q, el.id)); etat.sel = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-photo") { app.modifier(() => { el.photos = el.photos.filter(x => x !== b.dataset.id); }); return; }
