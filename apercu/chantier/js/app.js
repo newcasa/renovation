@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091200";
-import { plan2D } from "./plan2d.js?v=202612091200";
-import { vue3D } from "./vue3d.js?v=202612091200";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091200";
-import { lireMaisons } from "../../js/stockage.js?v=202612091200";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091200";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091200";
+import * as M from "./modele.js?v=202612091300";
+import { plan2D } from "./plan2d.js?v=202612091300";
+import { vue3D } from "./vue3d.js?v=202612091300";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091300";
+import { lireMaisons } from "../../js/stockage.js?v=202612091300";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091300";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091300";
 
-const V = "202612091200";
+const V = "202612091300";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -214,7 +214,7 @@ function ouvrir(id) {
   <div class="ed">
     <header class="ed-top" id="ed-top"></header>
     <div class="ed-barre" id="ed-barre"></div>
-    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
+    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-op"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
     <nav class="ed-outils" id="ed-outils"></nav>
     <section class="ed-panneau" id="ed-panneau" hidden></section>
   </div>`;
@@ -230,8 +230,18 @@ function fermerEditeur() {
   plan = null;
   etat.P = null;
 }
+/* curseur de transparence du plan de fond, posé sur le plan */
+function rendreOpacite() {
+  const d = $("#ed-op"); if (!d) return;
+  const F = etat.P && etat.vue === "plan" && etat.P.fonds[etat.niv];
+  if (!F) { d.innerHTML = ""; return; }
+  const v = F.op ?? 0.55, r = d.querySelector("input");
+  if (r) { if (document.activeElement !== r) r.value = v; return; }
+  d.innerHTML = `<label class="op-fond" title="Transparence du plan de fond"><span>🖼️</span><input type="range" min="0" max="1" step="0.05" value="${v}" data-champ="fond-op" aria-label="Transparence du plan de fond"></label>`;
+}
 function redessiner() {
   if (!etat.P) return;
+  rendreOpacite();
   if (etat.vue === "plan") plan && plan.dessiner();
   else v3d && v3d.construire();
 }
@@ -277,6 +287,7 @@ function rendreChrome() {
       + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
     : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + liste;
   $("#ed-visite").innerHTML = vue === "visite" ? `<div class="joy" aria-label="Joystick : avancer, reculer, aller sur le côté"><div class="joy-b"></div></div><p class="pad-t">${etat.traceV ? "Joystick : bouger · glisser l'écran : regarder" : "Joystick : bouger · glisser l'écran : regarder · toucher le sol : y aller"}</p>` : "";
+  rendreOpacite();
   rendreAide();
   rendrePanneau();
 }
@@ -798,6 +809,7 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value;
+  if (e.target.dataset && e.target.dataset.champ === "fond-op") { const i = document.getElementById("fond-img"); if (i) i.setAttribute("opacity", e.target.value); document.querySelectorAll('[data-champ="fond-op"]').forEach(r => { if (r !== e.target) r.value = e.target.value; }); }
 });
 document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; if (e.target.id === "ep-mur-v" && etat.traceV) etat.traceV.ep = +e.target.value; });
 /* appui long : pas de menu ni de recherche sur le téléphone */

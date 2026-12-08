@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091200";
+import * as M from "./modele.js?v=202612091300";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -90,7 +90,7 @@ export function plan2D(hote, app) {
     h.push(`<path d="${g}" stroke="#DCE3ED" stroke-width="1" fill="none"/>`);
     /* l'image du plan */
     const F = P.fonds[niv];
-    if (F && app.urlFond(niv)) h.push(`<image href="${app.urlFond(niv)}" x="${sx(F.x)}" y="${sy(F.y + F.h)}" width="${F.w * k}" height="${F.h * k}" opacity="${F.op ?? 0.55}" preserveAspectRatio="none"/>`);
+    if (F && app.urlFond(niv)) h.push(`<image id="fond-img" href="${app.urlFond(niv)}" x="${sx(F.x)}" y="${sy(F.y + F.h)}" width="${F.w * k}" height="${F.h * k}" opacity="${F.op ?? 0.55}" preserveAspectRatio="none"/>`);
     const els = M.duNiveau(P, niv);
     const terne = el => filtre && !M.concerne(el, filtre);
     /* pièces */
