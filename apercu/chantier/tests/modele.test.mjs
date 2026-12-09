@@ -255,3 +255,15 @@ test("un étage se glisse au-dessus du niveau choisi, sous le grenier", () => {
   const e2 = M.ajouterNiveau(Q, false, null, rez.id);
   assert.equal(e2.e, 1); assert.equal(e1.e, 2); assert.equal(e1.nom, "Étage 2"); assert.equal(g.e, 3);
 });
+
+test("une ouverture nouvelle posée sur une ancienne la remplace (Après : l'ancienne disparaît)", () => {
+  const Q = M.nouveauProjet("x"), n = Q.niveaux[0].id;
+  const w = M.creer("mur", n, { a: [0, 0], b: [6, 0], ep: 0.3 }, "existant"); Q.elements.push(w);
+  const f = M.creer("fenetre", n, { mur: w.id, t: 3 }, "existant"); Q.elements.push(f);
+  const g = M.creer("fenetre", n, { mur: w.id, t: 5.2, l: 0.6 }, "existant"); Q.elements.push(g);
+  const p = M.creer("baie", n, { mur: w.id, t: 3.2 }, "a_creer"); p.travaux = true; Q.elements.push(p);
+  const r = M.remplacees(Q);
+  assert.ok(r.has(f.id)); assert.ok(!r.has(g.id));
+  assert.equal(M.vueAvantApres(Q, 1).elements.some(e => e.id === f.id), false);
+  assert.equal(M.vueAvantApres(Q, 0).elements.some(e => e.id === p.id), false);
+});

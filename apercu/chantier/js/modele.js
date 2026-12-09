@@ -690,7 +690,17 @@ export function remplacerOuverture(P, ancien, type) {
   return el;
 }
 /* l'ouverture d'avant, quand une autre la remplace */
-export const remplacees = P => new Set(P.elements.filter(e => e.remplace).map(e => e.remplace));
+/* l'ouverture d'avant, quand une autre la remplace : par le bouton « Remplacer », ou parce qu'une ouverture nouvelle est posée au même endroit du même mur */
+export function remplacees(P) {
+  const r = new Set(P.elements.filter(e => e.remplace).map(e => e.remplace));
+  const ouv = P.elements.filter(e => TYPES[e.type] && TYPES[e.type].forme === "ouverture" && e.geo.mur != null);
+  const neuves = ouv.filter(e => e.travaux && e.statut !== "a_supprimer");
+  if (neuves.length) ouv.forEach(o => {
+    if (o.travaux || r.has(o.id)) return;
+    if (neuves.some(n => n.geo.mur === o.geo.mur && Math.abs((n.geo.t || 0) - (o.geo.t || 0)) < ((n.geo.l || 0) + (o.geo.l || 0)) / 2 - 0.05)) r.add(o.id);
+  });
+  return r;
+}
 /* la maison après travaux, en 3D : les ouvertures remplacées disparaissent */
 export function sansRemplacees(P) {
   const r = remplacees(P);
