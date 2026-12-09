@@ -1,20 +1,26 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091900";
-import { plan2D } from "./plan2d.js?v=202612091900";
-import { vue3D } from "./vue3d.js?v=202612091900";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091900";
-import { lireMaisons } from "../../js/stockage.js?v=202612091900";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091900";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091900";
+import * as M from "./modele.js?v=202612092000";
+import { plan2D } from "./plan2d.js?v=202612092000";
+import { vue3D } from "./vue3d.js?v=202612092000";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092000";
+import { lireMaisons } from "../../js/stockage.js?v=202612092000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092000";
 
-const V = "202612091900";
+const V = "202612092000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
 const racine = $("#chantier");
 
+/* un mur extérieur changé : le même changement aux autres niveaux */
+function reporterExterieurs(avant) {
+  if (!etat.P || !avant || !avant.size || etat.P.niveaux.length < 2) return;
+  const n = M.propagerExterieurs(etat.P, avant);
+  if (n) info(`Mur extérieur ajusté aussi sur ${n} autre${n > 1 ? "s" : ""} niveau${n > 1 ? "x" : ""}.`);
+}
 /* ---------- stockage des projets ---------- */
 const CLE = cle("valou_chantier_projets");
 const lireProjets = () => { try { return JSON.parse(localStorage.getItem(CLE) || "[]"); } catch (e) { return []; } };
@@ -65,12 +71,14 @@ let plan = null, v3d = null, three = null, minuteur = null;
 const app = {
   etat,
   urlFond: niv => { const F = etat.P && etat.P.fonds[niv]; return F && urls.get(F.photo); },
-  noter: () => hist.noter(etat.P),
+  /* début d'un glisser : on garde l'état des murs extérieurs pour reporter le changement sur les autres niveaux à la fin */
+  noter: () => { hist.noter(etat.P); etat.extAvant = M.photoExterieurs(etat.P); },
   modifier(fn) {
     hist.noter(etat.P);
-    const avant = new Set(etat.P.elements.map(e => e.id));
+    const avant = new Set(etat.P.elements.map(e => e.id)), ext = M.photoExterieurs(etat.P);
     fn(etat.P);
     etat.P.touche = true;
+    reporterExterieurs(ext);
     /* ce qui vient d'être créé : en mode Ma maison, c'est la maison telle qu'elle est ; en mode Travaux, c'est un travail */
     etat.P.elements.forEach(e => { if (avant.has(e.id)) return; if (etat.mode === "maison") { e.statut = "existant"; delete e.travaux; } else e.travaux = true; });
     app.enregistrer();
@@ -119,6 +127,7 @@ const app = {
   /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
   modifiable: el => etat.mode === "maison" || !!el.travaux,
   enregistrer() {
+    if (etat.extAvant) { const e = etat.extAvant; etat.extAvant = null; reporterExterieurs(e); }
     /* enregistré tout de suite : rien ne se perd si on quitte le plan juste après */
     if (etat.P) ecrireProjet(etat.P);
     redessiner();
@@ -310,7 +319,7 @@ function rendreChrome() {
   $("#ed-barre").innerHTML = `
     <div class="seg mode">${[["maison", "🏠 Ma maison"], ["travaux", "🔨 Travaux"]].map(([k, t]) => `<button class="${etat.mode === k ? "on" : ""}" data-action="mode" data-m="${k}">${t}</button>`).join("")}</div>
     <div class="seg">${[["plan", "Plan"], ["3d", "3D"], ["visite", "Visite"]].map(([k, t]) => `<button class="${vue === k ? "on" : ""}" data-action="vue" data-v="${k}">${t}</button>`).join("")}</div>
-    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
+    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}${n.id === etat.niv ? ` <small class="h-niv">↕ ${nb(n.h)} m</small>` : ""}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
   const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
@@ -448,6 +457,7 @@ function panneauComplet(h, P, el) {
   if (tr && f !== "piece") corps += `<div class="sts">${M.STATUTS.map(s => puceStatut(s, el.statut === s.id, "statut")).join("")}</div>`;
   if (f === "mur") {
     if (mod) corps += `<div class="champs">${champ("Longueur", "longueur", nb(M.longueur(el)), "m")}${champ("Épaisseur", "ep", Math.round(el.geo.ep * 100), "cm")}${champ("Hauteur", "h", el.geo.h > 0 ? nb(el.geo.h) : "", "m", `placeholder="${nb(M.hauteurNiveau(P, el.niveau))}"`)}</div>`;
+    if (mod && !tr && P.niveaux.length > 1) corps += `<div class="actions"><button data-action="exterieur" class="${el.exterieur ? "on" : ""}">🏠 <span>${el.exterieur ? "Mur extérieur : ce que tu changes se fait à tous les étages" : "Mur intérieur — en faire un mur extérieur (suit à tous les étages)"}</span></button></div>`;
     if (tr) ["A", "B"].forEach(k => {
       const F = el.faces[k] || { statut: "existant" }, z = M.zoneFace(P, el, k), partiel = ["t0", "t1", "h0", "h1"].some(x => F[x] !== undefined && F[x] !== "");
       corps += `<div class="face"><div class="face-t"><span><b>Face ${k}</b> · <span>${esc(M.coteFace(P, el, k))}</span></span><span>${nb(M.surfaceFace(P, el, k))} m²</span></div>
@@ -512,7 +522,8 @@ function feuille(k) {
   if (k === "niveaux") {
     const N = M.niveauDe(P, etat.niv);
     return `<div class="pn-t"><b>Niveaux</b>${ferme}</div><div class="pn-c">
-      <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${champ("Hauteur des murs", "niv-h", nb(N.h), "m")}</div>
+      <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${champ("Hauteur de l'étage (sol → plafond)", "niv-h", nb(N.h), "m")}</div>
+      <p class="mu petit"><span>Par exemple 2 m pour une cave. Les murs, l'escalier et les étages au-dessus suivent.</span></p>
       <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">＋ Étage au-dessus</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
   }
   if (k === "lecture" && etat.lecture) {
@@ -565,7 +576,7 @@ async function lireLePlan(fichiers) {
     /* si on a quitté le plan pendant la lecture, le résultat va quand même dans le bon plan, enregistré */
     const ici = etat.P && etat.P.id === P.id, Q = ici ? etat.P : lireProjets().find(x => x.id === P.id);
     if (!Q) { voile.remove(); return; }
-    if (ici) app.noter();
+    if (ici) hist.noter(etat.P);
     const res = M.depuisLecture(Q, lectures);
     /* la photo de chaque niveau lu, calée sous le dessin (et tournée dans le bon sens) */
     for (const f of res.fonds) {
@@ -793,6 +804,7 @@ document.addEventListener("click", e => {
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
   if (a === "inverser-escalier") { app.modifier(() => { const pr = M.profilEscalier(etat.P, el); [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); if (pr.palier) { el.geo.palier = el.geo.via.length - 1 - pr.palier.i; el.geo.marchesPalier = pr.n - pr.palier.nP; } }); return; }
+  if (a === "exterieur") { app.modifier(() => { el.exterieur = !el.exterieur; }); return; }
   if (a === "sur-palier") {
     const pal = M.paliersDu(etat.P, el.niveau);
     if (!pal.length) return;
@@ -851,7 +863,7 @@ document.addEventListener("change", async e => {
   if (!k) return;
   const num = parseFloat(String(t.value).replace(",", "."));
   if (k === "niv-nom") { app.modifier(Q => { M.niveauDe(Q, etat.niv).nom = t.value.trim() || "Niveau"; }); return; }
-  if (k === "niv-h") { if (num > 1.5 && num < 8) app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
+  if (k === "niv-h") { if (!(num >= 1.5 && num < 8)) { info("Hauteur entre 1,50 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
   if (k === "fond-op") { app.modifier(Q => { Q.fonds[etat.niv].op = +t.value; }); return; }
   if (!el) return;
   app.modifier(() => {

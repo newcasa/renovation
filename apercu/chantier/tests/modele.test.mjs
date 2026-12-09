@@ -206,3 +206,21 @@ test("hauteur d'un coin partagé et longueur d'une cloison en chaîne", () => {
   assert.deepEqual(w1.geo.b, [3, 0]);
   assert.deepEqual([w2.geo.a, w2.geo.b], [[3, 0], [3, 3]]);
 });
+
+test("un mur extérieur ajusté sur un niveau l'est aussi aux autres", () => {
+  const P = M.nouveauProjet();
+  P.niveaux.push({ id: "n1", e: 1, nom: "Étage 1", h: 2.5 }, { id: "nm1", e: -1, nom: "Cave", h: 2 });
+  const carre = nid => [[0, 0], [8, 0], [8, 6], [0, 6]].map((p, i, T) => { const w = M.creer("mur", nid, { a: p, b: T[(i + 1) % 4], ep: 0.3 }, "existant"); w.exterieur = true; return w; });
+  const R = carre("n0"), E = carre("n1"), C = carre("nm1");
+  P.elements.push(...R, ...E, ...C);
+  /* la façade de droite (x = 8) recule à x = 8,4 au rez */
+  const avant = M.photoExterieurs(P);
+  M.deplacer(R[1], 0.4, 0); M.deplacerBout(P, R[1], "a", R[1].geo.a); M.deplacerBout(P, R[1], "b", R[1].geo.b);
+  R[0].geo.b = [...R[1].geo.a]; R[2].geo.a = [...R[1].geo.b];
+  assert.equal(M.propagerExterieurs(P, avant), 2);
+  [E, C].forEach(N => {
+    assert.deepEqual([N[1].geo.a, N[1].geo.b], [[8.4, 0], [8.4, 6]]);
+    assert.deepEqual(N[0].geo.b, [8.4, 0]);
+    assert.deepEqual(N[2].geo.a, [8.4, 6]);
+  });
+});

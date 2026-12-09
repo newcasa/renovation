@@ -144,6 +144,42 @@ export function changerHauteurCoin(P, nid, p, v) {
     if (dist(w.geo.b, p) < 0.03) w.geo.hb = r2(v);
   });
 }
+/* murs extérieurs : ce qu'on change sur un niveau se fait aussi aux autres niveaux.
+   avant : Map id → { a, b, niveau } des murs extérieurs avant la modification. Renvoie le nombre de niveaux ajustés. */
+export const photoExterieurs = P => new Map(P.elements.filter(w => w.type === "mur" && w.exterieur).map(w => [w.id, { a: [...w.geo.a], b: [...w.geo.b], niveau: w.niveau }]));
+export function propagerExterieurs(P, avant) {
+  const cibles = new Map(), cle = (nid, p) => `${nid}|${p[0].toFixed(3)}|${p[1].toFixed(3)}`;
+  avant.forEach((o, id) => {
+    const w = parId(P, id);
+    if (!w || w.type !== "mur" || w.niveau !== o.niveau) return;
+    const da = [w.geo.a[0] - o.a[0], w.geo.a[1] - o.a[1]], db = [w.geo.b[0] - o.b[0], w.geo.b[1] - o.b[1]];
+    if (Math.hypot(...da) < 0.005 && Math.hypot(...db) < 0.005) return;
+    const L = dist(o.a, o.b) || 1, u = [(o.b[0] - o.a[0]) / L, (o.b[1] - o.a[1]) / L], nr = [-u[1], u[0]];
+    const dn = (da[0] * nr[0] + da[1] * nr[1] + db[0] * nr[0] + db[1] * nr[1]) / 2;
+    P.elements.forEach(x => {
+      if (x.type !== "mur" || !x.exterieur || x.niveau === o.niveau) return;
+      const L2 = dist(x.geo.a, x.geo.b);
+      if (L2 < 0.05) return;
+      const u2 = [(x.geo.b[0] - x.geo.a[0]) / L2, (x.geo.b[1] - x.geo.a[1]) / L2];
+      if (Math.abs(u[0] * u2[1] - u[1] * u2[0]) > 0.06) return; /* pas parallèle */
+      const ra = projeter(x.geo.a, o.a, o.b), rb = projeter(x.geo.b, o.a, o.b);
+      if (Math.abs(ra.s) > 0.25 || Math.abs(rb.s) > 0.25) return; /* pas sur la même ligne */
+      if (Math.max(ra.t, rb.t) < -0.2 || Math.min(ra.t, rb.t) > L + 0.2) return; /* pas en face */
+      [[x.geo.a, ra], [x.geo.b, rb]].forEach(([p, r]) => {
+        const d = Math.abs(r.t) < 0.25 ? da : Math.abs(r.t - L) < 0.25 ? db : [nr[0] * dn, nr[1] * dn];
+        cibles.set(cle(x.niveau, p), { nid: x.niveau, p: [...p], q: [r2(p[0] + d[0]), r2(p[1] + d[1])] });
+      });
+    });
+  });
+  if (!cibles.size) return 0;
+  /* tous les bouts de murs posés sur ces points suivent (les murs voisins restent attachés) */
+  const niveaux = new Set(), aFaire = [];
+  cibles.forEach(c => {
+    P.elements.forEach(w => { if (w.type === "mur" && w.niveau === c.nid) ["a", "b"].forEach(k => { if (dist(w.geo[k], c.p) < 0.03) aFaire.push([w, k, c.q]); }); });
+  });
+  aFaire.forEach(([w, k, q]) => { w.geo[k] = [...q]; niveaux.add(w.niveau); });
+  return niveaux.size;
+}
 /* les murs qui suivent un mur bout à bout, sans embranchement et sans revenir au départ (sinon null) */
 export function chaineApres(P, el) {
   const murs = P.elements.filter(w => w.type === "mur" && w.niveau === el.niveau && w.id !== el.id), pres = (u, v) => dist(u, v) < 0.03;
