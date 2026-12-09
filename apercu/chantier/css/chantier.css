@@ -269,3 +269,21 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .aide-l button[data-action="piece-sorte"][data-x="1"].on { background: #4E8A3A; border-color: #4E8A3A; }
 .types-piece.ext button { border-color: #B7D6AA; background: #F2F9EE; }
 .types-piece.ext button.on { background: #4E8A3A; border-color: #4E8A3A; color: #fff; }
+/* barre des niveaux et des métiers : deux boutons, chacun ouvre sa liste */
+.ed-barre { position: relative; }
+.puces.deux { overflow: visible; }
+.puces.deux .menu-b { display: inline-flex; align-items: center; gap: 4px; }
+.puces.deux .menu-b i { font-style: normal; font-size: 11px; opacity: .7; }
+.puces.deux .menu-b:first-child { background: var(--bleu); color: #fff; border-color: var(--bleu); }
+.puces.deux .menu-b.filtre { background: var(--or); border-color: var(--or); color: #fff; }
+.puces.deux .menu-b.ouvert i { transform: rotate(180deg); }
+.menu-puces { position: absolute; left: 12px; right: 12px; top: 100%; margin-top: 4px; z-index: 30; background: #fff; border: 1px solid var(--bord); border-radius: 16px; box-shadow: 0 10px 30px rgba(2, 34, 80, .18); padding: 6px; display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; }
+.menu-puces button { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; padding: 11px 12px; border-radius: 10px; background: none; border: 0; font-size: 15px; font-weight: 700; color: #022250; }
+.menu-puces button.on { background: #E9EEF6; }
+.menu-puces button small { font-weight: 600; opacity: .65; }
+.menu-puces button:not(:has(small)) { justify-content: flex-start; }
+.menu-puces hr { border: 0; border-top: 1px solid var(--bord); margin: 4px 6px; }
+.puces.deux { min-width: 0; }
+.puces.deux .menu-b { flex: 0 1 auto; min-width: 0; max-width: 62%; }
+.puces.deux .menu-b .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puces.deux .menu-b i { flex: none; }

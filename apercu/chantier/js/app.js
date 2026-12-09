@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101730";
-import { plan2D } from "./plan2d.js?v=202612101730";
-import { vue3D } from "./vue3d.js?v=202612101730";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101730";
-import { lireMaisons } from "../../js/stockage.js?v=202612101730";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101730";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101730";
+import * as M from "./modele.js?v=202612101800";
+import { plan2D } from "./plan2d.js?v=202612101800";
+import { vue3D } from "./vue3d.js?v=202612101800";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101800";
+import { lireMaisons } from "../../js/stockage.js?v=202612101800";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101800";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101800";
 
-const V = "202612101730";
+const V = "202612101800";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -337,6 +337,8 @@ async function changerVue(v, anime = false) {
   if (piece && etat.vue === "visite") v3d.plonger(M.centre(piece.geo.pts));
 }
 
+/* un menu déroulant (niveaux, métiers) se ferme quand on touche ailleurs */
+document.addEventListener("pointerdown", e => { if (etat.menu && !e.target.closest(".menu-puces, .menu-b")) { etat.menu = null; rendreChrome(); } }, true);
 /* ---------- haut de l'écran, filtres, outils, panneau ---------- */
 function rendreChrome() {
   if (!etat.P) return;
@@ -351,7 +353,13 @@ function rendreChrome() {
   $("#ed-barre").innerHTML = `
     <div class="seg mode">${[["maison", "🏠 Ma maison"], ["travaux", "🔨 Travaux"]].map(([k, t]) => `<button class="${etat.mode === k ? "on" : ""}" data-action="mode" data-m="${k}">${t}</button>`).join("")}</div>
     <div class="seg">${[["plan", "Plan"], ["3d", "3D"], ["visite", "Visite"]].map(([k, t]) => `<button class="${vue === k ? "on" : ""}" data-action="vue" data-v="${k}">${t}</button>`).join("")}</div>
-    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}${n.id === etat.niv ? ` <small class="h-niv">↕ ${nb(n.h)} m</small>` : ""}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Ajouter un étage">＋ Étage</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
+    <div class="puces deux">${(() => {
+      const N = M.niveauDe(P, etat.niv), m = M.METIERS.find(x => x.id === etat.filtre);
+      return `<button class="puce menu-b ${etat.menu === "niveaux" ? "ouvert" : ""}" data-action="menu" data-m="niveaux"><span class="t">🏢 ${esc(N.nom)}${tr ? "" : ` <small class="h-niv">↕ ${nb(N.h)} m</small>`}</span><i>▾</i></button>`
+        + (tr ? `<button class="puce menu-b ${etat.filtre ? "filtre" : ""} ${etat.menu === "metiers" ? "ouvert" : ""}" data-action="menu" data-m="metiers"><span class="t">${m ? `${m.ico} ${esc(m.nom)}` : "🧰 Tous les métiers"}</span><i>▾</i></button>` : "");
+    })()}</div>
+    ${etat.menu === "niveaux" ? `<div class="menu-puces">${niveaux.map(n => `<button class="${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}"><span>${esc(n.nom)}</span><small>↕ ${nb(n.h)} m</small></button>`).join("")}<hr><button data-action="feuille" data-f="niveaux">⚙️ <span>Réglages du niveau</span></button><button data-action="feuille" data-f="niveaux">＋ <span>Ajouter un étage, un grenier, un sous-sol</span></button></div>` : ""}
+    ${etat.menu === "metiers" && tr ? `<div class="menu-puces">${[`<button class="${!etat.filtre ? "on" : ""}" data-action="filtre" data-m=""><span>🧰 Tous les métiers</span></button>`, ...M.METIERS.map(m => `<button class="${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}"><span>${m.ico} ${esc(m.nom)}</span></button>`)].join("")}</div>` : ""}`;
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
   const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
@@ -771,15 +779,17 @@ document.addEventListener("click", e => {
   if (a === "annuler") { annuler(); return; }
   if (a === "retablir") { retablir(); return; }
   if (a === "vue") { changerVue(b.dataset.v, true); return; }
+  if (a === "menu") { etat.menu = etat.menu === b.dataset.m ? null : b.dataset.m; rendreChrome(); return; }
   if (a === "niveau") {
-    if (etat.niv === b.dataset.id) { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); return; }
+    etat.menu = null;
+    if (etat.niv === b.dataset.id) { rendreChrome(); return; }
     etat.niv = b.dataset.id; etat.sel = null;
     if (plan.outil.nom !== "choisir") plan.choisirOutil("choisir");
     rendreChrome();
     if (etat.vue === "plan") plan.cadrer(); else { if (etat.vue === "visite") v3d.entrer(); v3d.construire(); if (etat.vue === "3d") v3d.cadrer(); }
     return;
   }
-  if (a === "filtre") { etat.filtre = b.dataset.m || null; redessiner(); rendreChrome(); return; }
+  if (a === "filtre") { etat.menu = null; etat.filtre = b.dataset.m || null; redessiner(); rendreChrome(); return; }
   if (a === "outil") { if (b.dataset.o === "mur-creer") outil("mur", { statut: "a_creer", ep: 0.1 }); else outil(b.dataset.o); return; }
   if (a === "mode") {
     if (etat.mode === b.dataset.m) return;
@@ -807,7 +817,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "feuille" && b.dataset.f === "biblio" && etat.vue !== "plan") { changerVue("plan").then(() => { etat.feuille = "biblio"; etat.sel = null; rendreChrome(); }); return; } // on pose sur le plan
-  if (a === "feuille") { etat.feuille = etat.feuille === b.dataset.f ? null : b.dataset.f; if (etat.feuille) etat.sel = null; rendreChrome(); return; }
+  if (a === "feuille") { etat.menu = null; etat.feuille = etat.feuille === b.dataset.f ? null : b.dataset.f; if (etat.feuille) etat.sel = null; rendreChrome(); return; }
   if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
   if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
   if (a === "mini") { etat.mini = etat.mini === b.dataset.m ? null : b.dataset.m; rendrePanneau(); if (etat.mini) setTimeout(() => { const i = $("#ed-panneau input, #ed-panneau textarea"); if (i && etat.mini !== "mesures") i.focus(); }, 50); return; }
