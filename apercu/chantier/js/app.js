@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101400";
-import { plan2D } from "./plan2d.js?v=202612101400";
-import { vue3D } from "./vue3d.js?v=202612101400";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101400";
-import { lireMaisons } from "../../js/stockage.js?v=202612101400";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101400";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101400";
+import * as M from "./modele.js?v=202612101430";
+import { plan2D } from "./plan2d.js?v=202612101430";
+import { vue3D } from "./vue3d.js?v=202612101430";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101430";
+import { lireMaisons } from "../../js/stockage.js?v=202612101430";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101430";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101430";
 
-const V = "202612101400";
+const V = "202612101430";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -829,11 +829,11 @@ document.addEventListener("click", e => {
   if (a === "echelle") { outil("echelle"); return; }
   if (a === "annuler-lecture") { annuler(); etat.lecture = null; etat.feuille = null; rendreChrome(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
-  if (a === "aj-niveau") { let n; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(`${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
+  if (a === "aj-niveau") { let n, rempli = false; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null); if (n.type === "combles") rempli = M.remplirGrenier(Q, n.id, etat.mode === "travaux" ? "a_creer" : "existant"); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(rempli ? "Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets." : `${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
   if (a === "type-niveau") {
-    const t = b.dataset.t;
-    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv); N.type = t; if (t === "combles") { N.muret = N.muret ?? 1; N.faite = N.faite || "x"; if (/^Étage \d+$/.test(N.nom)) N.nom = "Grenier"; } });
-    rendreChrome(); redessiner(); return;
+    const t = b.dataset.t; let rempli = false;
+    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv); N.type = t; if (t === "combles") { N.muret = N.muret ?? 1; N.faite = N.faite || "x"; if (/^Étage \d+$/.test(N.nom)) N.nom = "Grenier"; rempli = M.remplirGrenier(Q, N.id, etat.mode === "travaux" ? "a_creer" : "existant"); } });
+    rendreChrome(); redessiner(); if (rempli) { if (etat.vue === "plan") plan.cadrer(); info("Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets."); } return;
   }
   if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-niveau") {

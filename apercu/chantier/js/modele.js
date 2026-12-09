@@ -133,6 +133,61 @@ export function ajouterNiveau(P, dessous = false, type = null) {
   P.niveaux.push(n);
   return n;
 }
+/* le tour extérieur des murs d'un niveau (axes des murs, sens inverse des aiguilles) ; null si les murs ne font pas un tour fermé */
+export function contourExterieur(P, nid) {
+  const murs = P.elements.filter(e => e.type === "mur" && e.niveau === nid && e.statut !== "a_supprimer" && dist(e.geo.a, e.geo.b) > 0.05);
+  if (murs.length < 3) return null;
+  const S = [], idx = p => { let i = S.findIndex(q => dist(q, p) < 0.03); if (i < 0) { S.push([...p]); i = S.length - 1; } return i; };
+  const A = new Map(), lier = (i, j, w) => { if (!A.has(i)) A.set(i, []); A.get(i).push({ j, w }); };
+  murs.forEach(w => { const i = idx(w.geo.a), j = idx(w.geo.b); if (i !== j) { lier(i, j, w); lier(j, i, w); } });
+  let s0 = 0; S.forEach((p, i) => { if (p[1] < S[s0][1] - 1e-6 || (Math.abs(p[1] - S[s0][1]) < 1e-6 && p[0] < S[s0][0])) s0 = i; });
+  /* on longe le bord : à chaque coin, on prend le mur qui tourne le plus à droite (l'extérieur reste à droite) */
+  const ang = (i, j) => Math.atan2(S[j][1] - S[i][1], S[j][0] - S[i][0]);
+  let prec = null, v = s0, dir = Math.PI; const tour = [], ws = [];
+  for (let n = 0; n < 400; n++) {
+    const voisins = (A.get(v) || []).filter(x => prec === null || x.j !== prec || (A.get(v) || []).length === 1);
+    if (!voisins.length) return null;
+    const retour = dir + Math.PI;
+    let best = null, bd = Infinity;
+    voisins.forEach(x => { let d = (ang(v, x.j) - retour) % (2 * Math.PI); if (d <= 1e-9) d += 2 * Math.PI; d = 2 * Math.PI - d; if (d < bd) { bd = d; best = x; } });
+    tour.push(v); ws.push(best.w);
+    dir = ang(v, best.j); prec = v; v = best.j;
+    if (v === s0) break;
+    if (n === 399) return null;
+  }
+  if (tour.length < 3) return null;
+  let pts = tour.map(i => S[i]);
+  const ar = pts.reduce((s_, p, i) => { const q = pts[(i + 1) % pts.length]; return s_ + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+  let eps = ws.map(w => w.geo.ep || 0.1);
+  if (ar < 0) { pts = pts.reverse(); eps = eps.reverse(); eps.push(eps.shift()); }
+  return { pts, eps, murs: ws };
+}
+/* l'intérieur d'un tour de murs : chaque côté rentre de la demi-épaisseur de son mur */
+export function interieurContour(pts, eps) {
+  const n = pts.length, lignes = pts.map((p, i) => {
+    const q = pts[(i + 1) % n], L = dist(p, q) || 1, u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], g = [-u[1], u[0]], e = (eps[i] || 0.1) / 2;
+    return { p: [p[0] + g[0] * e, p[1] + g[1] * e], u };
+  });
+  return lignes.map((l, i) => {
+    const m = lignes[(i + n - 1) % n], den = m.u[0] * l.u[1] - m.u[1] * l.u[0];
+    if (Math.abs(den) < 1e-9) return [r2(l.p[0]), r2(l.p[1])];
+    const t = ((l.p[0] - m.p[0]) * l.u[1] - (l.p[1] - m.p[1]) * l.u[0]) / den;
+    return [r2(m.p[0] + m.u[0] * t), r2(m.p[1] + m.u[1] * t)];
+  });
+}
+/* un grenier tout neuf : les murs extérieurs du niveau du dessous, et une pièce « Grenier » qui remplit l'intérieur */
+export function remplirGrenier(P, nid, statut = "existant") {
+  if (P.elements.some(e => e.niveau === nid)) return false;
+  const L = niveauxTries(P), i = L.findIndex(n => n.id === nid), dessous = L.slice(0, i).reverse().find(n => P.elements.some(e => e.type === "mur" && e.niveau === n.id));
+  if (!dessous) return false;
+  const c = contourExterieur(P, dessous.id);
+  if (!c) return false;
+  c.pts.forEach((p, k) => { const q = c.pts[(k + 1) % c.pts.length], w = creer("mur", nid, { a: [...p], b: [...q], ep: c.eps[k] }, statut); w.exterieur = true; P.elements.push(w); });
+  const pc = creer("piece", nid, { pts: interieurContour(c.pts, c.eps) }, statut);
+  pc.nom = "Grenier";
+  P.elements.push(pc);
+  return true;
+}
 export const parId = (P, id) => P.elements.find(x => x.id === id);
 export const duNiveau = (P, nid) => P.elements.filter(x => x.niveau === nid);
 /* hauteur d'un mur : la sienne, ou celle du niveau ; un mur peut avoir une hauteur à chaque bout (ha, hb : sous une pente) */

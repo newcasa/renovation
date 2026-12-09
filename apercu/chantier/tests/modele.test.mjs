@@ -224,3 +224,18 @@ test("un mur extérieur ajusté sur un niveau l'est aussi aux autres", () => {
     assert.deepEqual(N[2].geo.a, [8.4, 6]);
   });
 });
+
+test("un grenier reprend les murs extérieurs et crée sa pièce", () => {
+  const Q = M.nouveauProjet("L"); const n = Q.niveaux[0].id;
+  const pts = [[0,0],[10,0],[10,4],[6,4],[6,9],[0,9]];
+  pts.forEach((p,i)=>Q.elements.push(M.creer("mur", n, {a:p, b:pts[(i+1)%pts.length], ep:0.3}, "existant")));
+  Q.elements.push(M.creer("mur", n, {a:[3,0], b:[3,9], ep:0.1}, "existant"));
+  const g = M.ajouterNiveau(Q, false, "combles");
+  assert.ok(M.remplirGrenier(Q, g.id));
+  const els = M.duNiveau(Q, g.id);
+  assert.equal(els.filter(e => e.type === "mur").length, 6);
+  const pc = els.find(e => e.type === "piece");
+  assert.equal(pc.nom, "Grenier");
+  assert.deepEqual(pc.geo.pts[0], [0.15, 0.15]);
+  assert.ok(!M.remplirGrenier(Q, g.id));
+});
