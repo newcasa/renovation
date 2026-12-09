@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612092200";
+import * as M from "./modele.js?v=202612092230";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -538,6 +538,29 @@ export function vue3D(T, canvas, app) {
     };
     pas();
   }
+  /* l'inverse : depuis la visite, remonter vers le ciel jusqu'à la vue de dessus, puis fin() ouvre le plan */
+  function remonter(fin) {
+    if (anim) cancelAnimationFrame(anim);
+    if (finPlongee) finPlongee();
+    const [x0, y0, x1, y1] = cadrage || [0, 0, 10, 8];
+    const haut = Math.max(8, Math.max(x1 - x0, y1 - y0) * 1.4);
+    const de = { pos: [...vis.pos], yaw: vis.yaw, pitch: vis.pitch }, vers = { pos: V((x0 + x1) / 2, (y0 + y1) / 2, haut), yaw: 0, pitch: -1.53 };
+    let dy = vers.yaw - de.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const ici = [vis.pos[0], -vis.pos[2]], t0 = performance.now(), duree = 1400;
+    const pas = () => {
+      const k = Math.min(1, (performance.now() - t0) / duree);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      const eh = e * e; // on baisse la tête d'abord, puis on monte
+      const ep = Math.min(1, k / 0.45), ep2 = ep * ep * (3 - 2 * ep);
+      vis.pos = [de.pos[0] + (vers.pos[0] - de.pos[0]) * e, de.pos[1] + (vers.pos[1] - de.pos[1]) * eh, de.pos[2] + (vers.pos[2] - de.pos[2]) * e];
+      vis.yaw = de.yaw + dy * e;
+      vis.pitch = de.pitch + (vers.pitch - de.pitch) * ep2;
+      rendre();
+      if (k < 1) anim = requestAnimationFrame(pas);
+      else { anim = null; Object.assign(vis, de); fin(ici); }
+    };
+    pas();
+  }
   /* clavier : flèches pour avancer / tourner */
   const clavier = e => {
     if (!canvas.isConnected || canvas.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
@@ -574,6 +597,7 @@ export function vue3D(T, canvas, app) {
     },
     entrer,
     plonger,
+    remonter,
     detruire() { window.removeEventListener("keydown", clavier); ro.disconnect(); vider(); renderer.dispose(); },
   };
 }

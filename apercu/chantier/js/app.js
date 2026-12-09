@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612092200";
-import { plan2D } from "./plan2d.js?v=202612092200";
-import { vue3D } from "./vue3d.js?v=202612092200";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092200";
-import { lireMaisons } from "../../js/stockage.js?v=202612092200";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092200";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092200";
+import * as M from "./modele.js?v=202612092230";
+import { plan2D } from "./plan2d.js?v=202612092230";
+import { vue3D } from "./vue3d.js?v=202612092230";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092230";
+import { lireMaisons } from "../../js/stockage.js?v=202612092230";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092230";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092230";
 
-const V = "202612092200";
+const V = "202612092230";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -289,7 +289,21 @@ function redessiner() {
   if (etat.vue === "plan") plan && plan.dessiner();
   else v3d && v3d.construire();
 }
-async function changerVue(v) {
+let enRemontee = false;
+async function changerVue(v, anime = false) {
+  /* de la visite au plan : on remonte vers le ciel, et la pièce où l'on était reste choisie */
+  if (anime && v === "plan" && etat.vue === "visite" && v3d && !$("#c3d").hidden) {
+    if (enRemontee) return;
+    enRemontee = true;
+    v3d.remonter(ici => {
+      enRemontee = false;
+      if (etat.vue !== "visite") return;
+      const pc = M.pieceEn(etat.P, etat.niv, ici);
+      if (pc) etat.sel = pc.id;
+      changerVue("plan");
+    });
+    return;
+  }
   /* une pièce choisie puis « Visite » : on arrive dedans en descendant du ciel */
   const choisie = v === "visite" && etat.vue !== "visite" && etat.sel && M.parId(etat.P, etat.sel);
   const piece = choisie && choisie.type === "piece" && choisie.niveau === etat.niv && choisie.geo.pts ? choisie : null;
@@ -725,7 +739,7 @@ document.addEventListener("click", e => {
   if (a === "renommer-projet") { demander("Nom du plan", "", P.nom, v => { if (v.trim()) app.modifier(Q => { Q.nom = v.trim(); }); }, "text"); return; }
   if (a === "annuler") { annuler(); return; }
   if (a === "retablir") { retablir(); return; }
-  if (a === "vue") { changerVue(b.dataset.v); return; }
+  if (a === "vue") { changerVue(b.dataset.v, true); return; }
   if (a === "niveau") {
     if (etat.niv === b.dataset.id) { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); return; }
     etat.niv = b.dataset.id; etat.sel = null;
