@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612100815";
-import { plan2D } from "./plan2d.js?v=202612100815";
-import { vue3D } from "./vue3d.js?v=202612100815";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100815";
-import { lireMaisons } from "../../js/stockage.js?v=202612100815";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100815";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100815";
+import * as M from "./modele.js?v=202612100845";
+import { plan2D } from "./plan2d.js?v=202612100845";
+import { vue3D } from "./vue3d.js?v=202612100845";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100845";
+import { lireMaisons } from "../../js/stockage.js?v=202612100845";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100845";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100845";
 
-const V = "202612100815";
+const V = "202612100845";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -126,6 +126,15 @@ const app = {
   },
   /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
   modifiable: el => !el.verrou && (etat.mode === "maison" || !!el.travaux),
+  /* le cadenas sur le plan : verrouillé, l'élément ne bouge plus et ne se choisit plus en touchant autour */
+  basculerVerrou(id) {
+    const el = M.parId(etat.P, id); if (!el) return;
+    const v = !el.verrou;
+    app.modifier(Q => { const o = M.parId(Q, id); if (v) o.verrou = true; else delete o.verrou; });
+    etat.sel = v ? null : id;
+    info(v ? "Verrouillé 🔒 : il ne bouge plus. Touche le cadenas pour le déverrouiller." : "Déverrouillé : tu peux de nouveau le déplacer.");
+    rendreChrome(); redessiner();
+  },
   enregistrer() {
     if (etat.extAvant) { const e = etat.extAvant; etat.extAvant = null; reporterExterieurs(e); }
     /* enregistré tout de suite : rien ne se perd si on quitte le plan juste après */
@@ -437,9 +446,6 @@ function barreCote(el) {
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
     h += B("dupliquer", "⧉", "Copier") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
   }
-  /* cadenas : une fois bien placé, l'élément ne bouge plus et ne gêne plus quand on touche autour */
-  if (el.verrou) h += B("verrou", "🔓", "Libérer", "", "or");
-  else if (mod) h += B("verrou", "🔒", "Verrouiller");
   if (tr) h += B("mini", "📝", "Note", 'data-m="note"', (etat.mini === "note" ? "on " : "") + (el.note ? "a" : ""));
   h += `<label class="${(el.photos || []).length ? "a" : ""}"><span>📷</span><small>Photo${(el.photos || []).length ? ` (${el.photos.length})` : ""}</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label>`;
   h += B("detail", "⋯", "Plus");
@@ -824,13 +830,6 @@ document.addEventListener("click", e => {
   if (a === "verifie") { app.modifier(() => { delete el.aVerifier; }); return; }
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
-  if (a === "verrou") {
-    const v = !el.verrou;
-    app.modifier(Q => { const o = M.parId(Q, el.id); if (v) o.verrou = true; else delete o.verrou; });
-    if (v) { etat.sel = null; info("Verrouillé 🔒 : il ne bouge plus. Touche le cadenas pour le déverrouiller."); }
-    else info("Déverrouillé : tu peux de nouveau le déplacer.");
-    rendreChrome(); redessiner(); return;
-  }
   if (a === "miroir") { app.modifier(Q => { const o = M.parId(Q, el.id); o.geo.mir = !o.geo.mir; }); info("Porte en miroir : les charnières changent de côté."); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
   if (a === "inverser-escalier") { app.modifier(() => { const pr = M.profilEscalier(etat.P, el); [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); if (pr.palier) { el.geo.palier = el.geo.via.length - 1 - pr.palier.i; el.geo.marchesPalier = pr.n - pr.palier.nP; } }); return; }

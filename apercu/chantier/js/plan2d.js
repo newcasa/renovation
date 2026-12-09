@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612100815";
+import * as M from "./modele.js?v=202612100845";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -65,9 +65,7 @@ export function plan2D(hote, app) {
       /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
       if (M.TYPES[sel.type].forme !== "piece" && touche(sel, p, tol * 1.3) != null) return { el: sel };
     }
-    /* un élément verrouillé ne se choisit qu'en touchant son cadenas */
-    const cad = M.duNiveau(P, niv).filter(el => el.verrou && visible(el, filtre)).map(el => ({ el, d: M.dist(p, posCadenas(el)) })).filter(x => x.d < tol * 1.1).sort((a, b) => a.d - b.d)[0];
-    if (cad) return { el: cad.el };
+    /* un élément verrouillé ne se choisit pas : on touche son cadenas pour le libérer */
     const els = M.duNiveau(P, niv).filter(el => !el.verrou && visible(el, filtre));
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
@@ -245,10 +243,11 @@ export function plan2D(hote, app) {
       if (trace.apercu) { const X = sx(trace.apercu[0]), Y = sy(trace.apercu[1]); h.push(`<path d="M${X - 30} ${Y}H${X + 30}M${X} ${Y - 30}V${Y + 30}" stroke="${c}" stroke-width="1" opacity=".6"/>`); }
     }
     h.push(...cotesH);
-    /* cadenas des éléments verrouillés (par-dessus tout) */
-    els.filter(e => e.verrou && visible(e, filtre)).forEach(el => {
-      const q = posCadenas(el), X = sx(q[0]), Y = sy(q[1]);
-      h.push(`<g class="cadenas"><circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="11" fill="#fff" stroke="#022250" stroke-width="1.5"/><text x="${X.toFixed(1)}" y="${(Y + 4.5).toFixed(1)}" text-anchor="middle" font-size="12">🔒</text></g>`);
+    /* cadenas (par-dessus tout) : fermé sur les éléments verrouillés, ouvert sur l'élément choisi ; on le touche pour basculer */
+    const selEl = sel && M.parId(S().P, sel);
+    els.filter(e => (e.verrou || (selEl && e.id === selEl.id && (S().mode === "maison" || e.travaux))) && visible(e, filtre)).forEach(el => {
+      const q = posCadenas(el), X = sx(q[0]).toFixed(1), Y = sy(q[1]), ferme = !!el.verrou;
+      h.push(`<g class="cadenas" data-cadenas="${el.id}"><circle cx="${X}" cy="${Y.toFixed(1)}" r="20" fill="transparent"/><circle cx="${X}" cy="${Y.toFixed(1)}" r="13" fill="${ferme ? "#022250" : "#fff"}" stroke="${ferme ? "#022250" : "#EC8224"}" stroke-width="2"/><text x="${X}" y="${(Y + 5).toFixed(1)}" text-anchor="middle" font-size="14">${ferme ? "🔒" : "🔓"}</text></g>`);
     });
     if (mesureEchelle) h.push(`<path d="M${pt(mesureEchelle[0])}L${pt(mesureEchelle[1])}" stroke="#7B2FBF" stroke-width="3"/>`);
     /* échelle graphique */
@@ -346,7 +345,7 @@ export function plan2D(hote, app) {
   /* ---------- changer la longueur d'un mur en touchant sa cote (un champ s'ouvre sur place) ---------- */
   function coteSous(cx, cy) {
     const sous = document.elementsFromPoint(cx, cy);
-    if (sous[0] && sous[0].closest && sous[0].closest(".cadenas")) return null; // un cadenas posé dessus passe avant
+    if (sous.some(x => x.closest && x.closest(".cadenas"))) return null; // un cadenas posé dessus passe avant
     const g = sous.map(x => x.closest && x.closest(".cote-mur.modif")).find(Boolean);
     return g ? g.dataset.cote : null;
   }
@@ -404,6 +403,8 @@ export function plan2D(hote, app) {
     if (ptrs.size > 2) return;
     const p = versPlan(e.clientX, e.clientY);
     geste = { type: "?", x0: e.clientX, y0: e.clientY, p0: p, bouge: false };
+    const cad = trace ? null : document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest && x.closest("[data-cadenas]")).find(Boolean);
+    if (cad) { geste.type = "cadenas"; geste.id = cad.dataset.cadenas; return; }
     const ct = coteSous(e.clientX, e.clientY);
     if (ct) { geste.type = "cote"; geste.id = ct; return; }
     if (trace) {
@@ -448,7 +449,10 @@ export function plan2D(hote, app) {
       if (!trace.pts.length && geste.bouge) { trace.apercu = aimanter(p, { depuis: geste.debut }).p; trace.tmp = geste.debut; }
       dessinerAvecDebut();
       app.infoLongueur(depuis ? M.dist(depuis, trace.apercu) : null);
-    } else if (geste.type === "cote" && geste.bouge) {
+    } else if (geste.type === "cadenas" && geste.bouge && S().sel === geste.id && app.modifiable(M.parId(S().P, geste.id) || { verrou: true })) {
+      /* glisser depuis le cadenas ouvert de l'élément choisi : on déplace l'élément */
+      geste.type = "bouger"; geste.el = M.parId(S().P, geste.id); geste.poignee = undefined; preparerDeplacement(geste);
+    } else if ((geste.type === "cote" || geste.type === "cadenas") && geste.bouge) {
       geste.type = "pan"; geste.ox0 = vue.ox; geste.oy0 = vue.oy;
     } else if (geste.type === "pan" && geste.bouge) {
       vue.ox = geste.ox0 + (e.clientX - geste.x0); vue.oy = geste.oy0 + (e.clientY - geste.y0);
@@ -483,6 +487,7 @@ export function plan2D(hote, app) {
       return;
     }
     if (g.type === "cote") { if (!g.bouge) editerCote(g.id); return; }
+    if (g.type === "cadenas") { app.basculerVerrou(g.id); return; }
     if (g.type === "bouger") { if (g.bouge) app.enregistrer(); return; }
     if (g.bouge) return;
     /* un simple toucher */
