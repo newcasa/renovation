@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101600";
+import * as M from "./modele.js?v=202612101630";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -25,6 +25,17 @@ export function plan2D(hote, app) {
   const versPlan = (cx, cy) => { const r = svg.getBoundingClientRect(); return [(cx - r.left - vue.ox) / vue.k, (vue.oy - (cy - r.top)) / vue.k]; };
   const pt = p => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`;
 
+  /* le niveau qui sert de guide quand il n'y a pas de photo du plan : celui du dessous (celui du dessus pour un sous-sol) */
+  function guide() {
+    const { P, niv } = S();
+    if (P.fonds[niv]) return null;
+    const L = M.niveauxTries(P), i = L.findIndex(n => n.id === niv);
+    if (i < 0) return null;
+    const N = L[i].e < 0 ? L[i + 1] : L[i - 1];
+    if (!N) return null;
+    const els = M.duNiveau(P, N.id).filter(e => e.statut !== "a_supprimer" && (e.type === "mur" || e.type === "piece"));
+    return els.length ? { N, els } : null;
+  }
   /* ---------- aimant : coins des murs et des pièces, angles droits, grille de 5 cm ---------- */
   function aimanter(p, { depuis = null, sauf = new Set() } = {}) {
     const P = S().P, niv = S().niv, tol = 14 / vue.k;
@@ -34,6 +45,9 @@ export function plan2D(hote, app) {
       const cand = el.geo.a ? [el.geo.a, el.geo.b] : el.geo.pts || [];
       cand.forEach(q => { const d = M.dist(p, q); if (d < tol && (!best || d < best.d)) best = { d, q }; });
     });
+    /* les coins du niveau guide attirent aussi le doigt */
+    const G = guide();
+    if (G) G.els.forEach(el => (el.geo.a ? [el.geo.a, el.geo.b] : el.geo.pts || []).forEach(q => { const d = M.dist(p, q); if (d < tol && (!best || d < best.d)) best = { d, q }; }));
     if (trace && trace.pts.length >= 3 && outil.nom === "piece") { const d = M.dist(p, trace.pts[0]); if (d < tol) return { p: [...trace.pts[0]], coin: true, ferme: true }; }
     /* aimant coupé (bouton 🧲) : le point va exactement là où est le doigt, au centimètre */
     if (S().aimant === false) return { p: p.map(M.r2) };
@@ -134,6 +148,19 @@ export function plan2D(hote, app) {
       if (pl && pl.statut !== "existant" && !terne(el)) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="none" stroke="${M.statut(pl.statut).c}" stroke-width="3" stroke-dasharray="7 5" transform="" class="plafond"/>`);
       if (el.aVerifier) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#D93A3A" fill-opacity=".1" stroke="#D93A3A" stroke-width="2.5" stroke-dasharray="6 4"/>`);
     });
+    /* pas de plan en photo : le niveau du dessous (du dessus pour un sous-sol) sert de guide, en gris */
+    const G = F ? null : guide();
+    if (G) {
+      G.els.forEach(e => {
+        if (e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3) h.push(`<polygon points="${e.geo.pts.map(pt).join(" ")}" fill="none" stroke="#9AA6B8" stroke-width="1.2" stroke-dasharray="5 5" opacity=".7" pointer-events="none"/>`);
+      });
+      G.els.forEach(e => {
+        if (e.type === "mur") h.push(`<line x1="${sx(e.geo.a[0])}" y1="${sy(e.geo.a[1])}" x2="${sx(e.geo.b[0])}" y2="${sy(e.geo.b[1])}" stroke="#9AA6B8" stroke-width="${Math.max(2, (e.geo.ep || 0.1) * k)}" stroke-linecap="square" opacity=".35" pointer-events="none"/>`);
+      });
+      G.els.forEach(e => {
+        if (e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3 && e.nom) { const c = M.centre(e.geo.pts); h.push(`<text x="${sx(c[0])}" y="${sy(c[1]) + 30}" text-anchor="middle" font-size="11" fill="#8A96A8" font-style="italic" pointer-events="none">${esc(e.nom)}</text>`); }
+      });
+    }
     /* escaliers */
     chaque(els.filter(e => e.type === "escalier"), el => {
       const larg = el.geo.larg, L = M.ligneEscalier(el), c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c, pr = M.profilEscalier(P, el);
@@ -615,6 +642,7 @@ export function plan2D(hote, app) {
       poserPoint([M.r2(a[0] + Math.cos(r) * L), M.r2(a[1] + Math.sin(r) * L)]);
     },
     get coinsPiece() { return outil.nom === "piece" && trace ? trace.pts.slice() : []; },
+    get guide() { const G = guide(); return G ? G.N : null; },
     get dernierPoint() { return trace && trace.pts.length ? trace.pts[trace.pts.length - 1] : null; },
     get avantDernier() { return trace && trace.pts.length > 1 ? trace.pts[trace.pts.length - 2] : null; },
   };

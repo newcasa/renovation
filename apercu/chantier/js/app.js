@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101600";
-import { plan2D } from "./plan2d.js?v=202612101600";
-import { vue3D } from "./vue3d.js?v=202612101600";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101600";
-import { lireMaisons } from "../../js/stockage.js?v=202612101600";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101600";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101600";
+import * as M from "./modele.js?v=202612101630";
+import { plan2D } from "./plan2d.js?v=202612101630";
+import { vue3D } from "./vue3d.js?v=202612101630";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101630";
+import { lireMaisons } from "../../js/stockage.js?v=202612101630";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101630";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101630";
 
-const V = "202612101600";
+const V = "202612101630";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -571,6 +571,7 @@ function feuille(k) {
       ${N.type === "combles" ? `<label class="champ"><span>Le faîte (le haut du toit) va</span><select data-champ="niv-faite"><option value="x" ${N.faite !== "y" ? "selected" : ""}>parallèle à la rue</option><option value="y" ${N.faite === "y" ? "selected" : ""}>de la rue vers l'arrière</option></select></label>
       <p class="mu petit"><span>Le plafond descend en pente du faîte jusqu'aux murets, au-dessus des murs extérieurs. On le voit en 3D et en visite.</span></p>` : `<p class="mu petit"><span>Par exemple 2 m pour une cave. Les murs, l'escalier et les étages au-dessus suivent.</span></p>`}
       ${src && M.duNiveau(P, etat.niv).length ? `<div class="actions"><button class="btn-2" data-action="refaire-murs">🧱 Refaire les murs extérieurs (comme « ${esc(src.nom)} »)</button></div>` : ""}
+      ${plan && plan.guide ? `<div class="actions"><button class="btn-2" data-action="copier-cloisons">📋 Reprendre les cloisons de « ${esc(plan.guide.nom)} »</button></div>` : ""}
       <p class="mu petit">Les modifications ci-dessus concernent <b>${esc(N.nom)}</b>. Pour un autre niveau, touche son nom en haut.</p>
       <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">${dessus}</button><button class="btn-2" data-action="aj-niveau" data-d="0" data-t="combles">＋ Grenier mansardé</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
   }
@@ -846,6 +847,11 @@ document.addEventListener("click", e => {
   if (a === "refaire-murs") {
     if (!confirm("Les murs extérieurs de ce niveau sont remplacés par le tour de la maison. Les cloisons, portes et fenêtres restent. Continuer ?")) return;
     app.modifier(Q => { M.murerNiveau(Q, etat.niv, etat.mode === "travaux" ? "a_creer" : "existant", true); }); rendreChrome(); redessiner(); info("Murs extérieurs refaits."); return;
+  }
+  if (a === "copier-cloisons") {
+    const G = plan.guide; if (!G) return; let n = 0;
+    app.modifier(Q => { n = M.copierCloisons(Q, etat.niv, G.id, etat.mode === "travaux" ? "a_creer" : "existant"); });
+    etat.feuille = null; rendreChrome(); redessiner(); info(n ? `${n} cloison${n > 1 ? "s" : ""} reprise${n > 1 ? "s" : ""} : déplace ou supprime celles qui ne sont pas à cet étage.` : "Aucune cloison à reprendre."); return;
   }
   if (a === "remplir-niveau") { app.modifier(Q => { M.murerNiveau(Q, etat.niv, etat.mode === "travaux" ? "a_creer" : "existant"); }); rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info("Murs extérieurs repris : dessine ensuite les cloisons."); return; }
   if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; }); etat.mini = null; rendreChrome(); redessiner(); return; }

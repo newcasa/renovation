@@ -565,6 +565,17 @@ export function posNom(P, el) {
   }
   return best;
 }
+/* reprendre les cloisons d'un autre niveau (les murs qui ne sont pas au bord de la maison), sauf celles déjà là */
+export function copierCloisons(P, nid, srcId, statut = "existant") {
+  const c = contourExterieur(P, srcId), surBord = w => c && c.pts.some((p, k) => { const q = c.pts[(k + 1) % c.pts.length]; return distSeg(w.geo.a, p, q) < 0.15 && distSeg(w.geo.b, p, q) < 0.15; });
+  const ici = P.elements.filter(e => e.type === "mur" && e.niveau === nid);
+  let n = 0;
+  P.elements.filter(e => e.type === "mur" && e.niveau === srcId && e.statut !== "a_supprimer" && !e.exterieur && !surBord(e)).forEach(w => {
+    if (ici.some(x => (dist(x.geo.a, w.geo.a) < 0.05 && dist(x.geo.b, w.geo.b) < 0.05) || (dist(x.geo.a, w.geo.b) < 0.05 && dist(x.geo.b, w.geo.a) < 0.05))) return;
+    P.elements.push(creer("mur", nid, { a: [...w.geo.a], b: [...w.geo.b], ep: w.geo.ep }, statut)); n++;
+  });
+  return n;
+}
 export function pieceEn(P, nid, p) {
   return P.elements.find(x => x.type === "piece" && x.niveau === nid && x.geo.pts && x.geo.pts.length >= 3 && dedans(p, x.geo.pts));
 }
