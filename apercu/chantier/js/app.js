@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101200";
-import { plan2D } from "./plan2d.js?v=202612101200";
-import { vue3D } from "./vue3d.js?v=202612101200";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101200";
-import { lireMaisons } from "../../js/stockage.js?v=202612101200";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101200";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101200";
+import * as M from "./modele.js?v=202612101230";
+import { plan2D } from "./plan2d.js?v=202612101230";
+import { vue3D } from "./vue3d.js?v=202612101230";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101230";
+import { lireMaisons } from "../../js/stockage.js?v=202612101230";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101230";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101230";
 
-const V = "202612101200";
+const V = "202612101230";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -355,13 +355,15 @@ function rendreChrome() {
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
   const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
+  /* en Travaux : un bouton bien visible pour créer du neuf (escalier, chaudière, fenêtre…), dans toutes les vues */
+  const neuf = `<button class="neuf ${etat.feuille === "biblio" ? "on" : ""}" data-action="feuille" data-f="biblio"><span>＋</span><small>Nouveau</small></button>`;
   $("#ed-outils").innerHTML = vue === "plan"
     ? bouton("outil", "👆", "Choisir", o === "choisir", 'data-o="choisir"')
       + (tr ? bouton("outil", "🧱", "Mur à créer", o === "mur", 'data-o="mur-creer"')
         : bouton("outil", "✏️", "Murs", o === "mur", 'data-o="mur"') + bouton("outil", "⬚", "Pièce", o === "piece", 'data-o="piece"'))
-      + bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"')
+      + (tr ? neuf : bouton("feuille", "＋", "Ajouter", etat.feuille === "biblio", 'data-f="biblio"'))
       + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
-    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + liste;
+    : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + (tr ? neuf : "") + liste;
   $("#ed-visite").innerHTML = vue === "visite" ? `<div class="joy" aria-label="Joystick : avancer, reculer, aller sur le côté"><div class="joy-b"></div></div><p class="pad-t">${etat.traceV ? "Joystick : bouger · glisser l'écran : regarder" : "Joystick : bouger · glisser l'écran : regarder · toucher le sol : y aller"}</p>` : "";
   rendreOpacite();
   rendreAide();
@@ -534,7 +536,7 @@ function feuille(k) {
   if (k === "biblio") {
     const tr = etat.mode === "travaux";
     const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k)) })).filter(g => g.items.length);
-    return `<div class="pn-t"><b>${tr ? "Ajouter un travail" : "Ajouter à la maison"}</b><small class="mu">par corps de métier</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}${tr ? `<p class="mu petit">Un élément ajouté ici est un travail « À créer ». Tu peux changer son statut ensuite.</p>` : `<p class="mu petit">Ce que tu ajoutes ici fait partie de la maison telle qu'elle est aujourd'hui.</p>`}</div>`;
+    return `<div class="pn-t"><b>${tr ? "Créer du neuf" : "Ajouter à la maison"}</b><small class="mu">${tr ? "choisis, puis touche le plan" : "par corps de métier"}</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}${tr ? `<p class="mu petit">Un élément ajouté ici est un travail « À créer ». Tu peux changer son statut ensuite.</p>` : `<p class="mu petit">Ce que tu ajoutes ici fait partie de la maison telle qu'elle est aujourd'hui.</p>`}</div>`;
   }
   if (k === "fond") {
     const F = P.fonds[etat.niv];
@@ -774,7 +776,7 @@ document.addEventListener("click", e => {
     if (["fond", "liste", "lecture", "biblio"].includes(etat.feuille)) etat.feuille = null;
     if (plan) plan.choisirOutil("choisir");
     redessiner(); rendreChrome();
-    info(etat.mode === "maison" ? "Ma maison : dessine et modifie la maison telle qu'elle est." : "Travaux : touche un élément pour dire ce qu'il faut faire, et pour quel artisan.");
+    info(etat.mode === "maison" ? "Ma maison : dessine et modifie la maison telle qu'elle est." : "Travaux : touche un élément pour dire ce qu'il faut faire. Pour un escalier, une chaudière, une fenêtre… neufs : ＋ Nouveau.");
     return;
   }
   if (a === "terminer") { plan.terminer(); return; }
@@ -790,6 +792,7 @@ document.addEventListener("click", e => {
     plan.longueurSuivante(L, +b.dataset.d);
     return;
   }
+  if (a === "feuille" && b.dataset.f === "biblio" && etat.vue !== "plan") { changerVue("plan").then(() => { etat.feuille = "biblio"; etat.sel = null; rendreChrome(); }); return; } // on pose sur le plan
   if (a === "feuille") { etat.feuille = etat.feuille === b.dataset.f ? null : b.dataset.f; if (etat.feuille) etat.sel = null; rendreChrome(); return; }
   if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
   if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
