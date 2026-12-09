@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612101630";
+import * as M from "./modele.js?v=202612101700";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -252,11 +252,25 @@ export function vue3D(T, canvas, app) {
         M.rectsSansOuvertures(0, L, 0, hMin, coupe ? [] : trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, cA, cB, bout));
         if (prof.some(q => q[1] - hMin > 0.005)) {
           const n = [-u[1], u[0]], Q = (t, e, z) => V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + z), e1 = ep / 2, e0 = -ep / 2;
+          /* au-dessus des murets, le mur est découpé en bandes aux bords des portes et fenêtres : chaque trou garde sa place jusque sous la pente */
+          const tr2 = coupe ? [] : trous.filter(tr => tr.z1 > hMin + 1e-3);
           prof.slice(1).forEach(([tb, hb], i) => {
-            const [ta, ha] = prof[i];
-            S.quad(Q(ta, e1, hMin), Q(tb, e1, hMin), Q(tb, e1, hb), Q(ta, e1, ha), cA);
-            S.quad(Q(tb, e0, hMin), Q(ta, e0, hMin), Q(ta, e0, ha), Q(tb, e0, hb), cB);
-            S.quad(Q(ta, e1, ha), Q(tb, e1, hb), Q(tb, e0, hb), Q(ta, e0, ha), bout);
+            const [ta, ha] = prof[i], hAt = t => ha + (hb - ha) * (tb - ta > 1e-9 ? (t - ta) / (tb - ta) : 0);
+            const xs = [...new Set([ta, tb, ...tr2.flatMap(tr => [tr.t0, tr.t1]).filter(t => t > ta + 1e-6 && t < tb - 1e-6)])].sort((x, y) => x - y);
+            for (let k = 0; k + 1 < xs.length; k++) {
+              const s0 = xs[k], s1 = xs[k + 1], h0 = hAt(s0), h1 = hAt(s1), m = (s0 + s1) / 2;
+              const dessous = tr2.filter(tr => tr.t0 <= m && tr.t1 >= m);
+              const zc = dessous.length ? Math.max(hMin, ...dessous.map(tr => tr.z1)) : hMin;
+              const zr = Math.min(zc, h0, h1);
+              if (zr > hMin + 1e-3) M.rectsSansOuvertures(s0, s1, hMin, zr, dessous).forEach(r => boite(S, a, u, r.t0, r.t1, e0, e1, z0 + r.z0, z0 + r.z1, cA, cB, bout, false));
+              const b0 = Math.min(zc, h0), b1 = Math.min(zc, h1);
+              if (h0 - b0 > 1e-3 || h1 - b1 > 1e-3) {
+                S.quad(Q(s0, e1, b0), Q(s1, e1, b1), Q(s1, e1, h1), Q(s0, e1, h0), cA);
+                S.quad(Q(s1, e0, b1), Q(s0, e0, b0), Q(s0, e0, h0), Q(s1, e0, h1), cB);
+                if (zc > hMin + 1e-3) S.quad(Q(s1, e1, b1), Q(s0, e1, b0), Q(s0, e0, b0), Q(s1, e0, b1), bout);
+              }
+              S.quad(Q(s0, e1, h0), Q(s1, e1, h1), Q(s1, e0, h1), Q(s0, e0, h0), bout);
+            }
             S.ligne(Q(ta, e1, ha), Q(tb, e1, hb)); S.ligne(Q(ta, e0, ha), Q(tb, e0, hb));
           });
           const [hA, hB] = [prof[0][1], prof[prof.length - 1][1]];
