@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612100845";
-import { plan2D } from "./plan2d.js?v=202612100845";
-import { vue3D } from "./vue3d.js?v=202612100845";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100845";
-import { lireMaisons } from "../../js/stockage.js?v=202612100845";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100845";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100845";
+import * as M from "./modele.js?v=202612100915";
+import { plan2D } from "./plan2d.js?v=202612100915";
+import { vue3D } from "./vue3d.js?v=202612100915";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100915";
+import { lireMaisons } from "../../js/stockage.js?v=202612100915";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100915";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100915";
 
-const V = "202612100845";
+const V = "202612100915";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -131,8 +131,7 @@ const app = {
     const el = M.parId(etat.P, id); if (!el) return;
     const v = !el.verrou;
     app.modifier(Q => { const o = M.parId(Q, id); if (v) o.verrou = true; else delete o.verrou; });
-    etat.sel = v ? null : id;
-    info(v ? "Verrouillé 🔒 : il ne bouge plus. Touche le cadenas pour le déverrouiller." : "Déverrouillé : tu peux de nouveau le déplacer.");
+    info(v ? "Verrouillé 🔒 : il ne bouge plus." : "Déverrouillé : tu peux de nouveau le déplacer.");
     rendreChrome(); redessiner();
   },
   enregistrer() {

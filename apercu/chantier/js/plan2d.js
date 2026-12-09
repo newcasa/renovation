@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612100845";
+import * as M from "./modele.js?v=202612100915";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -65,12 +65,11 @@ export function plan2D(hote, app) {
       /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
       if (M.TYPES[sel.type].forme !== "piece" && touche(sel, p, tol * 1.3) != null) return { el: sel };
     }
-    /* un élément verrouillé ne se choisit pas : on touche son cadenas pour le libérer */
-    const els = M.duNiveau(P, niv).filter(el => !el.verrou && visible(el, filtre));
+    const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
-      const d = touche(el, p, tol), pr = prio[M.TYPES[el.type].forme] || 0;
+      const d = touche(el, p, tol), pr = el.verrou && M.TYPES[el.type].forme !== "piece" ? 1.5 : prio[M.TYPES[el.type].forme] || 0; // verrouillé : passe après tout le reste, sauf la pièce dessous
       if (d != null && (!best || pr > best.prio || (pr === best.prio && d < best.d))) best = { el, d, prio: pr };
     });
     return best ? { el: best.el } : null;
@@ -243,9 +242,9 @@ export function plan2D(hote, app) {
       if (trace.apercu) { const X = sx(trace.apercu[0]), Y = sy(trace.apercu[1]); h.push(`<path d="M${X - 30} ${Y}H${X + 30}M${X} ${Y - 30}V${Y + 30}" stroke="${c}" stroke-width="1" opacity=".6"/>`); }
     }
     h.push(...cotesH);
-    /* cadenas (par-dessus tout) : fermé sur les éléments verrouillés, ouvert sur l'élément choisi ; on le touche pour basculer */
+    /* cadenas (par-dessus tout), seulement sur l'élément choisi : ouvert ou fermé ; on le touche pour basculer */
     const selEl = sel && M.parId(S().P, sel);
-    els.filter(e => (e.verrou || (selEl && e.id === selEl.id && (S().mode === "maison" || e.travaux))) && visible(e, filtre)).forEach(el => {
+    els.filter(e => selEl && e.id === selEl.id && (e.verrou || S().mode === "maison" || e.travaux)).forEach(el => {
       const q = posCadenas(el), X = sx(q[0]).toFixed(1), Y = sy(q[1]), ferme = !!el.verrou;
       h.push(`<g class="cadenas" data-cadenas="${el.id}"><circle cx="${X}" cy="${Y.toFixed(1)}" r="20" fill="transparent"/><circle cx="${X}" cy="${Y.toFixed(1)}" r="13" fill="${ferme ? "#022250" : "#fff"}" stroke="${ferme ? "#022250" : "#EC8224"}" stroke-width="2"/><text x="${X}" y="${(Y + 5).toFixed(1)}" text-anchor="middle" font-size="14">${ferme ? "🔒" : "🔓"}</text></g>`);
     });
