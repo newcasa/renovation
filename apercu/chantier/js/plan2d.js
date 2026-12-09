@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101830";
+import * as M from "./modele.js?v=202612101900";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -257,10 +257,9 @@ export function plan2D(hote, app) {
       const T = M.TYPES[el.type], c = el.statut === "existant" ? "#6B7685" : M.statut(el.statut).c, X = sx(el.geo.x), Y = sy(el.geo.y), R = 12;
       h.push(`<g class="pastille"><circle cx="${X}" cy="${Y}" r="${R}" fill="#fff" stroke="${c}" stroke-width="3"/><text x="${X}" y="${Y + 4.5}" text-anchor="middle" font-size="12">${T.ico}</text>${el.statut === "a_supprimer" ? `<path d="M${X - 9} ${Y - 9}L${X + 9} ${Y + 9}" stroke="${c}" stroke-width="2.5"/>` : ""}${(+el.quantite || 1) > 1 ? `<circle cx="${X + 11}" cy="${Y - 11}" r="7.5" fill="${c}"/><text x="${X + 11}" y="${Y - 7.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${+el.quantite}</text>` : ""}</g>`);
     });
-    /* sélection */
-    const s = sel && M.parId(P, sel);
-    if (s && s.niveau === niv) {
-      const f = M.TYPES[s.type].forme, o = "#EC8224", mod = app.modifiable(s);
+    /* sélection (et sélection multiple : surlignée, sans poignées) */
+    const surligner = (s, mod) => {
+      const f = M.TYPES[s.type].forme, o = "#EC8224";
       if (s.geo.via) {
         const L = M.ligneEscalier(s);
         h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${o}" stroke-width="${s.geo.larg * k + 4}" stroke-opacity=".35" stroke-linejoin="round"/>`);
@@ -268,15 +267,18 @@ export function plan2D(hote, app) {
       } else if (s.geo.a) {
         h.push(`<path d="M${pt(s.geo.a)}L${pt(s.geo.b)}" stroke="${o}" stroke-width="${Math.max(4, (s.geo.ep || s.geo.larg || 0.1) * k + 4)}" stroke-opacity=".35" stroke-linecap="round"/>`);
         [s.geo.a, s.geo.b].forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
-        if (s.type !== "mur" || k < 18) h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
+        if ((s.type !== "mur" || k < 18) && !S().multi) h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
       } else if (s.geo.pts) {
         h.push(`<polygon points="${s.geo.pts.map(pt).join(" ")}" fill="${o}" fill-opacity=".12" stroke="${o}" stroke-width="3"/>`);
         s.geo.pts.forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
       } else if (f === "ouverture") {
         const p = M.posOuverture(P, s);
-        if (p) { h.push(`<path d="M${pt(p.a)}L${pt(p.b)}" stroke="${o}" stroke-width="${p.mur.geo.ep * k + 8}" stroke-opacity=".45"/>`); h.push(cote(p.a, p.b, 16 + (p.mur.geo.ep * k) / 2)); }
+        if (p) { h.push(`<path d="M${pt(p.a)}L${pt(p.b)}" stroke="${o}" stroke-width="${p.mur.geo.ep * k + 8}" stroke-opacity=".45"/>`); if (!S().multi) h.push(cote(p.a, p.b, 16 + (p.mur.geo.ep * k) / 2)); }
       } else h.push(`<circle cx="${sx(s.geo.x)}" cy="${sy(s.geo.y)}" r="17" fill="none" stroke="${o}" stroke-width="3"/>`);
-    }
+    };
+    (S().multi || []).forEach(id => { const e = M.parId(P, id); if (e && e.niveau === niv) surligner(e, false); });
+    const s = sel && M.parId(P, sel);
+    if (s && s.niveau === niv) surligner(s, app.modifiable(s));
     /* tracé en cours */
     if (trace) {
       const L = [...trace.pts, ...(trace.apercu ? [trace.apercu] : [])], c = outil.nom === "echelle" ? "#7B2FBF" : outil.statut && outil.statut !== "existant" ? M.statut(outil.statut).c : "#022250";

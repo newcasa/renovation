@@ -742,6 +742,34 @@ export function dupliquer(P, id) {
   if (el.type === "mur") ouverturesDuMur(P, el).forEach(o => { const co = clone(o); co.id = nouvelId(); co.photos = []; co.geo.mur = c.id; P.elements.push(co); });
   return c;
 }
+/* copier plusieurs éléments sur un autre niveau, au même endroit ; un mur emporte ses portes et fenêtres,
+   une ouverture seule se pose sur le mur le plus proche du niveau visé (sinon elle est laissée) */
+export function copierVersNiveau(P, ids, nid, statut = null) {
+  const S = new Set(ids);
+  P.elements.forEach(e => { if (S.has(e.id) && e.type === "mur") ouverturesDuMur(P, e).forEach(o => S.add(o.id)); });
+  const tous = P.elements.filter(e => S.has(e.id) && e.niveau !== nid && TYPES[e.type]), map = {}, faits = [];
+  let rates = 0;
+  const copie = e => {
+    const c = clone(e); c.id = nouvelId(); c.niveau = nid; c.photos = [];
+    delete c.verrou; delete c.remplace; delete c.auto;
+    if (statut && TYPES[c.type].forme !== "piece") c.statut = statut;
+    map[e.id] = c.id; return c;
+  };
+  tous.filter(e => TYPES[e.type].forme !== "ouverture").forEach(e => { const c = copie(e); P.elements.push(c); faits.push(c); });
+  /* un équipement collé à un mur suit la copie du mur, sinon il reste libre */
+  faits.forEach(c => { if (c.geo.mur != null) { if (map[c.geo.mur]) c.geo.mur = map[c.geo.mur]; else delete c.geo.mur; } });
+  tous.filter(e => TYPES[e.type].forme === "ouverture").forEach(o => {
+    let c;
+    if (map[o.geo.mur]) { c = copie(o); c.geo.mur = map[o.geo.mur]; }
+    else {
+      const p = posOuverture(P, o), mp = p && murProche(P, nid, [p.x, p.y], 0.4);
+      if (!mp) { rates++; return; }
+      c = copie(o); c.geo.mur = mp.m.id; c.geo.t = r2(Math.max(o.geo.l / 2, Math.min(mp.r.L - o.geo.l / 2, mp.r.tc)));
+    }
+    P.elements.push(c); faits.push(c);
+  });
+  return { faits, rates };
+}
 export function centreDe(P, el) {
   const g = el.geo, f = (TYPES[el.type] || {}).forme;
   if (g.via) return centre(ligneEscalier(el));

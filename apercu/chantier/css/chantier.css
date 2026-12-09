@@ -287,3 +287,8 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .puces.deux .menu-b { flex: 0 1 auto; min-width: 0; max-width: 62%; }
 .puces.deux .menu-b .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puces.deux .menu-b i { flex: none; }
+
+/* sélection multiple : une bande compacte, boutons sur une ligne */
+.aide-l.multi { flex-wrap: nowrap; overflow-x: auto; }
+.aide-l.multi button { white-space: nowrap; flex: none; padding: 7px 9px; }
+.aide-l.multi .btn-1 { margin-left: 0; }

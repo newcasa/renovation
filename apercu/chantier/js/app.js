@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101830";
-import { plan2D } from "./plan2d.js?v=202612101830";
-import { vue3D } from "./vue3d.js?v=202612101830";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101830";
-import { lireMaisons } from "../../js/stockage.js?v=202612101830";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101830";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101830";
+import * as M from "./modele.js?v=202612101900";
+import { plan2D } from "./plan2d.js?v=202612101900";
+import { vue3D } from "./vue3d.js?v=202612101900";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101900";
+import { lireMaisons } from "../../js/stockage.js?v=202612101900";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101900";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101900";
 
-const V = "202612101830";
+const V = "202612101900";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -143,6 +143,11 @@ const app = {
   },
   rafraichirPanneau() { rendrePanneau(); },
   choisir(id, o = {}) {
+    /* sélection multiple : chaque toucher ajoute ou retire l'élément */
+    if (etat.multi) {
+      if (id) { const i = etat.multi.indexOf(id); if (i >= 0) etat.multi.splice(i, 1); else etat.multi.push(id); etat.multiCopie = false; }
+      redessiner(); rendreChrome(); return;
+    }
     etat.sel = id;
     etat.panneauReduit = false;
     etat.renommer = !!o.renommer;
@@ -391,6 +396,14 @@ function rendreAide() {
     h.innerHTML = `<div class="aide">${t}</div>`;
     return;
   }
+  if (etat.multi) {
+    const N = etat.multi.length, autres = etat.P.niveaux.filter(x => x.id !== etat.niv);
+    t = etat.multiCopie
+      ? `<p><b>Copier ${N} élément${N > 1 ? "s" : ""} vers :</b> <span class="mu">au même endroit</span></p><div class="aide-l multi">${autres.map(x => `<button class="btn-1 petit" data-action="multi-vers" data-id="${x.id}">${esc(x.nom)}</button>`).join("")}<button class="btn-2 petit" data-action="multi-copier" aria-label="Retour">↩</button></div>`
+      : `<p><b>${N} choisi${N > 1 ? "s" : ""}</b> · <span>touche pour ajouter ou retirer</span></p><div class="aide-l multi"><button class="btn-2 petit" data-action="multi-tout">☑️ Tout</button>${N && autres.length ? `<button class="btn-1 petit" data-action="multi-copier">📋 Copier</button>` : ""}${N ? `<button class="btn-2 petit rouge" data-action="multi-suppr" aria-label="Supprimer">🗑️</button>` : ""}<button class="btn-2 petit" data-action="multi-fin">✓ Fini</button></div>`;
+    h.innerHTML = `<div class="aide">${t}</div>`;
+    return;
+  }
   if (n === "mur") {
     const dp = plan.dernierPoint;
     t = `<p>${o.statut === "a_creer" ? "<b>Mur à créer</b> — " : ""}${dp ? "Touche et glisse jusqu'au coin suivant. Le mur part du dernier point." : "Touche et glisse d'un coin à l'autre pour tracer un mur."} <span id="aide-lg" class="lg"></span></p>
@@ -464,7 +477,7 @@ function barreCote(el) {
     if (f === "escalier") { h += B("mini", "🪜", "Marches", 'data-m="marches"', etat.mini === "marches" ? "on" : ""); h += B("tournant", "↱", "Tournant", 'data-d="1"'); if ((el.geo.via || []).length) h += B("tournant", "↩", "Retirer", 'data-d="-1"'); h += B("inverser-escalier", "⇅", "Sens"); }
     else if (f === "ouverture") { if (el.type !== "baie") h += B("pivoter", "⇅", "Sens", 'data-a="0"'); if (/^porte(_entree)?$/.test(el.type)) h += B("miroir", "⇆", "Miroir"); }
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
-    h += B("dupliquer", "⧉", "Copier") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
+    h += B("dupliquer", "⧉", "Copier") + B("multi", "☑️", "Plusieurs") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
   }
   if (tr && f === "ouverture" && !el.travaux) h += B("mini", "🔁", "Remplacer", 'data-m="remplacer"', etat.mini === "remplacer" ? "on" : "");
   if (tr) h += B("mini", "📝", "Note", 'data-m="note"', (etat.mini === "note" ? "on " : "") + (el.note ? "a" : ""));
@@ -783,7 +796,7 @@ document.addEventListener("click", e => {
   if (a === "niveau") {
     etat.menu = null;
     if (etat.niv === b.dataset.id) { rendreChrome(); return; }
-    etat.niv = b.dataset.id; etat.sel = null;
+    etat.niv = b.dataset.id; etat.sel = null; etat.multi = null;
     if (plan.outil.nom !== "choisir") plan.choisirOutil("choisir");
     rendreChrome();
     if (etat.vue === "plan") plan.cadrer(); else { if (etat.vue === "visite") v3d.entrer(); v3d.construire(); if (etat.vue === "3d") v3d.cadrer(); }
@@ -794,7 +807,7 @@ document.addEventListener("click", e => {
   if (a === "mode") {
     if (etat.mode === b.dataset.m) return;
     etat.mode = b.dataset.m; etat.P.mode = etat.mode; ecrireProjet(etat.P);
-    etat.sel = null; etat.filtre = null; etat.lecture = null;
+    etat.sel = null; etat.filtre = null; etat.lecture = null; etat.multi = null;
     if (["fond", "liste", "lecture", "biblio"].includes(etat.feuille)) etat.feuille = null;
     if (plan) plan.choisirOutil("choisir");
     redessiner(); rendreChrome();
@@ -891,6 +904,27 @@ document.addEventListener("click", e => {
   if (a === "avancer") { v3d && v3d.avancer(+b.dataset.k * 1); return; }
   if (a === "tourner") { v3d && v3d.tourner(+b.dataset.a * 0.4); return; }
   if (a === "fusion-tous") { let n = 0; app.modifier(Q => { n = M.fusionnerMursDoubles(Q, etat.niv, { seul: "*" }); }); info(`${n} cloison${n > 1 ? "s" : ""} refaite${n > 1 ? "s" : ""} : un seul mur, avec toute l'épaisseur.`); return; }
+  if (a === "multi") { etat.multi = el ? [el.id] : []; etat.multiCopie = false; etat.sel = null; etat.feuille = null; if (plan && plan.outil.nom !== "choisir") plan.choisirOutil("choisir"); redessiner(); rendreChrome(); const ab = $("#ed-aide"); if (etat.vue === "plan" && ab) plan.cadrer({ haut: ab.offsetHeight + 12 }); return; }
+  if (a === "multi-fin") { etat.multi = null; redessiner(); rendreChrome(); return; }
+  if (etat.multi && a === "multi-tout") { const vu = etat.mode === "maison" ? M.vueMaison(P) : P; etat.multi = vu.elements.filter(e => e.niveau === etat.niv && M.TYPES[e.type]).map(e => e.id); redessiner(); rendreChrome(); return; }
+  if (etat.multi && a === "multi-copier") { etat.multiCopie = !etat.multiCopie; rendreChrome(); return; }
+  if (etat.multi && a === "multi-suppr") {
+    const N = etat.multi.length;
+    if (!confirm(`Supprimer ${N} élément${N > 1 ? "s" : ""} ?`)) return;
+    const ids = [...etat.multi];
+    app.modifier(Q => ids.forEach(id => { if (M.parId(Q, id)) M.supprimer(Q, id); }));
+    etat.multi = []; redessiner(); rendreChrome(); return;
+  }
+  if (etat.multi && a === "multi-vers") {
+    const N = M.niveauDe(P, b.dataset.id), ids = [...etat.multi];
+    let r = null;
+    app.modifier(Q => { r = M.copierVersNiveau(Q, ids, N.id, etat.mode === "travaux" ? "a_creer" : null); });
+    etat.multi = null; etat.multiCopie = false; etat.niv = N.id; etat.sel = null;
+    rendreChrome();
+    if (etat.vue === "plan") plan.cadrer(); else { if (etat.vue === "visite") v3d.entrer(); v3d.construire(); if (etat.vue === "3d") v3d.cadrer(); }
+    info(`${r.faits.length} élément${r.faits.length > 1 ? "s" : ""} copié${r.faits.length > 1 ? "s" : ""} ici.${r.rates ? ` ${r.rates} porte${r.rates > 1 ? "s" : ""} ou fenêtre${r.rates > 1 ? "s" : ""} sans mur à cet endroit : pas copiée${r.rates > 1 ? "s" : ""}.` : ""}`);
+    return;
+  }
   if (!el) return;
   if (a === "verifie") { app.modifier(() => { delete el.aVerifier; }); return; }
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }

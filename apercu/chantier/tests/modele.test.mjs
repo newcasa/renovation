@@ -267,3 +267,21 @@ test("une ouverture nouvelle posée sur une ancienne la remplace (Après : l'anc
   assert.equal(M.vueAvantApres(Q, 1).elements.some(e => e.id === f.id), false);
   assert.equal(M.vueAvantApres(Q, 0).elements.some(e => e.id === p.id), false);
 });
+
+test("copier plusieurs éléments vers un autre niveau, au même endroit", () => {
+  const Q = M.nouveauProjet("x"), n = Q.niveaux[0].id, e1 = M.ajouterNiveau(Q, false, null, n).id;
+  const w = M.creer("mur", n, { a: [0, 0], b: [6, 0], ep: 0.2 }, "existant"); Q.elements.push(w);
+  const f = M.creer("fenetre", n, { mur: w.id, t: 3 }, "existant"); Q.elements.push(f);
+  const w2 = M.creer("mur", n, { a: [0, 4], b: [6, 4], ep: 0.2 }, "existant"); Q.elements.push(w2);
+  const f2 = M.creer("fenetre", n, { mur: w2.id, t: 2 }, "existant"); Q.elements.push(f2);
+  const haut = M.creer("mur", e1, { a: [6, 4.05], b: [0, 4.05], ep: 0.2 }, "existant"); Q.elements.push(haut);
+  const r = M.copierVersNiveau(Q, [w.id, f2.id], e1);
+  assert.equal(r.faits.length, 3); assert.equal(r.rates, 0);
+  const murs = Q.elements.filter(e => e.niveau === e1 && e.type === "mur");
+  assert.equal(murs.length, 2);
+  const fs = Q.elements.filter(e => e.niveau === e1 && e.type === "fenetre");
+  assert.equal(fs.length, 2);
+  const sur = fs.find(o => o.geo.mur === haut.id);
+  assert.ok(sur); assert.ok(Math.abs(sur.geo.t - 4) < 0.01);
+  assert.equal(Q.elements.filter(e => e.niveau === n).length, 4);
+});
