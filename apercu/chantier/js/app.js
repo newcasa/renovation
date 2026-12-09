@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101700";
-import { plan2D } from "./plan2d.js?v=202612101700";
-import { vue3D } from "./vue3d.js?v=202612101700";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101700";
-import { lireMaisons } from "../../js/stockage.js?v=202612101700";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101700";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101700";
+import * as M from "./modele.js?v=202612101730";
+import { plan2D } from "./plan2d.js?v=202612101730";
+import { vue3D } from "./vue3d.js?v=202612101730";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101730";
+import { lireMaisons } from "../../js/stockage.js?v=202612101730";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101730";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101730";
 
-const V = "202612101700";
+const V = "202612101730";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -390,7 +390,7 @@ function rendreAide() {
       <select id="ep-mur" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3, 0.4].map(v => `<option value="${v}" ${Math.abs((o.ep || 0.1) - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>${fin}</div>`;
   } else if (n === "piece") {
     const C = plan.coinsPiece, ok = C.length >= 3;
-    t = `<p>${C.length ? `<b>${C.length} coin${C.length > 1 ? "s" : ""}</b>${ok ? ` · <b>${nb(Math.round(M.aire(C) * 100) / 100)} m²</b>` : ""}. ` : ""}${ok ? "Touche <b>✓ Valider</b> pour fermer la pièce, ou continue à poser des coins." : "Touche chaque coin de la pièce. Les coins s'aimantent aux murs."}</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${ok ? `<button class="btn-1 petit valider" data-action="valider-piece">✓ Valider la pièce</button>` : ""}<button class="btn-2 petit" data-action="terminer">Fermer l'outil</button></div>`;
+    t = `<p>${C.length ? `<b>${C.length} coin${C.length > 1 ? "s" : ""}</b>${ok ? ` · <b>${nb(Math.round(M.aire(C) * 100) / 100)} m²</b>` : ""}. ` : ""}${ok ? "Touche <b>✓ Valider</b> pour fermer la pièce, ou continue à poser des coins." : "Touche chaque coin de la pièce. Les coins s'aimantent aux murs."}</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${ok ? `<button class="btn-1 petit valider" data-action="valider-piece">✓ Valider la pièce</button>` : ""}<button class="btn-2 petit" data-action="terminer">Fermer l'outil</button></div><div class="aide-l"><button class="petit ${plan.outil.exterieur ? "" : "on"}" data-action="piece-sorte" data-x="0">🏠 Intérieur</button><button class="petit ${plan.outil.exterieur ? "on" : ""}" data-action="piece-sorte" data-x="1">🌳 Extérieur</button></div>`;
   }
   else if (n === "escalier") t = `<p>Touche le bas de l'escalier puis le haut (ou glisse de l'un à l'autre).</p><div class="aide-l">${fin}</div>`;
   else if (n === "echelle") t = `<p><b>Mise à l'échelle</b> — touche les deux bouts d'une longueur que tu connais (par exemple un mur de 4,20 m), puis entre sa vraie longueur.</p><div class="aide-l">${fin}</div>`;
@@ -469,7 +469,7 @@ function miniCarte(el, k) {
   const T = M.TYPES[el.type], f = T.forme, P = etat.P;
   const x = `<button class="pn-x" data-action="mini-x" aria-label="Fermer">✕</button>`;
   let c = "", t = "";
-  if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
+  if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div><p class="mu petit">🌳 <span>Dehors</span></p><div class="types-piece ext">${M.PIECES_EXT.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
@@ -522,7 +522,8 @@ function panneauComplet(h, P, el) {
   else if (f === "point") corps += `<div class="champs">${champ("Quantité", "quantite", el.quantite || 1, "", 'inputmode="numeric"')}</div>`;
   else if (f === "piece") {
     if (el.aVerifier && mod) corps += `<div class="alerte">⚠️ <b>À vérifier</b> : <span>${esc(el.aVerifier)}</span>. <span>Tire les coins pour corriger la forme.</span> <button class="btn-2 petit" data-action="verifie">C'est bon</button></div>`;
-    corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span> · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span></p>`;
+    corps += `<p class="mu"><span>Surface</span> : <b>${nb(M.aire(el.geo.pts))} m²</b> · <span>${el.geo.pts.length} coins</span>${el.exterieur ? "" : ` · <span>hauteur ${nb(M.hauteurNiveau(P, el.niveau))} m</span>`}</p>`;
+    if (mod) corps += `<div class="actions"><button data-action="piece-ext" class="${el.exterieur ? "on" : ""}">🌳 <span>${el.exterieur ? "Pièce extérieure (sans plafond) : la remettre à l'intérieur" : "C'est une pièce extérieure (terrasse, jardin…)"}</span></button></div>`;
     if (M.paliersDu(P, el.niveau).length && mod) corps += `<div class="actions"><button data-action="sur-palier" class="${el.geo.surPalier ? "on" : ""}">🟫 <span>${el.geo.surPalier ? "Posée sur le palier : la remettre au sol" : "Poser la pièce sur le palier de l'escalier"}</span></button></div>`;
     if (tr) [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
@@ -540,7 +541,7 @@ function feuille(k) {
   const P = etat.P, ferme = `<button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button>`;
   if (k === "biblio") {
     const tr = etat.mode === "travaux";
-    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k) || /^action:(piece|etage)$/.test(it.k)) })).filter(g => g.items.length);
+    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k) || /^action:(piece|piece-ext|etage)$/.test(it.k)) })).filter(g => g.items.length);
     return `<div class="pn-t"><b>${tr ? "Créer du neuf" : "Ajouter à la maison"}</b><small class="mu">${tr ? "choisis, puis touche le plan" : "par corps de métier"}</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}${tr ? `<p class="mu petit">Un élément ajouté ici est un travail « À créer ». Tu peux changer son statut ensuite.</p>` : `<p class="mu petit">Ce que tu ajoutes ici fait partie de la maison telle qu'elle est aujourd'hui.</p>`}</div>`;
   }
   if (k === "fond") {
@@ -791,6 +792,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "terminer") { plan.terminer(); return; }
+  if (a === "piece-sorte") { plan.outil.exterieur = b.dataset.x === "1"; rendreAide(); return; }
   if (a === "valider-piece") { plan.terminer(); return; }
   if (a === "cloison-v") {
     if (etat.traceV) { const n = Math.max(0, etat.traceV.pts.length - 1); etat.traceV = null; if (n) info(`${n} mur${n > 1 ? "s" : ""} tracé${n > 1 ? "s" : ""}.`); }
@@ -831,6 +833,7 @@ document.addEventListener("click", e => {
     else if (k === "action:plafond") outil("choisirPiece", { action: "plafond" });
     else if (k === "escalier") outil("escalier", { statut: "a_creer" });
     else if (k === "action:piece") outil("piece");
+    else if (k === "action:piece-ext") outil("piece", { exterieur: true });
     else if (k === "action:etage") { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); }
     else outil("poser", { type: k });
     return;
@@ -854,7 +857,8 @@ document.addEventListener("click", e => {
     etat.feuille = null; rendreChrome(); redessiner(); info(n ? `${n} cloison${n > 1 ? "s" : ""} reprise${n > 1 ? "s" : ""} : déplace ou supprime celles qui ne sont pas à cet étage.` : "Aucune cloison à reprendre."); return;
   }
   if (a === "remplir-niveau") { app.modifier(Q => { M.murerNiveau(Q, etat.niv, etat.mode === "travaux" ? "a_creer" : "existant"); }); rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info("Murs extérieurs repris : dessine ensuite les cloisons."); return; }
-  if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; }); etat.mini = null; rendreChrome(); redessiner(); return; }
+  if (a === "piece-ext") { app.modifier(() => { if (el.exterieur) delete el.exterieur; else el.exterieur = true; }); rendreChrome(); redessiner(); return; }
+  if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; if (M.PIECES_EXT.includes(el.nom)) el.exterieur = true; else if (TYPES_PIECE.includes(el.nom)) delete el.exterieur; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-niveau") {
     const n = M.duNiveau(P, etat.niv).length;
     if (n && !confirm(`Ce niveau contient ${n} élément${n > 1 ? "s" : ""}. Le supprimer quand même ?`)) return;

@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101700";
+import * as M from "./modele.js?v=202612101730";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -143,8 +143,8 @@ export function plan2D(hote, app) {
     /* pièces */
     chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
       const so = el.faces && el.faces.sol, pl = el.faces && el.faces.plafond;
-      const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : "#FFFFFF";
-      h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="none"/>`);
+      const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : el.exterieur ? "#E3F1DC" : "#FFFFFF";
+      h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="${el.exterieur ? "#6FA35A" : "none"}" stroke-width="1.5" stroke-dasharray="${el.exterieur ? "6 4" : ""}"/>`);
       if (pl && pl.statut !== "existant" && !terne(el)) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="none" stroke="${M.statut(pl.statut).c}" stroke-width="3" stroke-dasharray="7 5" transform="" class="plafond"/>`);
       if (el.aVerifier) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#D93A3A" fill-opacity=".1" stroke="#D93A3A" stroke-width="2.5" stroke-dasharray="6 4"/>`);
     });
@@ -238,7 +238,7 @@ export function plan2D(hote, app) {
     /* noms des pièces et m² */
     chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
       const c = M.posNom(P, el), pl = el.faces && el.faces.plafond;
-      const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
+      const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${el.exterieur ? "🌳 " : ""}${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
       if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
       const zs = M.solPiece(P, el);
       if (zs > 0) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#8A6A3E" font-weight="800">Sur le palier (+${f2(zs)} m)</tspan>`);
@@ -361,8 +361,9 @@ export function plan2D(hote, app) {
     trace = { pts: [], apercu: null };
     if (pts.length < 3) return;
     app.modifier(P => {
-      const el = M.creer("piece", S().niv, { pts }, "existant");
-      el.nom = "Pièce " + (M.duNiveau(P, S().niv).filter(e => e.type === "piece").length + 1);
+      const el = M.creer("piece", S().niv, { pts }, outil.statut || "existant");
+      if (outil.exterieur) { el.exterieur = true; el.nom = "Terrasse"; }
+      else el.nom = "Pièce " + (M.duNiveau(P, S().niv).filter(e => e.type === "piece").length + 1);
       P.elements.push(el);
       app.choisir(el.id, { renommer: true });
     });

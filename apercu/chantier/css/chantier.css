@@ -263,3 +263,9 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .types-niv button.on, .types-piece button.on { background: #022250; color: #fff; border-color: #022250; }
 .types-piece { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .types-piece button { padding: 6px 10px; border-radius: 999px; }
+/* pièce intérieure / extérieure */
+.aide-l button[data-action="piece-sorte"] { border: 1px solid var(--bord); background: #fff; border-radius: 999px; padding: 6px 12px; font-weight: 700; color: #022250; }
+.aide-l button[data-action="piece-sorte"].on { background: #022250; color: #fff; border-color: #022250; }
+.aide-l button[data-action="piece-sorte"][data-x="1"].on { background: #4E8A3A; border-color: #4E8A3A; }
+.types-piece.ext button { border-color: #B7D6AA; background: #F2F9EE; }
+.types-piece.ext button.on { background: #4E8A3A; border-color: #4E8A3A; color: #fff; }

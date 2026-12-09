@@ -62,6 +62,7 @@ export const BIBLIOTHEQUE = [
       { k: "action:abattre", nom: "Mur à abattre", ico: "🔨" },
       { k: "action:creer", nom: "Mur à créer", ico: "🧱" },
       { k: "action:piece", nom: "Pièce", ico: "⬚" },
+      { k: "action:piece-ext", nom: "Pièce extérieure", ico: "🌳" },
       { k: "action:etage", nom: "Étage", ico: "🏢" },
       { k: "escalier", nom: "Escalier" },
       { k: "baie", nom: "Ouverture sans porte" },
@@ -398,6 +399,8 @@ export function allongerMur(P, el, v, trace = null) {
 export const hauteurNiveau = (P, nid) => niveauDe(P, nid).h;
 
 /* crée un élément d'un type, avec les valeurs par défaut */
+/* noms qui font d'une pièce une pièce extérieure (pas de plafond, pas dans la surface habitable) */
+export const PIECES_EXT = ["Terrasse", "Jardin", "Balcon", "Cour", "Allée", "Carport", "Pergola"];
 export function creer(type, niveau, geo, statutId) {
   const T = TYPES[type] || {};
   const el = { id: nouvelId(), type, niveau, statut: statutId || (T.existant ? "existant" : "a_creer"), note: "", photos: [], geo: { ...geo } };

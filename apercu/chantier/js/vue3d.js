@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612101700";
+import * as M from "./modele.js?v=202612101730";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -184,7 +184,7 @@ export function vue3D(T, canvas, app) {
       /* sols des pièces */
       const pieces = els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3);
       pieces.forEach((el, ip) => {
-        const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : PASTELS[ip % PASTELS.length];
+        const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : el.exterieur ? "#CFE5C2" : PASTELS[ip % PASTELS.length];
         const dans = P.elements.filter(x => x !== el && x.type === "piece" && x.niveau === el.niveau && x.geo.pts && x.geo.pts.length >= 3 && M.aire(x.geo.pts) > M.aire(el.geo.pts) && M.dedans(M.centre(el.geo.pts), x.geo.pts)).length;
         const c = coulEl(el, base), zs = z0 + M.solPiece(P, el) + 0.005 + dans * 0.006;
         let pts = el.geo.pts.map(([x, y]) => new T.Vector2(x, y));
@@ -196,7 +196,7 @@ export function vue3D(T, canvas, app) {
         ajouterSac(S, el.id, { sol: true, niveau: N.id });
         /* plafond : en visite, ou coloré quand il est à refaire */
         const pl = el.faces && el.faces.plafond;
-        if (mode === "visite" || (pl && pl.statut !== "existant" && !terne(el))) {
+        if (!el.exterieur && (mode === "visite" || (pl && pl.statut !== "existant" && !terne(el)))) {
           const S2 = sac(), cp = pl && pl.statut !== "existant" ? coulEl(el, M.statut(pl.statut).c) : hex("#FAFAF7");
           /* sous un toit (grenier mansardé) : le plafond suit la pente, de chaque côté du faîte */
           const toit = M.toitNiveau(P, N.id), zP = (x, y) => z0 + (toit ? toit.h(x, y) : H), cpv = mode === "visite" ? cp.map(v => v * 0.93) : cp;
