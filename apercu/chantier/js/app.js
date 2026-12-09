@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101900";
-import { plan2D } from "./plan2d.js?v=202612101900";
-import { vue3D } from "./vue3d.js?v=202612101900";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101900";
-import { lireMaisons } from "../../js/stockage.js?v=202612101900";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101900";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101900";
+import * as M from "./modele.js?v=202612101930";
+import { plan2D } from "./plan2d.js?v=202612101930";
+import { vue3D } from "./vue3d.js?v=202612101930";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101930";
+import { lireMaisons } from "../../js/stockage.js?v=202612101930";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101930";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101930";
 
-const V = "202612101900";
+const V = "202612101930";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -463,7 +463,7 @@ function titreEl(el) {
   const st = etat.mode === "travaux" && el.statut !== "existant" ? M.statut(el.statut) : null;
   const av = el.remplace && M.parId(etat.P, el.remplace);
   const sous = etat.mode === "travaux" && (av || el.note) ? `<div class="note-el" style="--c:${st ? st.c : "#022250"}">${av ? `<small>⇄ <span>À la place de :</span> ${esc(M.nomType(av).toLowerCase())}</small>` : ""}${el.note ? `<p>📝 ${esc(el.note)}</p>` : ""}</div>` : "";
-  return `<div class="titre-el"><span>${T.ico}</span><b>${esc(f === "piece" ? el.nom : M.nomType(el))}</b>${mesure ? `<small>${mesure}</small>` : ""}${st ? `<i style="--c:${st.c}">${st.ico}</i>` : ""}<button data-action="fermer" aria-label="Fermer">✕</button></div>${sous}`;
+  return `<div class="titre-el"><span>${T.ico}</span><b>${f === "piece" ? (etat.mode === "travaux" && el.nomApres ? `<span>${esc(el.nom)}</span> → <span>${esc(el.nomApres)}</span>` : esc(el.nom)) : esc(M.nomType(el))}</b>${mesure ? `<small>${mesure}</small>` : ""}${st ? `<i style="--c:${st.c}">${st.ico}</i>` : ""}<button data-action="fermer" aria-label="Fermer">✕</button></div>${sous}`;
 }
 function barreCote(el) {
   const T = M.TYPES[el.type], f = T.forme, tr = etat.mode === "travaux", mod = app.modifiable(el), P = etat.P;
@@ -479,6 +479,7 @@ function barreCote(el) {
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
     h += B("dupliquer", "⧉", "Copier") + B("multi", "☑️", "Plusieurs") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
   }
+  if (tr && f === "piece" && !mod && !el.verrou) h += B("mini", "✏️", "Nom après", 'data-m="nom"', (etat.mini === "nom" ? "on " : "") + (el.nomApres ? "a" : ""));
   if (tr && f === "ouverture" && !el.travaux) h += B("mini", "🔁", "Remplacer", 'data-m="remplacer"', etat.mini === "remplacer" ? "on" : "");
   if (tr) h += B("mini", "📝", "Note", 'data-m="note"', (etat.mini === "note" ? "on " : "") + (el.note ? "a" : ""));
   h += `<label class="${(el.photos || []).length ? "a" : ""}"><span>📷</span><small>Photo${(el.photos || []).length ? ` (${el.photos.length})` : ""}</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label>`;
@@ -490,7 +491,12 @@ function miniCarte(el, k) {
   const T = M.TYPES[el.type], f = T.forme, P = etat.P;
   const x = `<button class="pn-x" data-action="mini-x" aria-label="Fermer">✕</button>`;
   let c = "", t = "";
-  if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div><p class="mu petit">🌳 <span>Dehors</span></p><div class="types-piece ext">${M.PIECES_EXT.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
+  if (k === "nom" && etat.mode === "travaux" && !el.travaux) {
+    const n = el.nomApres || el.nom;
+    t = "Nom après travaux";
+    c = `<p class="mu petit"><span>Aujourd'hui :</span> <b>${esc(el.nom)}</b></p><input id="p-nom" data-champ="nomApres" class="nom-in" value="${esc(n)}" aria-label="Nom après travaux"><div class="types-piece">${TYPES_PIECE.map(x => `<button data-action="nom-apres" data-n="${esc(x)}" class="${n === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>${el.nomApres ? `<div class="actions"><button class="btn-2" data-action="nom-apres" data-n="">↩ <span>Garder le nom</span> « ${esc(el.nom)} »</button></div>` : ""}`;
+  }
+  else if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div><p class="mu petit">🌳 <span>Dehors</span></p><div class="types-piece ext">${M.PIECES_EXT.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
@@ -510,7 +516,8 @@ function panneauComplet(h, P, el) {
   h.className = "ed-panneau" + (etat.panneauReduit ? " reduit" : "");
   const T = M.TYPES[el.type], f = T.forme;
   const c = M.centreDe(P, el), pc = f !== "piece" && f !== "mur" && M.pieceEn(P, el.niveau, c);
-  const titre = f === "piece" ? `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">` : `<b>${esc(M.nomType(el))}</b>`;
+  const apres = f === "piece" && etat.mode === "travaux" && !el.travaux;
+  const titre = f === "piece" ? (apres ? `<input id="p-nom" data-champ="nomApres" class="nom-in" value="${esc(el.nomApres || el.nom)}" aria-label="Nom après travaux">` : `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">`) : `<b>${esc(M.nomType(el))}</b>`;
   const metiers = M.metiersDe(el).map(m => M.metier(m)).map(m => `<span class="tag">${m.ico} ${esc(m.nom)}</span>`).join("");
   let corps = "";
   const tr = etat.mode === "travaux", mod = app.modifiable(el);
@@ -881,6 +888,7 @@ document.addEventListener("click", e => {
   }
   if (a === "remplir-niveau") { app.modifier(Q => { M.murerNiveau(Q, etat.niv, etat.mode === "travaux" ? "a_creer" : "existant"); }); rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info("Murs extérieurs repris : dessine ensuite les cloisons."); return; }
   if (a === "piece-ext") { app.modifier(() => { if (el.exterieur) delete el.exterieur; else el.exterieur = true; }); rendreChrome(); redessiner(); return; }
+  if (a === "nom-apres") { app.modifier(() => { const n = b.dataset.n; if (n && n !== el.nom) el.nomApres = n; else delete el.nomApres; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; if (M.PIECES_EXT.includes(el.nom)) el.exterieur = true; else if (TYPES_PIECE.includes(el.nom)) delete el.exterieur; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-niveau") {
     const n = M.duNiveau(P, etat.niv).length;
@@ -999,6 +1007,7 @@ document.addEventListener("change", async e => {
   app.modifier(() => {
     const g = el.geo, cm = v => Math.max(0.01, v / 100);
     if (k === "nom") el.nom = t.value.trim() || "Pièce";
+    else if (k === "nomApres") { const n = t.value.trim(); if (n && n !== el.nom) el.nomApres = n; else delete el.nomApres; }
     else if (k === "note") el.note = t.value;
     else if (k === "type") { el.type = t.value; const T = M.TYPES[t.value]; g.l = T.l; g.h = T.h; g.b = T.b; }
     else if (k === "longueur" && num > 0.05) { if (el.type === "escalier") { const L = M.dist(g.a, g.b) || 1; g.b = [M.r2(g.a[0] + ((g.b[0] - g.a[0]) * num) / L), M.r2(g.a[1] + ((g.b[1] - g.a[1]) * num) / L)]; } else M.changerLongueur(el, num, etat.P); }

@@ -285,3 +285,12 @@ test("copier plusieurs éléments vers un autre niveau, au même endroit", () =>
   assert.ok(sur); assert.ok(Math.abs(sur.geo.t - 4) < 0.01);
   assert.equal(Q.elements.filter(e => e.niveau === n).length, 4);
 });
+
+test("une pièce existante peut changer de nom après travaux", () => {
+  const Q = M.nouveauProjet("x"), n = Q.niveaux[0].id;
+  const pc = M.creer("piece", n, { pts: [[0, 0], [4, 0], [4, 3], [0, 3]] }, "existant"); pc.nom = "Cuisine"; pc.nomApres = "Salle à manger"; Q.elements.push(pc);
+  assert.equal(M.nomVu(pc, true, 1).nom, "Salle à manger");
+  assert.equal(M.nomVu(pc, true, 0).nom, "Cuisine");
+  assert.equal(M.nomVu(pc, false, 1).nom, "Cuisine");
+  assert.equal(M.vueMaison(Q).elements[0].nomApres, undefined);
+});

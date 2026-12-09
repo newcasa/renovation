@@ -672,11 +672,17 @@ export function couperMur(P, id, t) {
 /* ---------- deux modes : « Ma maison » (la maison telle qu'elle est) et « Travaux » ----------
    Les éléments créés en mode Travaux portent travaux: true (ils n'existent pas encore).
    En mode Ma maison, on voit la maison seule : sans ces éléments, tout « Existant », sans faces à refaire. */
+/* le nom d'une pièce selon le curseur : une pièce existante peut changer de nom après travaux (cuisine → salle à manger) */
+export function nomVu(el, travaux, v = 1) {
+  const ap = travaux && el.nomApres && el.nomApres !== el.nom;
+  if (!ap) return { nom: el.nom, autre: null, apres: false };
+  return v >= 0.5 ? { nom: el.nomApres, autre: el.nom, apres: true } : { nom: el.nom, autre: el.nomApres, apres: false };
+}
 export function vueMaison(P) {
   const Q = clone(P);
   const caches = new Set(Q.elements.filter(e => e.travaux).map(e => e.id));
   Q.elements = Q.elements.filter(e => !caches.has(e.id) && !(TYPES[e.type].forme === "ouverture" && caches.has(e.geo.mur)));
-  Q.elements.forEach(e => { e.statut = "existant"; e.faces = {}; });
+  Q.elements.forEach(e => { e.statut = "existant"; e.faces = {}; delete e.nomApres; });
   return Q;
 }
 /* remplacer une ouverture (fenêtre → porte…) : la nouvelle se pose au même endroit, à faire en travaux, et garde le lien */

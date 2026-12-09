@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101900";
+import * as M from "./modele.js?v=202612101930";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -238,7 +238,9 @@ export function plan2D(hote, app) {
     /* noms des pièces et m² */
     chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
       const c = M.posNom(P, el), pl = el.faces && el.faces.plafond;
-      const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${el.exterieur ? "🌳 " : ""}${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
+      const nv = M.nomVu(el, S().mode === "travaux", S().avantApres ?? 0.5);
+      const lignes = [`<tspan x="${sx(c[0])}" font-weight="800"${nv.autre && nv.apres ? ` fill="#1F8A4C"` : ""}>${el.exterieur ? "🌳 " : ""}${esc(nv.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
+      if (nv.autre) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#6B7685" font-style="italic">${nv.apres ? "avant :" : "après :"}</tspan><tspan dx="4" fill="#6B7685" font-style="italic">${esc(nv.autre)}</tspan>`);
       if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
       const zs = M.solPiece(P, el);
       if (zs > 0) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#8A6A3E" font-weight="800">Sur le palier (+${f2(zs)} m)</tspan>`);
