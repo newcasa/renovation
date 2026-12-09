@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612092000";
+import * as M from "./modele.js?v=202612092100";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -15,7 +15,7 @@ const ORANGE = hex("#EC8224"), TERNE = hex("#D5DBE3");
 /* un sac de triangles colorés (avec un éclairage simple calculé ici : le matériau n'a pas de lumière) */
 function sac() {
   const pos = [], col = [], lig = [];
-  const ombre = (n, c) => { const d = Math.max(0, n[0] * LUM[0] + n[1] * LUM[1] + n[2] * LUM[2]); const k = 0.66 + 0.34 * d; return c.map(v => Math.min(1, v * k)); };
+  const ombre = (n, c) => { const d = Math.max(0, n[0] * LUM[0] + n[1] * LUM[1] + n[2] * LUM[2]); const k = 0.84 + 0.16 * d; return c.map(v => Math.min(1, v * k)); };
   return {
     pos, col, lig,
     /* quadrilatère p1 p2 p3 p4 (repère three), dans l'ordre */
@@ -44,6 +44,10 @@ function boite(S, o, u, t0, t1, e0, e1, z0, z1, cA, cB, cBout, aretes = true) {
   if (aretes) [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([i, j]) => S.ligne(c[i], c[j]));
 }
 
+/* les couleurs de Valou : un pastel par pièce, murs blancs, dessus des murs beige */
+const PASTELS = ["#F6D7B0", "#CFE3F7", "#D8EED9", "#F7D4DA", "#E5DAF6", "#FBE8A6", "#D3EEF0", "#F3DCC8", "#E0E7EF", "#FAD9C1"];
+const MUR_INT = "#FFFFFF", MUR_EXT = "#F4EFE6", MUR_DESSUS = "#E4DED4", DALLE = "#E6E2DA";
+
 export function vue3D(T, canvas, app) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -54,6 +58,12 @@ export function vue3D(T, canvas, app) {
   const orb = { yaw: -0.5, pitch: 0.85, dist: 18, cible: [4, 0, -4] };
   const vis = { pos: [4, 1.6, -2], yaw: 0, pitch: -0.05 };
   let Pvue = null; // le projet tel qu'il est montré (pour la hauteur des yeux en visite)
+  /* façades (id → normale vers l'extérieur) ; en vue 3D, celles tournées vers la caméra sont coupées bas pour voir dedans */
+  const facades = new Map();
+  let cleCoupe = "";
+  const versCam = () => [Math.sin(orb.yaw), -Math.cos(orb.yaw)];
+  const estCoupe = id => { if (mode !== "orbite") return false; const n = facades.get(id); if (!n) return false; const c = versCam(); return n[0] * c[0] + n[1] * c[1] > 0.2; };
+  const calcCleCoupe = () => [...facades.keys()].filter(estCoupe).join(",");
   let mode = "orbite", tous = false, sale = false, objets = [], icones = [], cadrage = null, anim = null;
   const textures = new Map();
 
@@ -75,6 +85,7 @@ export function vue3D(T, canvas, app) {
   }
   function rendre() {
     sale = false;
+    if (mode === "orbite" && facades.size && calcCleCoupe() !== cleCoupe) { construire(); return; }
     taille(); placerCamera();
     icones.forEach(m => { m.quaternion.copy(cam.quaternion); if (m.userData.cote) { const s = Math.max(0.35, Math.min(2.2, cam.position.distanceTo(m.position) * 0.24)); m.scale.set(s, s, 1); } });
     renderer.render(scene, cam);
@@ -129,7 +140,7 @@ export function vue3D(T, canvas, app) {
     if (S.lig.length) {
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute(S.lig, 3));
-      const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: opts.coulLigne || 0x2c3542, transparent: true, opacity: opts.opLigne || 0.35 }));
+      const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: opts.coulLigne || 0x34445E, transparent: true, opacity: opts.opLigne || 0.5 }));
       l.userData = {};
       scene.add(l); objets.push(l);
     }
@@ -154,6 +165,7 @@ export function vue3D(T, canvas, app) {
     vider();
     const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : app.etat.P;
     Pvue = P;
+    facades.clear();
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
     const mini = [Infinity, Infinity, -Infinity, -Infinity];
     niveaux.forEach(N => {
@@ -165,8 +177,8 @@ export function vue3D(T, canvas, app) {
       const etendre = (x, y) => { mini[0] = Math.min(mini[0], x); mini[1] = Math.min(mini[1], y); mini[2] = Math.max(mini[2], x); mini[3] = Math.max(mini[3], y); };
       /* sols des pièces */
       const pieces = els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3);
-      pieces.forEach(el => {
-        const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : "#F1EADF";
+      pieces.forEach((el, ip) => {
+        const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : PASTELS[ip % PASTELS.length];
         const c = coulEl(el, base), zs = z0 + M.solPiece(P, el) + 0.005;
         let pts = el.geo.pts.map(([x, y]) => new T.Vector2(x, y));
         if (T.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
@@ -191,11 +203,22 @@ export function vue3D(T, canvas, app) {
       });
       /* sans pièce : une dalle sous les murs */
       const murs = els.filter(e => e.type === "mur");
-      if (!pieces.length && murs.length) {
+      let centreN = [4, 3];
+      if (murs.length) {
         const xs = murs.flatMap(m => [m.geo.a[0], m.geo.b[0]]), ys = murs.flatMap(m => [m.geo.a[1], m.geo.b[1]]);
-        const S = sac(), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), c = hex("#ECEFF3");
-        S.quad(V(x0, y0, z0), V(x1, y0, z0), V(x1, y1, z0), V(x0, y1, z0), c, true);
-        ajouterSac(S, null, { sol: true, niveau: N.id });
+        const S = sac(), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), c = hex(DALLE);
+        centreN = [(x0 + x1) / 2, (y0 + y1) / 2];
+        S.quad(V(x0, y0, z0 - 0.01), V(x1, y0, z0 - 0.01), V(x1, y1, z0 - 0.01), V(x0, y1, z0 - 0.01), c, true);
+        ajouterSac(S, null, { sol: true, niveau: N.id, opLigne: 0.25 });
+        /* les murs de façade : leur face extérieure (pour la couleur, et pour les couper bas côté caméra) */
+        const bord = 0.35;
+        murs.forEach(m => {
+          const L = M.dist(m.geo.a, m.geo.b) || 1, n = [-(m.geo.b[1] - m.geo.a[1]) / L, (m.geo.b[0] - m.geo.a[0]) / L], mid = [(m.geo.a[0] + m.geo.b[0]) / 2, (m.geo.a[1] + m.geo.b[1]) / 2];
+          const surBord = Math.max(Math.abs(m.geo.a[0] - x0), Math.abs(m.geo.b[0] - x0)) < bord || Math.max(Math.abs(m.geo.a[0] - x1), Math.abs(m.geo.b[0] - x1)) < bord || Math.max(Math.abs(m.geo.a[1] - y0), Math.abs(m.geo.b[1] - y0)) < bord || Math.max(Math.abs(m.geo.a[1] - y1), Math.abs(m.geo.b[1] - y1)) < bord;
+          if (!m.exterieur && !surBord) return;
+          const s_ = (mid[0] - centreN[0]) * n[0] + (mid[1] - centreN[1]) * n[1] >= 0 ? 1 : -1;
+          facades.set(m.id, [n[0] * s_, n[1] * s_]);
+        });
       }
       /* murs, avec les trous des portes et fenêtres ; faces à replafonner en couleur */
       murs.forEach(el => {
@@ -204,26 +227,29 @@ export function vue3D(T, canvas, app) {
         etendre(...a); etendre(...b);
         const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], Hm = M.hauteurMur(P, el);
         const trous = M.trousDuMur(P, el);
-        const base = coulSt(el, "#E9E4DC"), bout = coulSt(el, "#B9B2A6");
+        const fa = facades.get(el.id), dehorsA = fa ? fa[0] * -u[1] + fa[1] * u[0] > 0 : false;
+        const base = coulSt(el, MUR_INT), bout = coulSt(el, MUR_DESSUS), ext = coulSt(el, MUR_EXT);
+        const cA = fa && dehorsA ? ext : base, cB = fa && !dehorsA ? ext : base;
+        const coupe = estCoupe(el.id);
         const fA = (el.faces || {}).A, fB = (el.faces || {}).B, plaf = !filtre || filtre === "plafonnage";
         const S = sac();
-        const [hA, hB] = M.hauteursMur(P, el), hMin = Math.min(hA, hB);
-        M.rectsSansOuvertures(0, L, 0, hMin, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout));
+        const [hA0, hB0] = M.hauteursMur(P, el), hA = coupe ? Math.min(hA0, 0.5) : hA0, hB = coupe ? Math.min(hB0, 0.5) : hB0, hMin = Math.min(hA, hB);
+        M.rectsSansOuvertures(0, L, 0, hMin, coupe ? [] : trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, cA, cB, bout));
         /* haut en pente (une hauteur différente à chaque bout) */
         if (Math.abs(hA - hB) > 0.005) {
           const n = [-u[1], u[0]], Q = (t, e, z) => V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + z), e1 = ep / 2, e0 = -ep / 2;
-          S.quad(Q(0, e1, hMin), Q(L, e1, hMin), Q(L, e1, hB), Q(0, e1, hA), base);
-          S.quad(Q(L, e0, hMin), Q(0, e0, hMin), Q(0, e0, hA), Q(L, e0, hB), base);
+          S.quad(Q(0, e1, hMin), Q(L, e1, hMin), Q(L, e1, hB), Q(0, e1, hA), cA);
+          S.quad(Q(L, e0, hMin), Q(0, e0, hMin), Q(0, e0, hA), Q(L, e0, hB), cB);
           S.quad(Q(0, e1, hA), Q(L, e1, hB), Q(L, e0, hB), Q(0, e0, hA), bout);
           S.quad(Q(0, e0, hMin), Q(0, e1, hMin), Q(0, e1, hA), Q(0, e0, hA), bout);
           S.quad(Q(L, e1, hMin), Q(L, e0, hMin), Q(L, e0, hB), Q(L, e1, hB), bout);
           S.ligne(Q(0, e1, hA), Q(L, e1, hB)); S.ligne(Q(0, e0, hA), Q(L, e0, hB));
         }
         /* une porte montée sur un palier peut dépasser le haut du mur : le mur monte autour d'elle */
-        trous.filter(tr => tr.z1 > Hm - 0.1).forEach(tr => M.rectsSansOuvertures(Math.max(0, tr.t0 - 0.15), Math.min(L, tr.t1 + 0.15), Hm, tr.z1 + 0.15, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout)));
+        if (!coupe) trous.filter(tr => tr.z1 > Hm - 0.1).forEach(tr => M.rectsSansOuvertures(Math.max(0, tr.t0 - 0.15), Math.min(L, tr.t1 + 0.15), Hm, tr.z1 + 0.15, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout)));
         /* faces : une fine peau colorée sur la zone choisie */
         [["A", fA, 1], ["B", fB, -1]].forEach(([f, F, s]) => {
-          if (!F || F.statut === "existant" || !plaf || el.statut === "a_supprimer") return;
+          if (!F || F.statut === "existant" || !plaf || el.statut === "a_supprimer" || coupe) return;
           const z = M.zoneFace(P, el, f), c = coulEl(el, M.statut(F.statut).c), e = (ep / 2 + 0.008) * s;
           M.rectsSansOuvertures(z.t0, z.t1, z.z0, z.z1, trous).forEach(r => {
             const p = (t, zz) => V(a[0] + u[0] * t - u[1] * e, a[1] + u[1] * t + u[0] * e, z0 + zz);
@@ -231,12 +257,14 @@ export function vue3D(T, canvas, app) {
           });
         });
         const sup = el.statut === "a_supprimer";
-        ajouterSac(S, el.id, { transp: sup ? (mode === "visite" ? 0.16 : 0.45) : 0, niveau: N.id, opLigne: sup ? 0.7 : 0.35, coulLigne: sup ? 0xd93a3a : undefined });
+        ajouterSac(S, el.id, { transp: sup ? (mode === "visite" ? 0.16 : 0.45) : 0, niveau: N.id, opLigne: sup ? 0.7 : 0.55, coulLigne: sup ? 0xd93a3a : undefined });
       });
       /* portes et fenêtres */
       els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
         const o = M.posOuverture(P, el);
         if (!o) return;
+        /* façade coupée bas (côté caméra) : pas de porte ni de fenêtre, seulement l'icône d'un travail */
+        if (estCoupe(o.mur.id)) { if (el.statut !== "existant" && !terne(el)) icone(el, V(o.x, o.y, z0 + 0.9), 0.34); return; }
         const ep = o.mur.geo.ep, u = [o.ux, o.uy], t0 = o.t - el.geo.l / 2, t1 = o.t + el.geo.l / 2, zb = z0 + M.baseOuverture(P, el), zh = zb + el.geo.h, a = o.mur.geo.a;
         const S = sac(), cadre = coulSt(el, /porte/.test(el.type) && el.type !== "porte_fenetre" ? "#B98A5E" : "#F4F6F8"), f = 0.05;
         if (el.type === "baie") {
@@ -333,6 +361,7 @@ export function vue3D(T, canvas, app) {
     }
     if (!isFinite(mini[0])) { mini[0] = 0; mini[1] = 0; mini[2] = 10; mini[3] = 8; }
     cadrage = mini;
+    cleCoupe = calcCleCoupe();
     demander();
   }
 
