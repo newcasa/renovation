@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101310";
-import { plan2D } from "./plan2d.js?v=202612101310";
-import { vue3D } from "./vue3d.js?v=202612101310";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101310";
-import { lireMaisons } from "../../js/stockage.js?v=202612101310";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101310";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101310";
+import * as M from "./modele.js?v=202612101400";
+import { plan2D } from "./plan2d.js?v=202612101400";
+import { vue3D } from "./vue3d.js?v=202612101400";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101400";
+import { lireMaisons } from "../../js/stockage.js?v=202612101400";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101400";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101400";
 
-const V = "202612101310";
+const V = "202612101400";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -460,11 +460,12 @@ function barreCote(el) {
   h += B("detail", "⋯", "Plus");
   return h;
 }
+const TYPES_PIECE = ["Chambre", "Salle de bain", "WC", "Bureau", "Dressing", "Grenier", "Living", "Cuisine", "Salle à manger", "Hall", "Buanderie", "Cave", "Garage"];
 function miniCarte(el, k) {
   const T = M.TYPES[el.type], f = T.forme, P = etat.P;
   const x = `<button class="pn-x" data-action="mini-x" aria-label="Fermer">✕</button>`;
   let c = "", t = "";
-  if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">`; }
+  if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
@@ -560,9 +561,11 @@ function feuille(k) {
   if (k === "niveaux") {
     const N = M.niveauDe(P, etat.niv);
     return `<div class="pn-t"><b>Niveaux</b>${ferme}</div><div class="pn-c">
-      <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${champ("Hauteur de l'étage (sol → plafond)", "niv-h", nb(N.h), "m")}</div>
-      <p class="mu petit"><span>Par exemple 2 m pour une cave. Les murs, l'escalier et les étages au-dessus suivent.</span></p>
-      <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">＋ Étage au-dessus</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
+      <div class="types-niv">${M.TYPES_NIVEAU.map(([k, t]) => `<button class="${M.typeNiveau(N) === k ? "on" : ""}" data-action="type-niveau" data-t="${k}">${{ sous_sol: "🕳️", rez: "🚪", etage: "🏢", combles: "🏠" }[k]} ${esc(t)}</button>`).join("")}</div>
+      <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${N.type === "combles" ? champ("Hauteur au faîte (le plus haut)", "niv-h", nb(N.h), "m") + champ("Hauteur des murets (sous la pente)", "niv-muret", nb(N.muret ?? 1), "m") : champ("Hauteur de l'étage (sol → plafond)", "niv-h", nb(N.h), "m")}</div>
+      ${N.type === "combles" ? `<label class="champ"><span>Le faîte (le haut du toit) va</span><select data-champ="niv-faite"><option value="x" ${N.faite !== "y" ? "selected" : ""}>parallèle à la rue</option><option value="y" ${N.faite === "y" ? "selected" : ""}>de la rue vers l'arrière</option></select></label>
+      <p class="mu petit"><span>Le plafond descend en pente du faîte jusqu'aux murets, au-dessus des murs extérieurs. On le voit en 3D et en visite.</span></p>` : `<p class="mu petit"><span>Par exemple 2 m pour une cave. Les murs, l'escalier et les étages au-dessus suivent.</span></p>`}
+      <div class="actions"><button class="btn-2" data-action="aj-niveau" data-d="0">＋ Étage au-dessus</button><button class="btn-2" data-action="aj-niveau" data-d="0" data-t="combles">＋ Grenier mansardé</button><button class="btn-2" data-action="aj-niveau" data-d="1">＋ Sous-sol</button>${P.niveaux.length > 1 ? `<button class="rouge" data-action="suppr-niveau">Supprimer ce niveau</button>` : ""}</div></div>`;
   }
   if (k === "lecture" && etat.lecture) {
     const r = etat.lecture;
@@ -826,7 +829,13 @@ document.addEventListener("click", e => {
   if (a === "echelle") { outil("echelle"); return; }
   if (a === "annuler-lecture") { annuler(); etat.lecture = null; etat.feuille = null; rendreChrome(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
-  if (a === "aj-niveau") { let n; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1"); }); etat.niv = n.id; etat.feuille = null; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); return; }
+  if (a === "aj-niveau") { let n; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(`${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
+  if (a === "type-niveau") {
+    const t = b.dataset.t;
+    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv); N.type = t; if (t === "combles") { N.muret = N.muret ?? 1; N.faite = N.faite || "x"; if (/^Étage \d+$/.test(N.nom)) N.nom = "Grenier"; } });
+    rendreChrome(); redessiner(); return;
+  }
+  if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-niveau") {
     const n = M.duNiveau(P, etat.niv).length;
     if (n && !confirm(`Ce niveau contient ${n} élément${n > 1 ? "s" : ""}. Le supprimer quand même ?`)) return;
@@ -915,6 +924,8 @@ document.addEventListener("change", async e => {
   if (!k) return;
   const num = parseFloat(String(t.value).replace(",", "."));
   if (k === "niv-nom") { app.modifier(Q => { M.niveauDe(Q, etat.niv).nom = t.value.trim() || "Niveau"; }); return; }
+  if (k === "niv-muret") { if (!(num >= 0.3 && num < 8)) { info("Muret entre 0,30 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).muret = num; }); return; }
+  if (k === "niv-faite") { app.modifier(Q => { M.niveauDe(Q, etat.niv).faite = t.value; }); return; }
   if (k === "niv-h") { if (!(num >= 1.5 && num < 8)) { info("Hauteur entre 1,50 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
   if (k === "fond-op") { app.modifier(Q => { Q.fonds[etat.niv].op = +t.value; }); return; }
   if (!el) return;

@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612101310";
+import * as M from "./modele.js?v=202612101400";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -197,7 +197,13 @@ export function vue3D(T, canvas, app) {
         const pl = el.faces && el.faces.plafond;
         if (mode === "visite" || (pl && pl.statut !== "existant" && !terne(el))) {
           const S2 = sac(), cp = pl && pl.statut !== "existant" ? coulEl(el, M.statut(pl.statut).c) : hex("#FAFAF7");
-          T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S2.tri(V(pts[i].x, pts[i].y, z0 + H), V(pts[j].x, pts[j].y, z0 + H), V(pts[k].x, pts[k].y, z0 + H), mode === "visite" ? cp.map(v => v * 0.93) : cp));
+          /* sous un toit (grenier mansardé) : le plafond suit la pente, de chaque côté du faîte */
+          const toit = M.toitNiveau(P, N.id), zP = (x, y) => z0 + (toit ? toit.h(x, y) : H), cpv = mode === "visite" ? cp.map(v => v * 0.93) : cp;
+          M.moitiesSousFaite(el.geo.pts, toit).forEach(Q => {
+            let q = Q.map(([x, y]) => new T.Vector2(x, y));
+            if (T.ShapeUtils.isClockWise(q)) q = q.reverse();
+            T.ShapeUtils.triangulateShape(q, []).forEach(([i, j, k]) => S2.tri(V(q[i].x, q[i].y, zP(q[i].x, q[i].y)), V(q[j].x, q[j].y, zP(q[j].x, q[j].y)), V(q[k].x, q[k].y, zP(q[k].x, q[k].y)), cpv));
+          });
           ajouterSac(S2, el.id, { transp: mode === "visite" ? 0 : 0.28, niveau: N.id });
           if (mode === "visite") objets[objets.length - 1].userData.plafond = z0 + H;
         }
@@ -240,17 +246,21 @@ export function vue3D(T, canvas, app) {
         const coupe = estCoupe(el.id);
         const fA = (el.faces || {}).A, fB = (el.faces || {}).B, plaf = !filtre || filtre === "plafonnage";
         const S = sac();
-        const [hA0, hB0] = M.hauteursMur(P, el), hA = coupe ? Math.min(hA0, 0.5) : hA0, hB = coupe ? Math.min(hB0, 0.5) : hB0, hMin = Math.min(hA, hB);
+        /* le haut du mur : droit, en pente (une hauteur à chaque bout), ou en pointe (pignon sous le faîte d'un grenier) */
+        const prof = M.profilMur(P, el).map(([t, h]) => [t, coupe ? Math.min(h, 0.5) : h]), hMin = Math.min(...prof.map(q => q[1]));
         M.rectsSansOuvertures(0, L, 0, hMin, coupe ? [] : trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, cA, cB, bout));
-        /* haut en pente (une hauteur différente à chaque bout) */
-        if (Math.abs(hA - hB) > 0.005) {
+        if (prof.some(q => q[1] - hMin > 0.005)) {
           const n = [-u[1], u[0]], Q = (t, e, z) => V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + z), e1 = ep / 2, e0 = -ep / 2;
-          S.quad(Q(0, e1, hMin), Q(L, e1, hMin), Q(L, e1, hB), Q(0, e1, hA), cA);
-          S.quad(Q(L, e0, hMin), Q(0, e0, hMin), Q(0, e0, hA), Q(L, e0, hB), cB);
-          S.quad(Q(0, e1, hA), Q(L, e1, hB), Q(L, e0, hB), Q(0, e0, hA), bout);
-          S.quad(Q(0, e0, hMin), Q(0, e1, hMin), Q(0, e1, hA), Q(0, e0, hA), bout);
-          S.quad(Q(L, e1, hMin), Q(L, e0, hMin), Q(L, e0, hB), Q(L, e1, hB), bout);
-          S.ligne(Q(0, e1, hA), Q(L, e1, hB)); S.ligne(Q(0, e0, hA), Q(L, e0, hB));
+          prof.slice(1).forEach(([tb, hb], i) => {
+            const [ta, ha] = prof[i];
+            S.quad(Q(ta, e1, hMin), Q(tb, e1, hMin), Q(tb, e1, hb), Q(ta, e1, ha), cA);
+            S.quad(Q(tb, e0, hMin), Q(ta, e0, hMin), Q(ta, e0, ha), Q(tb, e0, hb), cB);
+            S.quad(Q(ta, e1, ha), Q(tb, e1, hb), Q(tb, e0, hb), Q(ta, e0, ha), bout);
+            S.ligne(Q(ta, e1, ha), Q(tb, e1, hb)); S.ligne(Q(ta, e0, ha), Q(tb, e0, hb));
+          });
+          const [hA, hB] = [prof[0][1], prof[prof.length - 1][1]];
+          if (hA - hMin > 0.005) S.quad(Q(0, e0, hMin), Q(0, e1, hMin), Q(0, e1, hA), Q(0, e0, hA), bout);
+          if (hB - hMin > 0.005) S.quad(Q(L, e1, hMin), Q(L, e0, hMin), Q(L, e0, hB), Q(L, e1, hB), bout);
         }
         /* une porte montée sur un palier peut dépasser le haut du mur : le mur monte autour d'elle */
         if (!coupe) trous.filter(tr => tr.z1 > Hm - 0.1).forEach(tr => M.rectsSansOuvertures(Math.max(0, tr.t0 - 0.15), Math.min(L, tr.t1 + 0.15), Hm, tr.z1 + 0.15, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout)));

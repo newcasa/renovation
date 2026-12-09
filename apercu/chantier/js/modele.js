@@ -126,9 +126,10 @@ export function altitude(P, id) {
   else for (let k = i; k < i0; k++) z -= L[k].h + 0.2;
   return z;
 }
-export function ajouterNiveau(P, dessous = false) {
+export function ajouterNiveau(P, dessous = false, type = null) {
   const L = niveauxTries(P), e = dessous ? L[0].e - 1 : L[L.length - 1].e + 1;
   const n = { id: "n" + nouvelId(), e, nom: e < 0 ? (e === -1 ? "Sous-sol" : `Sous-sol ${-e}`) : `Étage ${e}`, h: 2.5 };
+  if (type === "combles") Object.assign(n, { type, nom: "Grenier", muret: 1, faite: "x" });
   P.niveaux.push(n);
   return n;
 }
@@ -136,8 +137,51 @@ export const parId = (P, id) => P.elements.find(x => x.id === id);
 export const duNiveau = (P, nid) => P.elements.filter(x => x.niveau === nid);
 /* hauteur d'un mur : la sienne, ou celle du niveau ; un mur peut avoir une hauteur à chaque bout (ha, hb : sous une pente) */
 const hauteurBase = (P, el) => (el.geo.h > 0 ? el.geo.h : niveauDe(P, el.niveau).h);
-export const hauteursMur = (P, el) => { const h = hauteurBase(P, el); return [el.geo.ha > 0 ? el.geo.ha : h, el.geo.hb > 0 ? el.geo.hb : h]; };
-export const hauteurMur = (P, el) => Math.max(...hauteursMur(P, el));
+/* types d'étage ; « combles » = grenier mansardé : le plafond descend du faîte jusqu'aux murets, au-dessus des murs extérieurs */
+export const TYPES_NIVEAU = [["sous_sol", "Cave / sous-sol"], ["rez", "Rez-de-chaussée"], ["etage", "Étage"], ["combles", "Grenier / combles mansardés"]];
+export const typeNiveau = N => N.type || (N.e < 0 ? "sous_sol" : N.e === 0 ? "rez" : "etage");
+export function toitNiveau(P, nid) {
+  const N = niveauDe(P, nid);
+  if (!N || N.type !== "combles") return null;
+  const murs = P.elements.filter(e => e.type === "mur" && e.niveau === nid);
+  if (!murs.length) return null;
+  const xs = murs.flatMap(m => [m.geo.a[0], m.geo.b[0]]), ys = murs.flatMap(m => [m.geo.a[1], m.geo.b[1]]);
+  const parX = N.faite !== "y"; // faîte parallèle à la rue (le long de x) : la pente descend vers l'avant et l'arrière
+  const lo = parX ? Math.min(...ys) : Math.min(...xs), hi = parX ? Math.max(...ys) : Math.max(...xs);
+  const H = N.h, mu = Math.min(N.muret > 0 ? N.muret : 1, H), demi = (hi - lo) / 2 || 1, mid = (lo + hi) / 2;
+  const h = (x, y) => { const v = parX ? y : x; return mu + (H - mu) * Math.max(0, Math.min(1, Math.min(v - lo, hi - v) / demi)); };
+  return { h, parX, mid, H, muret: mu };
+}
+export const hauteursMur = (P, el) => {
+  const toit = !(el.geo.h > 0) && toitNiveau(P, el.niveau), h = hauteurBase(P, el);
+  return [el.geo.ha > 0 ? el.geo.ha : toit ? toit.h(...el.geo.a) : h, el.geo.hb > 0 ? el.geo.hb : toit ? toit.h(...el.geo.b) : h];
+};
+/* le haut d'un mur le long de sa longueur : [t, hauteur]… (un pignon de grenier monte en pointe sous le faîte) */
+export function profilMur(P, el) {
+  const [hA, hB] = hauteursMur(P, el), L = dist(el.geo.a, el.geo.b), pr = [[0, hA], [L, hB]];
+  const toit = !(el.geo.h > 0) && !(el.geo.ha > 0) && !(el.geo.hb > 0) && toitNiveau(P, el.niveau);
+  if (toit && L > 0.01) {
+    const k = toit.parX ? 1 : 0, va = el.geo.a[k], vb = el.geo.b[k];
+    if ((va - toit.mid) * (vb - toit.mid) < -1e-6) { const t = L * (toit.mid - va) / (vb - va); pr.splice(1, 0, [t, toit.H]); }
+  }
+  return pr;
+}
+export const hauteurMur = (P, el) => Math.max(...profilMur(P, el).map(q => q[1]));
+/* une pièce coupée en deux par la ligne du faîte (pour un plafond en pente : chaque moitié est plane) */
+export function moitiesSousFaite(pts, toit) {
+  if (!toit) return [pts];
+  const k = toit.parX ? 1 : 0, m = toit.mid;
+  const couper = garder => {
+    const out = [];
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length], dp = (p[k] - m) * garder, dq = (q[k] - m) * garder;
+      if (dp >= 0) out.push(p);
+      if (dp * dq < 0) { const t = (m - p[k]) / (q[k] - p[k]); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    });
+    return out;
+  };
+  return [couper(1), couper(-1)].filter(q => q.length >= 3 && aire(q) > 1e-4);
+}
 /* hauteur d'un coin : tous les murs du niveau qui ont un bout sur ce point */
 export function changerHauteurCoin(P, nid, p, v) {
   P.elements.forEach(w => {
