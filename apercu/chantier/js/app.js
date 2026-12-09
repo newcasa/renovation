@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101430";
-import { plan2D } from "./plan2d.js?v=202612101430";
-import { vue3D } from "./vue3d.js?v=202612101430";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101430";
-import { lireMaisons } from "../../js/stockage.js?v=202612101430";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101430";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101430";
+import * as M from "./modele.js?v=202612101500";
+import { plan2D } from "./plan2d.js?v=202612101500";
+import { vue3D } from "./vue3d.js?v=202612101500";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101500";
+import { lireMaisons } from "../../js/stockage.js?v=202612101500";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101500";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101500";
 
-const V = "202612101430";
+const V = "202612101500";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -394,6 +394,7 @@ function rendreAide() {
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirMur") t = `<p>${o.action === "couper" ? "<b>Couper</b> — touche le mur à l'endroit où il faut le couper." : `Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.`}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
+  else if (etat.vue === "plan" && M.niveauSource(etat.P, etat.niv)) t = `<p><b>Niveau vide.</b> <span>Reprends le tour des murs extérieurs de la maison, puis dessine les cloisons.</span></p><div class="aide-l"><button class="btn-1 petit" data-action="remplir-niveau">🧱 Reprendre les murs extérieurs</button></div>`;
   else if (etat.vue === "plan" && etat.mode === "travaux" && !M.duNiveau(etat.P, etat.niv).length) t = `<p><b>Niveau vide.</b> <span>S'il existe déjà, dessine-le dans <b>🏠 Ma maison</b>. S'il est à construire, trace ses murs avec <b>🧱 Mur à créer</b> et ses pièces avec <b>＋ Nouveau → Pièce</b>.</span></p>`;
   else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : touche 🖼️ Photo pour faire lire ton plan automatiquement (photo ou PDF), ou trace les murs toi-même (✏️).</p>`;
   h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
@@ -829,12 +830,13 @@ document.addEventListener("click", e => {
   if (a === "echelle") { outil("echelle"); return; }
   if (a === "annuler-lecture") { annuler(); etat.lecture = null; etat.feuille = null; rendreChrome(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
-  if (a === "aj-niveau") { let n, rempli = false; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null); if (n.type === "combles") rempli = M.remplirGrenier(Q, n.id, etat.mode === "travaux" ? "a_creer" : "existant"); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(rempli ? "Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets." : `${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
+  if (a === "aj-niveau") { let n, rempli = false; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null); rempli = M.murerNiveau(Q, n.id, etat.mode === "travaux" ? "a_creer" : "existant"); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(rempli ? (n.type === "combles" ? "Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets." : `${n.nom} créé avec les murs extérieurs de la maison : dessine ensuite les cloisons.`) : `${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
   if (a === "type-niveau") {
     const t = b.dataset.t; let rempli = false;
-    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv); N.type = t; if (t === "combles") { N.muret = N.muret ?? 1; N.faite = N.faite || "x"; if (/^Étage \d+$/.test(N.nom)) N.nom = "Grenier"; rempli = M.remplirGrenier(Q, N.id, etat.mode === "travaux" ? "a_creer" : "existant"); } });
+    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv); N.type = t; if (t === "combles") { N.muret = N.muret ?? 1; N.faite = N.faite || "x"; if (/^Étage \d+$/.test(N.nom)) N.nom = "Grenier"; rempli = M.murerNiveau(Q, N.id, etat.mode === "travaux" ? "a_creer" : "existant"); } });
     rendreChrome(); redessiner(); if (rempli) { if (etat.vue === "plan") plan.cadrer(); info("Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets."); } return;
   }
+  if (a === "remplir-niveau") { app.modifier(Q => { M.murerNiveau(Q, etat.niv, etat.mode === "travaux" ? "a_creer" : "existant"); }); rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info("Murs extérieurs repris : dessine ensuite les cloisons."); return; }
   if (a === "nom-piece") { app.modifier(() => { el.nom = b.dataset.n; }); etat.mini = null; rendreChrome(); redessiner(); return; }
   if (a === "suppr-niveau") {
     const n = M.duNiveau(P, etat.niv).length;

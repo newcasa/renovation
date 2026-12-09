@@ -175,19 +175,23 @@ export function interieurContour(pts, eps) {
     return [r2(m.p[0] + m.u[0] * t), r2(m.p[1] + m.u[1] * t)];
   });
 }
-/* un grenier tout neuf : les murs extérieurs du niveau du dessous, et une pièce « Grenier » qui remplit l'intérieur */
-export function remplirGrenier(P, nid, statut = "existant") {
-  if (P.elements.some(e => e.niveau === nid)) return false;
-  const L = niveauxTries(P), i = L.findIndex(n => n.id === nid), dessous = L.slice(0, i).reverse().find(n => P.elements.some(e => e.type === "mur" && e.niveau === n.id));
-  if (!dessous) return false;
-  const c = contourExterieur(P, dessous.id);
-  if (!c) return false;
+/* un niveau tout neuf : les murs extérieurs du niveau voisin (celui du dessous, ou du dessus pour un sous-sol), et une pièce qui remplit l'intérieur */
+export function niveauSource(P, nid) {
+  if (P.elements.some(e => e.niveau === nid)) return null;
+  const L = niveauxTries(P), i = L.findIndex(n => n.id === nid), aMurs = n => contourExterieur(P, n.id);
+  return L.slice(0, i).reverse().find(aMurs) || L.slice(i + 1).find(aMurs) || null;
+}
+export function murerNiveau(P, nid, statut = "existant") {
+  const src = niveauSource(P, nid);
+  if (!src) return false;
+  const c = contourExterieur(P, src.id), N = niveauDe(P, nid);
   c.pts.forEach((p, k) => { const q = c.pts[(k + 1) % c.pts.length], w = creer("mur", nid, { a: [...p], b: [...q], ep: c.eps[k] }, statut); w.exterieur = true; P.elements.push(w); });
   const pc = creer("piece", nid, { pts: interieurContour(c.pts, c.eps) }, statut);
-  pc.nom = "Grenier";
+  pc.nom = typeNiveau(N) === "combles" ? "Grenier" : (N && N.nom) || "Pièce";
   P.elements.push(pc);
   return true;
 }
+export const remplirGrenier = murerNiveau;
 export const parId = (P, id) => P.elements.find(x => x.id === id);
 export const duNiveau = (P, nid) => P.elements.filter(x => x.niveau === nid);
 /* hauteur d'un mur : la sienne, ou celle du niveau ; un mur peut avoir une hauteur à chaque bout (ha, hb : sous une pente) */
