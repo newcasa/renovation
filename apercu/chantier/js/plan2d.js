@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612092300";
+import * as M from "./modele.js?v=202612100800";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -20,6 +20,8 @@ export function plan2D(hote, app) {
 
   const S = () => app.etat;
   const sx = x => x * vue.k + vue.ox, sy = y => vue.oy - y * vue.k;
+  /* pour les tests : un point du plan → l'écran */
+  svg._ecran = (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + sx(x), r.top + sy(y)]; };
   const versPlan = (cx, cy) => { const r = svg.getBoundingClientRect(); return [(cx - r.left - vue.ox) / vue.k, (vue.oy - (cy - r.top)) / vue.k]; };
   const pt = p => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`;
 
@@ -60,20 +62,28 @@ export function plan2D(hote, app) {
     if (sel && sel.niveau === niv) {
       const poignees = sel.geo.a ? [["a", sel.geo.a], ["b", sel.geo.b], ...(sel.geo.via || []).map((q, i) => ["v" + i, q])] : (sel.geo.pts || []).map((q, i) => [i, q]);
       for (const [k, q] of poignees) if (M.dist(p, q) < tol * 1.2) return { el: sel, poignee: k };
+      /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
+      if (M.TYPES[sel.type].forme !== "piece" && touche(sel, p, tol * 1.3) != null) return { el: sel };
     }
     const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
     let best = null;
-    const prendre = (el, d, prio) => { if (!best || prio > best.prio || (prio === best.prio && d < best.d)) best = { el, d, prio }; };
+    const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
-      const f = M.TYPES[el.type].forme;
-      if (f === "point") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < tol) prendre(el, d, 5); }
-      else if (f === "ouverture") { const o = M.posOuverture(P, el); if (o) { const d = M.distSeg(p, o.a, o.b); if (d < Math.max(tol * 0.8, 0.15)) prendre(el, d, 4); } }
-      else if (f === "velux") { const d = M.dist(p, [el.geo.x, el.geo.y]); if (d < Math.max(el.geo.l, el.geo.p) / 2 + tol / 2) prendre(el, d, 3); }
-      else if (f === "escalier") { const L = M.ligneEscalier(el), d = Math.min(...L.slice(1).map((q, i) => M.distSeg(p, L[i], q))); if (d < el.geo.larg / 2 + 0.05) prendre(el, d, 3); }
-      else if (f === "mur") { const d = M.distSeg(p, el.geo.a, el.geo.b); if (d < Math.max(el.geo.ep / 2 + 0.05, tol * 0.7)) prendre(el, d, 2); }
-      else if (f === "piece" && el.geo.pts && M.dedans(p, el.geo.pts)) prendre(el, M.aire(el.geo.pts), 1);
+      const d = touche(el, p, tol), pr = prio[M.TYPES[el.type].forme] || 0;
+      if (d != null && (!best || pr > best.prio || (pr === best.prio && d < best.d))) best = { el, d, prio: pr };
     });
     return best ? { el: best.el } : null;
+  }
+  /* distance du doigt à l'élément s'il est touché (null sinon) ; pour une pièce : sa surface (la plus petite gagne) */
+  function touche(el, p, tol) {
+    const P = S().P, f = M.TYPES[el.type].forme;
+    if (f === "point") { const d = M.dist(p, [el.geo.x, el.geo.y]); return d < tol ? d : null; }
+    if (f === "ouverture") { const o = M.posOuverture(P, el); if (!o) return null; const d = M.distSeg(p, o.a, o.b); return d < Math.max(tol * 0.8, 0.15) ? d : null; }
+    if (f === "velux") { const d = M.dist(p, [el.geo.x, el.geo.y]); return d < Math.max(el.geo.l, el.geo.p) / 2 + tol / 2 ? d : null; }
+    if (f === "escalier") { const L = M.ligneEscalier(el), d = Math.min(...L.slice(1).map((q, i) => M.distSeg(p, L[i], q))); return d < el.geo.larg / 2 + 0.05 ? d : null; }
+    if (f === "mur") { const d = M.distSeg(p, el.geo.a, el.geo.b); return d < Math.max(el.geo.ep / 2 + 0.05, tol * 0.7) ? d : null; }
+    if (f === "piece" && el.geo.pts && M.dedans(p, el.geo.pts)) return M.aire(el.geo.pts);
+    return null;
   }
   const visible = (el, filtre) => !(S().mode === "maison" && el.travaux) && (!filtre || M.toujoursVisible(el) || M.concerne(el, filtre) || (M.TYPES[el.type].forme === "ouverture"));
 
