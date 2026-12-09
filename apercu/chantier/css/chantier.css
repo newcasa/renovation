@@ -253,3 +253,4 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .av-ap input { width: 140px; accent-color: #2F6FE0; touch-action: none; }
 #ed-op { pointer-events: none; }
 #ed-op > * { pointer-events: auto; }
+#ed-op.haut { top: 10px; bottom: auto; }

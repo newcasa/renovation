@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101115";
-import { plan2D } from "./plan2d.js?v=202612101115";
-import { vue3D } from "./vue3d.js?v=202612101115";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101115";
-import { lireMaisons } from "../../js/stockage.js?v=202612101115";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101115";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101115";
+import * as M from "./modele.js?v=202612101130";
+import { plan2D } from "./plan2d.js?v=202612101130";
+import { vue3D } from "./vue3d.js?v=202612101130";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101130";
+import { lireMaisons } from "../../js/stockage.js?v=202612101130";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101130";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101130";
 
-const V = "202612101115";
+const V = "202612101130";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -282,7 +282,8 @@ function fermerEditeur() {
 /* curseur de transparence du plan de fond, posé sur le plan */
 function rendreOpacite() {
   const d = $("#ed-op"); if (!d) return;
-  const avAp = etat.P && etat.mode === "travaux" && (etat.vue === "plan" || etat.vue === "3d");
+  const avAp = etat.P && etat.mode === "travaux";
+  d.classList.toggle("haut", etat.vue === "visite"); // en visite, le joystick est en bas : le curseur monte en haut
   if (!etat.P || (etat.vue !== "plan" && !avAp)) { d.innerHTML = ""; d.dataset.k = ""; return; }
   const F = etat.vue === "plan" && etat.P.fonds[etat.niv];
   const aim = etat.vue === "plan" ? `<button class="aimant ${etat.aimant ? "on" : ""}" data-action="aimant" aria-pressed="${etat.aimant}" title="Aimant">🧲<small>${etat.aimant ? "Aimant" : "Libre"}</small></button>` : "";
