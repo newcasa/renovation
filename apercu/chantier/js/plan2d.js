@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612092230";
+import * as M from "./modele.js?v=202612092300";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -165,8 +165,9 @@ export function plan2D(hote, app) {
         h.push(`<path d="M${pt(o.a)}L${pt(o.b)}" stroke="${c}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`);
       } else if (/porte/.test(el.type) && el.type !== "porte_fenetre" && el.type !== "porte_garage") {
         /* battant + arc d'ouverture (côté A, ou B si inversé) */
-        const s = el.geo.inv ? -1 : 1, l = el.geo.l, piv = o.a, bout = [piv[0] - o.uy * l * s, piv[1] + o.ux * l * s];
-        h.push(`<path d="M${pt(piv)}L${pt(bout)}M${pt(bout)}A${l * k} ${l * k} 0 0 ${s > 0 ? 1 : 0} ${pt(o.b)}" stroke="${c}" stroke-width="1.4" fill="none"/>`);
+        /* miroir : les charnières passent de l'autre côté (bout B) */
+        const s = el.geo.inv ? -1 : 1, mi = !!el.geo.mir, l = el.geo.l, piv = mi ? o.b : o.a, fin = mi ? o.a : o.b, bout = [piv[0] - o.uy * l * s, piv[1] + o.ux * l * s];
+        h.push(`<path d="M${pt(piv)}L${pt(bout)}M${pt(bout)}A${l * k} ${l * k} 0 0 ${(s > 0) !== mi ? 1 : 0} ${pt(fin)}" stroke="${c}" stroke-width="1.4" fill="none"/>`);
       } else {
         const d = ep / 6;
         h.push(`<path d="M${pt([o.a[0] - o.uy * d, o.a[1] + o.ux * d])}L${pt([o.b[0] - o.uy * d, o.b[1] + o.ux * d])}M${pt([o.a[0] + o.uy * d, o.a[1] - o.ux * d])}L${pt([o.b[0] + o.uy * d, o.b[1] - o.ux * d])}" stroke="${c}" stroke-width="2"/>`);

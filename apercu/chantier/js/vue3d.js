@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612092230";
+import * as M from "./modele.js?v=202612092300";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -277,7 +277,7 @@ export function vue3D(T, canvas, app) {
         } else if (/porte/.test(el.type) && el.type !== "porte_fenetre") {
           /* porte : un battant plein (entrouvert pour les portes intérieures) */
           if (el.type === "porte") {
-            const s = el.geo.inv ? -1 : 1, piv = [a[0] + u[0] * t0, a[1] + u[1] * t0], ang = 0.5 * s, d = [u[0] * Math.cos(ang) - u[1] * Math.sin(ang), u[0] * Math.sin(ang) + u[1] * Math.cos(ang)];
+            const s = el.geo.inv ? -1 : 1, mi = !!el.geo.mir, w = mi ? [-u[0], -u[1]] : u, piv = [a[0] + u[0] * (mi ? t1 : t0), a[1] + u[1] * (mi ? t1 : t0)], ang = 0.5 * s * (mi ? -1 : 1), d = [w[0] * Math.cos(ang) - w[1] * Math.sin(ang), w[0] * Math.sin(ang) + w[1] * Math.cos(ang)];
             boite(S, piv, d, 0, el.geo.l - 0.02, -0.02, 0.02, zb, zh - 0.02, cadre, cadre, cadre);
           } else boite(S, a, u, t0, t1, -0.03, 0.03, zb, zh, cadre, cadre, cadre);
         } else {

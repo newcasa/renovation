@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612092230";
-import { plan2D } from "./plan2d.js?v=202612092230";
-import { vue3D } from "./vue3d.js?v=202612092230";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092230";
-import { lireMaisons } from "../../js/stockage.js?v=202612092230";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092230";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092230";
+import * as M from "./modele.js?v=202612092300";
+import { plan2D } from "./plan2d.js?v=202612092300";
+import { vue3D } from "./vue3d.js?v=202612092300";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092300";
+import { lireMaisons } from "../../js/stockage.js?v=202612092300";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092300";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092300";
 
-const V = "202612092230";
+const V = "202612092300";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -433,7 +433,7 @@ function barreCote(el) {
     else h += B("mini", "📏", f === "point" ? "Nombre" : "Mesures", 'data-m="mesures"', etat.mini === "mesures" ? "on" : "");
     if (f === "mur") { h += B("couper", "✂️", "Couper"); if (!tr && M.mursDoubles(P, el.niveau).some(([a, b]) => a === el.id || b === el.id)) h += B("fusion-mur", "⇉", "1 cloison", "", "or"); }
     if (f === "escalier") { h += B("mini", "🪜", "Marches", 'data-m="marches"', etat.mini === "marches" ? "on" : ""); h += B("tournant", "↱", "Tournant", 'data-d="1"'); if ((el.geo.via || []).length) h += B("tournant", "↩", "Retirer", 'data-d="-1"'); h += B("inverser-escalier", "⇅", "Sens"); }
-    else if (f === "ouverture") h += B("pivoter", "⇆", "Sens", 'data-a="0"');
+    else if (f === "ouverture") { if (el.type !== "baie") h += B("pivoter", "⇅", "Sens", 'data-a="0"'); if (/^porte(_entree)?$/.test(el.type)) h += B("miroir", "⇆", "Miroir"); }
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
     h += B("dupliquer", "⧉", "Copier") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
   }
@@ -502,7 +502,7 @@ function panneauComplet(h, P, el) {
     if (M.paliersDu(P, el.niveau).length && mod) corps += `<div class="actions"><button data-action="sur-palier" class="${el.geo.surPalier ? "on" : ""}">🟫 <span>${el.geo.surPalier ? "Posée sur le palier : la remettre au sol" : "Poser la pièce sur le palier de l'escalier"}</span></button></div>`;
     if (tr) [["plafond", "Plafond"], ["sol", "Sol"]].forEach(([k, t]) => { const F = el.faces[k] || { statut: "existant" }; corps += `<div class="face"><div class="face-t"><b>${t}</b><span>${nb(M.aire(el.geo.pts))} m²</span></div><div class="sts petit">${M.STATUTS.filter(s => s.id !== "a_creer" && s.id !== "a_supprimer").map(s => puceStatut(s, F.statut === s.id, "face-statut", `data-f="${k}"`)).join("")}</div></div>`; });
   }
-  const tourne = f === "ouverture" ? `<button data-action="pivoter" data-a="0">⇆ Sens</button>` : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
+  const tourne = f === "ouverture" ? (el.type !== "baie" ? `<button data-action="pivoter" data-a="0">⇅ Sens</button>` : "") + (/^porte(_entree)?$/.test(el.type) ? `<button data-action="miroir">⇆ Miroir</button>` : "") : f === "escalier" ? `<button data-action="inverser-escalier">⇅ Sens</button><button data-action="pivoter" data-a="90">⟳ 90°</button>` : `<button data-action="pivoter" data-a="15">⟲ 15°</button><button data-action="pivoter" data-a="-15">⟳ 15°</button><button data-action="pivoter" data-a="90">⟲ 90°</button>`;
   if (mod && f === "mur" && !tr && M.mursDoubles(P, el.niveau).some(([a, b]) => a === el.id || b === el.id)) corps += `<div class="alerte">⇉ <span>Un autre mur est collé contre celui-ci.</span> <button class="btn-1 petit" data-action="fusion-mur">Faire une seule cloison</button></div>`;
   if (mod) corps += `<div class="actions">${f === "mur" ? `<button data-action="couper">✂️ Couper</button>` : ""}${tourne}<button data-action="dupliquer">⧉ Dupliquer</button><button class="rouge" data-action="supprimer">🗑️ Supprimer</button></div>`;
   if (tr) corps += `<label class="champ note"><span>Note pour l'artisan</span><textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea></label>`;
@@ -821,6 +821,7 @@ document.addEventListener("click", e => {
   if (a === "verifie") { app.modifier(() => { delete el.aVerifier; }); return; }
   if (a === "statut") { app.modifier(() => { el.statut = b.dataset.s; }); return; }
   if (a === "face-statut") { app.modifier(() => { el.faces[b.dataset.f] = { ...(el.faces[b.dataset.f] || {}), statut: b.dataset.s }; }); return; }
+  if (a === "miroir") { app.modifier(Q => { const o = M.parId(Q, el.id); o.geo.mir = !o.geo.mir; }); info("Porte en miroir : les charnières changent de côté."); return; }
   if (a === "pivoter") { app.modifier(Q => M.pivoter(Q, el, +b.dataset.a)); return; }
   if (a === "inverser-escalier") { app.modifier(() => { const pr = M.profilEscalier(etat.P, el); [el.geo.a, el.geo.b] = [el.geo.b, el.geo.a]; if (el.geo.via) el.geo.via.reverse(); if (pr.palier) { el.geo.palier = el.geo.via.length - 1 - pr.palier.i; el.geo.marchesPalier = pr.n - pr.palier.nP; } }); return; }
   if (a === "exterieur") { app.modifier(() => { el.exterieur = !el.exterieur; }); return; }
