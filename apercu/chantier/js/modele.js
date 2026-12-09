@@ -549,6 +549,22 @@ export function surfaceFace(P, mur, f) {
   return rectsSansOuvertures(z.t0, z.t1, z.z0, z.z1, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
 }
 /* la pièce qui contient un point (pour dire « face côté Cuisine ») */
+/* où écrire le nom d'une pièce : au centre, sauf si d'autres pièces sont dessinées dedans (le grand espace d'un étage) : alors dans la partie libre la plus large */
+export function posNom(P, el) {
+  const c = centre(el.geo.pts), dedansMoi = P.elements.filter(x => x !== el && x.type === "piece" && x.niveau === el.niveau && x.geo.pts && x.geo.pts.length >= 3 && dedans(centre(x.geo.pts), el.geo.pts));
+  if (!dedansMoi.length) return c;
+  const xs = el.geo.pts.map(p => p[0]), ys = el.geo.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pas = Math.max(0.2, Math.max(x1 - x0, y1 - y0) / 40), bords = pts => pts.map((p, i) => [p, pts[(i + 1) % pts.length]]);
+  const segs = bords(el.geo.pts).concat(...dedansMoi.map(x => bords(x.geo.pts)));
+  let best = c, bd = -1;
+  for (let x = x0 + pas / 2; x < x1; x += pas) for (let y = y0 + pas / 2; y < y1; y += pas) {
+    const q = [x, y];
+    if (!dedans(q, el.geo.pts) || dedansMoi.some(o => dedans(q, o.geo.pts))) continue;
+    const d = Math.min(...segs.map(([a, b]) => distSeg(q, a, b)));
+    if (d > bd + 1e-6) { bd = d; best = q; }
+  }
+  return best;
+}
 export function pieceEn(P, nid, p) {
   return P.elements.find(x => x.type === "piece" && x.niveau === nid && x.geo.pts && x.geo.pts.length >= 3 && dedans(p, x.geo.pts));
 }

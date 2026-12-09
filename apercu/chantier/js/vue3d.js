@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612101530";
+import * as M from "./modele.js?v=202612101600";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -185,7 +185,8 @@ export function vue3D(T, canvas, app) {
       const pieces = els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3);
       pieces.forEach((el, ip) => {
         const S = sac(), sol = el.faces && el.faces.sol, base = sol && sol.statut !== "existant" ? M.statut(sol.statut).c : PASTELS[ip % PASTELS.length];
-        const c = coulEl(el, base), zs = z0 + M.solPiece(P, el) + 0.005;
+        const dans = P.elements.filter(x => x !== el && x.type === "piece" && x.niveau === el.niveau && x.geo.pts && x.geo.pts.length >= 3 && M.aire(x.geo.pts) > M.aire(el.geo.pts) && M.dedans(M.centre(el.geo.pts), x.geo.pts)).length;
+        const c = coulEl(el, base), zs = z0 + M.solPiece(P, el) + 0.005 + dans * 0.006;
         let pts = el.geo.pts.map(([x, y]) => new T.Vector2(x, y));
         if (T.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
         T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S.tri(V(pts[i].x, pts[i].y, zs), V(pts[j].x, pts[j].y, zs), V(pts[k].x, pts[k].y, zs), c));
@@ -209,7 +210,7 @@ export function vue3D(T, canvas, app) {
         }
         /* nom de la pièce, posé au sol */
         if (mode === "orbite") {
-          const c0 = M.centre(el.geo.pts), xs = el.geo.pts.map(p => p[0]), lg = Math.max(...xs) - Math.min(...xs);
+          const c0 = M.posNom(P, el), xs = el.geo.pts.map(p => p[0]), lg = Math.max(...xs) - Math.min(...xs);
           const larg = Math.max(0.9, Math.min(2.6, lg * 0.8));
           plan(el.id, V(c0[0], c0[1], zs + 0.025), larg, larg * 160 / 512, texNom(el.nom, `${M.r2(M.aire(el.geo.pts)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
         }

@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101530";
-import { plan2D } from "./plan2d.js?v=202612101530";
-import { vue3D } from "./vue3d.js?v=202612101530";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101530";
-import { lireMaisons } from "../../js/stockage.js?v=202612101530";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101530";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101530";
+import * as M from "./modele.js?v=202612101600";
+import { plan2D } from "./plan2d.js?v=202612101600";
+import { vue3D } from "./vue3d.js?v=202612101600";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101600";
+import { lireMaisons } from "../../js/stockage.js?v=202612101600";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101600";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101600";
 
-const V = "202612101530";
+const V = "202612101600";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -388,7 +388,10 @@ function rendreAide() {
     t = `<p>${o.statut === "a_creer" ? "<b>Mur à créer</b> — " : ""}${dp ? "Touche et glisse jusqu'au coin suivant. Le mur part du dernier point." : "Touche et glisse d'un coin à l'autre pour tracer un mur."} <span id="aide-lg" class="lg"></span></p>
       <div class="aide-l">${dp ? `<label class="champ-m"><input id="lg-suiv" inputmode="decimal" placeholder="Longueur"><span>m</span></label><span class="dirs">${[["0", "→"], ["90", "↑"], ["180", "←"], ["270", "↓"]].map(([d, f]) => `<button data-action="lg-dir" data-d="${d}" aria-label="Mur dans cette direction">${f}</button>`).join("")}</span><button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}
       <select id="ep-mur" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3, 0.4].map(v => `<option value="${v}" ${Math.abs((o.ep || 0.1) - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>${fin}</div>`;
-  } else if (n === "piece") t = `<p>Touche chaque coin de la pièce, puis touche le premier coin (ou Terminer). Les coins s'aimantent aux murs.</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${fin}</div>`;
+  } else if (n === "piece") {
+    const C = plan.coinsPiece, ok = C.length >= 3;
+    t = `<p>${C.length ? `<b>${C.length} coin${C.length > 1 ? "s" : ""}</b>${ok ? ` · <b>${nb(Math.round(M.aire(C) * 100) / 100)} m²</b>` : ""}. ` : ""}${ok ? "Touche <b>✓ Valider</b> pour fermer la pièce, ou continue à poser des coins." : "Touche chaque coin de la pièce. Les coins s'aimantent aux murs."}</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${ok ? `<button class="btn-1 petit valider" data-action="valider-piece">✓ Valider la pièce</button>` : ""}<button class="btn-2 petit" data-action="terminer">Fermer l'outil</button></div>`;
+  }
   else if (n === "escalier") t = `<p>Touche le bas de l'escalier puis le haut (ou glisse de l'un à l'autre).</p><div class="aide-l">${fin}</div>`;
   else if (n === "echelle") t = `<p><b>Mise à l'échelle</b> — touche les deux bouts d'une longueur que tu connais (par exemple un mur de 4,20 m), puis entre sa vraie longueur.</p><div class="aide-l">${fin}</div>`;
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
@@ -787,6 +790,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "terminer") { plan.terminer(); return; }
+  if (a === "valider-piece") { plan.terminer(); return; }
   if (a === "cloison-v") {
     if (etat.traceV) { const n = Math.max(0, etat.traceV.pts.length - 1); etat.traceV = null; if (n) info(`${n} mur${n > 1 ? "s" : ""} tracé${n > 1 ? "s" : ""}.`); }
     else { etat.traceV = { pts: [], ep: 0.1 }; etat.sel = null; }

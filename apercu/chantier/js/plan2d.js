@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101530";
+import * as M from "./modele.js?v=202612101600";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -210,7 +210,7 @@ export function plan2D(hote, app) {
     });
     /* noms des pièces et m² */
     chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
-      const c = M.centre(el.geo.pts), pl = el.faces && el.faces.plafond;
+      const c = M.posNom(P, el), pl = el.faces && el.faces.plafond;
       const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
       if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
       const zs = M.solPiece(P, el);
@@ -322,6 +322,12 @@ export function plan2D(hote, app) {
     if (outil.nom === "piece" && trace && trace.pts.length >= 3) finirPiece();
     choisirOutil("choisir");
     app.outilFini();
+  }
+  /* « Valider » : la pièce se ferme sur le premier coin, et on peut tout de suite en dessiner une autre */
+  function validerPiece() {
+    if (outil.nom !== "piece" || !trace || trace.pts.length < 3) return false;
+    finirPiece(); dessiner(); app.infoTrace(0);
+    return true;
   }
   function finirPiece() {
     const pts = trace.pts.slice();
@@ -582,7 +588,7 @@ export function plan2D(hote, app) {
 
   new ResizeObserver(() => dessiner()).observe(svg);
   return {
-    dessiner, cadrer, choisirOutil, terminer,
+    dessiner, cadrer, choisirOutil, terminer, validerPiece,
     get outil() { return outil; },
     /* ↶ pendant un tracé : retire le dernier point. Renvoie "modele" si un mur avait été créé avec ce point
        (l'appelant annule alors aussi le mur), "fait" si seul le tracé change, null s'il n'y a pas de tracé. */
@@ -608,6 +614,7 @@ export function plan2D(hote, app) {
       const a = trace.pts[trace.pts.length - 1], r = (dirDeg * Math.PI) / 180;
       poserPoint([M.r2(a[0] + Math.cos(r) * L), M.r2(a[1] + Math.sin(r) * L)]);
     },
+    get coinsPiece() { return outil.nom === "piece" && trace ? trace.pts.slice() : []; },
     get dernierPoint() { return trace && trace.pts.length ? trace.pts[trace.pts.length - 1] : null; },
     get avantDernier() { return trace && trace.pts.length > 1 ? trace.pts[trace.pts.length - 2] : null; },
   };
