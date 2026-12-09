@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612100800";
+import * as M from "./modele.js?v=202612100815";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -65,7 +65,10 @@ export function plan2D(hote, app) {
       /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
       if (M.TYPES[sel.type].forme !== "piece" && touche(sel, p, tol * 1.3) != null) return { el: sel };
     }
-    const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
+    /* un élément verrouillé ne se choisit qu'en touchant son cadenas */
+    const cad = M.duNiveau(P, niv).filter(el => el.verrou && visible(el, filtre)).map(el => ({ el, d: M.dist(p, posCadenas(el)) })).filter(x => x.d < tol * 1.1).sort((a, b) => a.d - b.d)[0];
+    if (cad) return { el: cad.el };
+    const els = M.duNiveau(P, niv).filter(el => !el.verrou && visible(el, filtre));
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
@@ -73,6 +76,13 @@ export function plan2D(hote, app) {
       if (d != null && (!best || pr > best.prio || (pr === best.prio && d < best.d))) best = { el, d, prio: pr };
     });
     return best ? { el: best.el } : null;
+  }
+  /* où se pose le cadenas d'un élément verrouillé (sous le nom pour une pièce) */
+  function posCadenas(el) {
+    const c = M.centreDe(S().P, el) || [0, 0];
+    const f = M.TYPES[el.type].forme;
+    if (f === "escalier") return M.ligneEscalier(el)[0]; // au pied de l'escalier, pour ne pas cacher le nom de la pièce
+    return f === "piece" ? [c[0], c[1] - 34 / vue.k] : c;
   }
   /* distance du doigt à l'élément s'il est touché (null sinon) ; pour une pièce : sa surface (la plus petite gagne) */
   function touche(el, p, tol) {
@@ -235,6 +245,11 @@ export function plan2D(hote, app) {
       if (trace.apercu) { const X = sx(trace.apercu[0]), Y = sy(trace.apercu[1]); h.push(`<path d="M${X - 30} ${Y}H${X + 30}M${X} ${Y - 30}V${Y + 30}" stroke="${c}" stroke-width="1" opacity=".6"/>`); }
     }
     h.push(...cotesH);
+    /* cadenas des éléments verrouillés (par-dessus tout) */
+    els.filter(e => e.verrou && visible(e, filtre)).forEach(el => {
+      const q = posCadenas(el), X = sx(q[0]), Y = sy(q[1]);
+      h.push(`<g class="cadenas"><circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="11" fill="#fff" stroke="#022250" stroke-width="1.5"/><text x="${X.toFixed(1)}" y="${(Y + 4.5).toFixed(1)}" text-anchor="middle" font-size="12">🔒</text></g>`);
+    });
     if (mesureEchelle) h.push(`<path d="M${pt(mesureEchelle[0])}L${pt(mesureEchelle[1])}" stroke="#7B2FBF" stroke-width="3"/>`);
     /* échelle graphique */
     const m1 = k >= 30 ? 1 : k >= 8 ? 5 : 10;
@@ -330,7 +345,9 @@ export function plan2D(hote, app) {
 
   /* ---------- changer la longueur d'un mur en touchant sa cote (un champ s'ouvre sur place) ---------- */
   function coteSous(cx, cy) {
-    const g = document.elementsFromPoint(cx, cy).map(x => x.closest && x.closest(".cote-mur.modif")).find(Boolean);
+    const sous = document.elementsFromPoint(cx, cy);
+    if (sous[0] && sous[0].closest && sous[0].closest(".cadenas")) return null; // un cadenas posé dessus passe avant
+    const g = sous.map(x => x.closest && x.closest(".cote-mur.modif")).find(Boolean);
     return g ? g.dataset.cote : null;
   }
   function editerCote(id) {
@@ -500,7 +517,7 @@ export function plan2D(hote, app) {
     if (el.type === "mur") {
       const bouts = g.poignee ? [g.poignee] : ["a", "b"];
       P.elements.forEach(w => {
-        if (w.type !== "mur" || w.id === el.id || w.niveau !== el.niveau) return;
+        if (w.type !== "mur" || w.id === el.id || w.niveau !== el.niveau || w.verrou) return;
         /* un mur dans le prolongement (par exemple l'autre morceau d'un mur coupé) ne suit pas quand on glisse tout le mur : il resterait de travers */
         if (!g.poignee) { const u = [el.geo.b[0] - el.geo.a[0], el.geo.b[1] - el.geo.a[1]], v = [w.geo.b[0] - w.geo.a[0], w.geo.b[1] - w.geo.a[1]]; if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.05 * Math.hypot(...u) * Math.hypot(...v)) return; }
         ["a", "b"].forEach(k => bouts.forEach(kb => { if (M.dist(w.geo[k], el.geo[kb]) < 0.03) g.lies.push({ w, k, kb, depart: [...w.geo[k]] }); }));
