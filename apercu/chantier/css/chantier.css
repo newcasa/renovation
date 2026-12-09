@@ -247,3 +247,7 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .choix-remp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .choix-remp button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--bord); background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 13.5px; font-weight: 700; color: #022250; text-align: left; }
 .choix-remp button span { font-size: 17px; }
+/* Travaux : curseur Avant ↔ Après */
+.av-ap { display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .94); border: 1px solid var(--bord); border-radius: 999px; padding: 5px 12px; box-shadow: var(--ombre); }
+.av-ap small { font-size: 12.5px; font-weight: 800; color: #022250; }
+.av-ap input { width: 140px; accent-color: #2F6FE0; touch-action: none; }

@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101030";
+import * as M from "./modele.js?v=202612101100";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -65,7 +65,8 @@ export function plan2D(hote, app) {
       /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
       if (M.TYPES[sel.type].forme !== "piece" && touche(sel, p, tol * 1.3) != null) return { el: sel };
     }
-    const els = M.duNiveau(P, niv).filter(el => visible(el, filtre));
+    const opT = S().mode === "travaux" ? M.opAvantApres(P, S().avantApres) : new Map(); // curseur Avant ↔ Après : ce qui est caché ne se touche pas
+    const els = M.duNiveau(P, niv).filter(el => visible(el, filtre) && (opT.get(el.id) ?? 1) > 0.02);
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
@@ -102,7 +103,7 @@ export function plan2D(hote, app) {
   /* ---------- dessin ---------- */
   function dessiner() {
     if (!S().P || !svg.isConnected) return;
-    const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : S().P;
+    const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : (S().avantApres ?? 0.5) < 0.5 ? M.vueAvantApres(S().P, S().avantApres) : S().P;
     const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
     const h = [];
     h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern><pattern id="carreaux" width="${Math.max(4, 0.3 * k)}" height="${Math.max(4, 0.3 * k)}" patternUnits="userSpaceOnUse" x="${vue.ox}" y="${vue.oy}"><rect width="100%" height="100%" fill="#EEEBE4"/><path d="M0 0H${Math.max(4, 0.3 * k)}M0 0V${Math.max(4, 0.3 * k)}" stroke="#B9B2A4" stroke-width="1"/></pattern></defs>`);
@@ -116,9 +117,17 @@ export function plan2D(hote, app) {
     const F = P.fonds[niv];
     if (F && app.urlFond(niv)) h.push(`<image id="fond-img" href="${app.urlFond(niv)}" x="${sx(F.x)}" y="${sy(F.y + F.h)}" width="${F.w * k}" height="${F.h * k}" opacity="${F.op ?? 0.55}" preserveAspectRatio="none"/>`);
     const els = M.duNiveau(P, niv);
+    /* curseur Avant ↔ Après : chaque élément nouveau ou qui disparaît est dessiné dans un groupe transparent */
+    const opEl = S().mode === "travaux" ? M.opAvantApres(S().P, S().avantApres) : new Map();
+    const chaque = (L, f) => L.forEach(el => {
+      const o = opEl.has(el.id) ? opEl.get(el.id) : 1;
+      if (o <= 0.02 && el.id !== sel) return;
+      const n = h.length; f(el);
+      if (o < 1 && h.length > n) { h.splice(n, 0, `<g opacity="${Math.max(o, 0.15)}">`); h.push(`</g>`); }
+    });
     const terne = el => filtre && !M.concerne(el, filtre);
     /* pièces */
-    els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {
+    chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
       const so = el.faces && el.faces.sol, pl = el.faces && el.faces.plafond;
       const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : "#FFFFFF";
       h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="none"/>`);
@@ -126,7 +135,7 @@ export function plan2D(hote, app) {
       if (el.aVerifier) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#D93A3A" fill-opacity=".1" stroke="#D93A3A" stroke-width="2.5" stroke-dasharray="6 4"/>`);
     });
     /* escaliers */
-    els.filter(e => e.type === "escalier").forEach(el => {
+    chaque(els.filter(e => e.type === "escalier"), el => {
       const larg = el.geo.larg, L = M.ligneEscalier(el), c = el.statut === "existant" ? "#8A94A3" : M.statut(el.statut).c, pr = M.profilEscalier(P, el);
       let fond = "", d = "", s0 = 0, pal = "";
       for (let i = 0; i + 1 < L.length; i++) {
@@ -154,7 +163,7 @@ export function plan2D(hote, app) {
     });
     /* murs */
     const cotesMurs = [];
-    els.filter(e => e.type === "mur").forEach(el => {
+    chaque(els.filter(e => e.type === "mur"), el => {
       if (k >= 18 && M.dist(el.geo.a, el.geo.b) >= 0.3 && !(filtre && terne(el))) cotesMurs.push(el);
       const { a, b, ep } = el.geo, L = M.dist(a, b);
       if (L < 0.01) return;
@@ -176,7 +185,7 @@ export function plan2D(hote, app) {
     const cotesH = cotesMurs.map(el => cote(el.geo.a, el.geo.b, 0, { id: el.id, mod: app.modifiable(el), ep: el.geo.ep * k }));
     /* portes et fenêtres : un trou dans le mur + le symbole */
     /* une ouverture qui en remplace une autre se dessine par-dessus, en couleur transparente */
-    els.filter(e => M.TYPES[e.type].forme === "ouverture").sort((a, b) => !!a.remplace - !!b.remplace).forEach(el => {
+    chaque(els.filter(e => M.TYPES[e.type].forme === "ouverture").sort((a, b) => !!a.remplace - !!b.remplace), el => {
       const o = M.posOuverture(P, el);
       if (!o) return;
       const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el), rp = !!el.remplace && !t;
@@ -200,7 +209,7 @@ export function plan2D(hote, app) {
       if (rp) h.push(`</g>`);
     });
     /* noms des pièces et m² */
-    els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {
+    chaque(els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3), el => {
       const c = M.centre(el.geo.pts), pl = el.faces && el.faces.plafond;
       const lignes = [`<tspan x="${sx(c[0])}" font-weight="800">${esc(el.nom)}</tspan>`, `<tspan x="${sx(c[0])}" dy="15">${f2(M.aire(el.geo.pts))} m²</tspan>`];
       if (el.aVerifier) lignes.push(`<tspan x="${sx(c[0])}" dy="15" fill="#D93A3A" font-weight="800">⚠️ À vérifier</tspan>`);
@@ -210,14 +219,14 @@ export function plan2D(hote, app) {
       if (k > 12) h.push(`<text x="${sx(c[0])}" y="${sy(c[1]) - 4}" class="nom-piece" text-anchor="middle">${lignes.join("")}</text>`);
     });
     /* velux (au plafond) */
-    els.filter(e => e.type === "velux" && visible(e, filtre)).forEach(el => {
+    chaque(els.filter(e => e.type === "velux" && visible(e, filtre)), el => {
       const c = [el.geo.x, el.geo.y], l = el.geo.l / 2, p = el.geo.p / 2, r = el.geo.rot || 0, t = terne(el);
       const coul = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
       const Q = [[-l, -p], [l, -p], [l, p], [-l, p]].map(([u, v]) => M.tourner([c[0] + u, c[1] + v], c, r));
       h.push(`<polygon points="${Q.map(pt).join(" ")}" fill="#CFE6FA" fill-opacity=".6" stroke="${coul}" stroke-width="2" stroke-dasharray="5 3"/><path d="M${pt(Q[0])}L${pt(Q[2])}M${pt(Q[1])}L${pt(Q[3])}" stroke="${coul}" stroke-width="1"/>`);
     });
     /* équipements : une pastille avec l'icône, bordée de la couleur du statut */
-    els.filter(e => M.TYPES[e.type].forme === "point" && visible(e, filtre)).forEach(el => {
+    chaque(els.filter(e => M.TYPES[e.type].forme === "point" && visible(e, filtre)), el => {
       const T = M.TYPES[el.type], c = el.statut === "existant" ? "#6B7685" : M.statut(el.statut).c, X = sx(el.geo.x), Y = sy(el.geo.y), R = 12;
       h.push(`<g class="pastille"><circle cx="${X}" cy="${Y}" r="${R}" fill="#fff" stroke="${c}" stroke-width="3"/><text x="${X}" y="${Y + 4.5}" text-anchor="middle" font-size="12">${T.ico}</text>${el.statut === "a_supprimer" ? `<path d="M${X - 9} ${Y - 9}L${X + 9} ${Y + 9}" stroke="${c}" stroke-width="2.5"/>` : ""}${(+el.quantite || 1) > 1 ? `<circle cx="${X + 11}" cy="${Y - 11}" r="7.5" fill="${c}"/><text x="${X + 11}" y="${Y - 7.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${+el.quantite}</text>` : ""}</g>`);
     });

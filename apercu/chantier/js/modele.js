@@ -484,6 +484,26 @@ export function sansRemplacees(P) {
   if (!r.size) return P;
   return { ...P, elements: P.elements.filter(e => !r.has(e.id)) };
 }
+/* curseur Avant ↔ Après (0 = la maison d'avant, 0,5 = tout, 1 = la maison d'après) :
+   l'opacité des éléments nouveaux (travaux) et de ceux qui disparaissent (à supprimer, remplacés) ; id → opacité (absent = 1) */
+export function opAvantApres(P, v) {
+  const r = remplacees(P), m = new Map();
+  if (v == null || Math.abs(v - 0.5) < 0.01) return m;
+  const base = e => e.travaux ? Math.min(1, 2 * v) : (e.statut === "a_supprimer" || r.has(e.id)) ? Math.min(1, 2 * (1 - v)) : 1;
+  P.elements.forEach(e => {
+    let o = base(e);
+    if (TYPES[e.type] && TYPES[e.type].forme === "ouverture") { const w = parId(P, e.geo.mur); if (w) o = Math.min(o, base(w)); }
+    if (o < 1) m.set(e.id, Math.max(0, r2(o)));
+  });
+  return m;
+}
+/* la maison montrée en 3D selon le curseur : ce qui est invisible est retiré ; une ouverture remplacée cède sa place au milieu */
+export function vueAvantApres(P, v) {
+  const op = opAvantApres(P, v), r = remplacees(P), apres = v == null || v >= 0.5;
+  const els = P.elements.filter(e => (op.get(e.id) ?? 1) > 0.02 && !(apres ? r.has(e.id) : e.remplace));
+  /* côté « Avant », la maison telle qu'elle est : sans les couleurs des travaux */
+  return { ...P, elements: apres ? els : els.map(e => e.travaux ? e : { ...e, statut: "existant", faces: {} }) };
+}
 export const modeDe = P => P.mode || (P.elements.some(e => e.statut !== "existant" || Object.values(e.faces || {}).some(F => F && F.statut && F.statut !== "existant")) ? "travaux" : "maison");
 export function dupliquer(P, id) {
   const el = parId(P, id);

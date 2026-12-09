@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101030";
-import { plan2D } from "./plan2d.js?v=202612101030";
-import { vue3D } from "./vue3d.js?v=202612101030";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101030";
-import { lireMaisons } from "../../js/stockage.js?v=202612101030";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101030";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101030";
+import * as M from "./modele.js?v=202612101100";
+import { plan2D } from "./plan2d.js?v=202612101100";
+import { vue3D } from "./vue3d.js?v=202612101100";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101100";
+import { lireMaisons } from "../../js/stockage.js?v=202612101100";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101100";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101100";
 
-const V = "202612101030";
+const V = "202612101100";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -64,7 +64,7 @@ async function urlPhoto(id) {
 }
 
 /* ---------- l'état de l'éditeur ---------- */
-const etat = { aimant: localStorage.getItem(cle("valou_chantier_aimant")) !== "non", P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false, aLire: [] };
+const etat = { avantApres: 0.5, aimant: localStorage.getItem(cle("valou_chantier_aimant")) !== "non", P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false, aLire: [] };
 const hist = M.historique();
 let plan = null, v3d = null, three = null, minuteur = null;
 
@@ -282,14 +282,17 @@ function fermerEditeur() {
 /* curseur de transparence du plan de fond, posé sur le plan */
 function rendreOpacite() {
   const d = $("#ed-op"); if (!d) return;
-  if (!etat.P || etat.vue !== "plan") { d.innerHTML = ""; d.dataset.k = ""; return; }
-  const F = etat.P.fonds[etat.niv];
-  const aim = `<button class="aimant ${etat.aimant ? "on" : ""}" data-action="aimant" aria-pressed="${etat.aimant}" title="Aimant">🧲<small>${etat.aimant ? "Aimant" : "Libre"}</small></button>`;
-  const cle_ = (F ? "f" : "") + etat.aimant;
-  const r = d.querySelector("input");
+  const avAp = etat.P && etat.mode === "travaux" && (etat.vue === "plan" || etat.vue === "3d");
+  if (!etat.P || (etat.vue !== "plan" && !avAp)) { d.innerHTML = ""; d.dataset.k = ""; return; }
+  const F = etat.vue === "plan" && etat.P.fonds[etat.niv];
+  const aim = etat.vue === "plan" ? `<button class="aimant ${etat.aimant ? "on" : ""}" data-action="aimant" aria-pressed="${etat.aimant}" title="Aimant">🧲<small>${etat.aimant ? "Aimant" : "Libre"}</small></button>` : "";
+  /* curseur Avant ↔ Après : de la maison d'avant à la maison d'après travaux */
+  const curseur = avAp ? `<label class="av-ap"><small>Avant</small><input type="range" min="0" max="1" step="0.02" value="${etat.avantApres ?? 0.5}" data-champ="avant-apres" aria-label="De la maison d'avant à la maison d'après"><small>Après</small></label>` : "";
+  const cle_ = etat.vue + (F ? "f" : "") + etat.aimant + (avAp ? "a" : "");
+  const r = d.querySelector('[data-champ="fond-op"]');
   if (d.dataset.k === cle_) { if (r && F && document.activeElement !== r) r.value = F.op ?? 0.55; return; }
   d.dataset.k = cle_;
-  d.innerHTML = aim + (F ? `<label class="op-fond" title="Transparence du plan de fond"><span>🖼️</span><input type="range" min="0" max="1" step="0.05" value="${F.op ?? 0.55}" data-champ="fond-op" aria-label="Transparence du plan de fond"></label>` : "");
+  d.innerHTML = aim + (F ? `<label class="op-fond" title="Transparence du plan de fond"><span>🖼️</span><input type="range" min="0" max="1" step="0.05" value="${F.op ?? 0.55}" data-champ="fond-op" aria-label="Transparence du plan de fond"></label>` : "") + curseur;
 }
 function redessiner() {
   if (!etat.P) return;
@@ -939,6 +942,10 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value;
+  if (e.target.dataset && e.target.dataset.champ === "avant-apres") {
+    etat.avantApres = +e.target.value;
+    if (!etat.avApDemande) { etat.avApDemande = true; requestAnimationFrame(() => { etat.avApDemande = false; if (etat.vue === "plan") plan && plan.dessiner(); else v3d && v3d.construire(); }); }
+  }
   if (e.target.dataset && e.target.dataset.champ === "fond-op") { const i = document.getElementById("fond-img"); if (i) i.setAttribute("opacity", e.target.value); document.querySelectorAll('[data-champ="fond-op"]').forEach(r => { if (r !== e.target) r.value = e.target.value; }); }
 });
 document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; if (e.target.id === "ep-mur-v" && etat.traceV) etat.traceV.ep = +e.target.value; });

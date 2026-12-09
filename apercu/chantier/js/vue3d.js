@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612101030";
+import * as M from "./modele.js?v=202612101100";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -57,6 +57,7 @@ export function vue3D(T, canvas, app) {
   const ray = new T.Raycaster();
   const orb = { yaw: -0.5, pitch: 0.85, dist: 18, cible: [4, 0, -4] };
   const vis = { pos: [4, 1.6, -2], yaw: 0, pitch: -0.05 };
+  let opEl = new Map(); // curseur Avant ↔ Après : opacité des éléments nouveaux ou qui disparaissent
   let Pvue = null; // le projet tel qu'il est montré (pour la hauteur des yeux en visite)
   /* façades (id → normale vers l'extérieur) ; en vue 3D, celles tournées vers la caméra sont coupées bas pour voir dedans */
   const facades = new Map();
@@ -129,6 +130,8 @@ export function vue3D(T, canvas, app) {
     objets = []; icones = [];
   }
   function ajouterSac(S, id, opts = {}) {
+    const k = id != null && opEl.has(id) ? opEl.get(id) : 1;
+    if (k < 1) opts = { ...opts, transp: (opts.transp || 1) * k, opLigne: (opts.opLigne || 0.5) * k };
     if (S.pos.length) {
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute(S.pos, 3));
@@ -165,7 +168,8 @@ export function vue3D(T, canvas, app) {
   /* ---------- construire la scène à partir du projet ---------- */
   function construire() {
     vider();
-    const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : M.sansRemplacees(app.etat.P);
+    const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : M.vueAvantApres(app.etat.P, app.etat.avantApres);
+    opEl = app.etat.mode === "maison" ? new Map() : M.opAvantApres(app.etat.P, app.etat.avantApres);
     Pvue = P;
     facades.clear();
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
