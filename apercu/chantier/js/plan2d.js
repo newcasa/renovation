@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612100915";
+import * as M from "./modele.js?v=202612100930";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -78,7 +78,12 @@ export function plan2D(hote, app) {
   function posCadenas(el) {
     const c = M.centreDe(S().P, el) || [0, 0];
     const f = M.TYPES[el.type].forme;
-    if (f === "escalier") return M.ligneEscalier(el)[0]; // au pied de l'escalier, pour ne pas cacher le nom de la pièce
+    if (f === "escalier") {
+      /* au milieu de l'escalier (à mi-longueur de la ligne de marche) */
+      const L = M.ligneEscalier(el), lg = L.slice(1).map((q, i) => M.dist(L[i], q));
+      let r = lg.reduce((a, b) => a + b, 0) / 2;
+      for (let i = 0; i < lg.length; i++) { if (r <= lg[i] || i === lg.length - 1) { const t = lg[i] ? Math.min(1, r / lg[i]) : 0; return [L[i][0] + (L[i + 1][0] - L[i][0]) * t, L[i][1] + (L[i + 1][1] - L[i][1]) * t]; } r -= lg[i]; }
+    }
     return f === "piece" ? [c[0], c[1] - 34 / vue.k] : c;
   }
   /* distance du doigt à l'élément s'il est touché (null sinon) ; pour une pièce : sa surface (la plus petite gagne) */
