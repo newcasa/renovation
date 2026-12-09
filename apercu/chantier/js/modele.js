@@ -132,7 +132,50 @@ export function ajouterNiveau(P, dessous = false) {
 }
 export const parId = (P, id) => P.elements.find(x => x.id === id);
 export const duNiveau = (P, nid) => P.elements.filter(x => x.niveau === nid);
-export const hauteurMur = (P, el) => (el.geo.h > 0 ? el.geo.h : niveauDe(P, el.niveau).h);
+/* hauteur d'un mur : la sienne, ou celle du niveau ; un mur peut avoir une hauteur à chaque bout (ha, hb : sous une pente) */
+const hauteurBase = (P, el) => (el.geo.h > 0 ? el.geo.h : niveauDe(P, el.niveau).h);
+export const hauteursMur = (P, el) => { const h = hauteurBase(P, el); return [el.geo.ha > 0 ? el.geo.ha : h, el.geo.hb > 0 ? el.geo.hb : h]; };
+export const hauteurMur = (P, el) => Math.max(...hauteursMur(P, el));
+/* hauteur d'un coin : tous les murs du niveau qui ont un bout sur ce point */
+export function changerHauteurCoin(P, nid, p, v) {
+  P.elements.forEach(w => {
+    if (w.type !== "mur" || w.niveau !== nid) return;
+    if (dist(w.geo.a, p) < 0.03) w.geo.ha = r2(v);
+    if (dist(w.geo.b, p) < 0.03) w.geo.hb = r2(v);
+  });
+}
+/* les murs qui suivent un mur bout à bout, sans embranchement et sans revenir au départ (sinon null) */
+export function chaineApres(P, el) {
+  const murs = P.elements.filter(w => w.type === "mur" && w.niveau === el.niveau && w.id !== el.id), pres = (u, v) => dist(u, v) < 0.03;
+  const out = [];
+  let bout = el.geo.b;
+  for (let n = 0; n < 200; n++) {
+    const suiv = murs.filter(w => !out.includes(w) && (pres(w.geo.a, bout) || pres(w.geo.b, bout)));
+    if (!suiv.length) return out.length ? out : null;
+    if (suiv.length > 1) return null;
+    const w = suiv[0];
+    out.push(w);
+    bout = pres(w.geo.a, bout) ? w.geo.b : w.geo.a;
+    if (pres(bout, el.geo.a)) return null; /* pièce fermée */
+  }
+  return null;
+}
+/* nouvelle longueur d'un mur : le début reste, le bout bouge.
+   Pendant un tracé (pts, murs) ou pour une suite ouverte de cloisons, la suite se décale en gardant ses longueurs ; sinon le voisin suit le coin. */
+export function allongerMur(P, el, v, trace = null) {
+  const { a, b } = el.geo, l0 = dist(a, b) || 1, q = [r2(a[0] + ((b[0] - a[0]) * v) / l0), r2(a[1] + ((b[1] - a[1]) * v) / l0)];
+  const d = [q[0] - b[0], q[1] - b[1]], dec = p => [r2(p[0] + d[0]), r2(p[1] + d[1])];
+  const s = trace && trace.murs ? trace.murs.indexOf(el.id) : -1;
+  if (s >= 0 && trace.pts[s + 1] && dist(trace.pts[s + 1], b) < 0.01) {
+    for (let i = s + 1; i < trace.pts.length; i++) trace.pts[i] = dec(trace.pts[i]);
+    trace.murs.slice(s + 1).forEach(wid => { const w = parId(P, wid); if (w) { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); } });
+    el.geo.b = q;
+    return;
+  }
+  const chaine = chaineApres(P, el);
+  if (chaine) { chaine.forEach(w => { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); }); el.geo.b = q; }
+  else deplacerBout(P, el, "b", q);
+}
 export const hauteurNiveau = (P, nid) => niveauDe(P, nid).h;
 
 /* crée un élément d'un type, avec les valeurs par défaut */

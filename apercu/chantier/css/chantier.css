@@ -148,6 +148,7 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 /* messages et questions */
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 20; max-width: 90vw; background: var(--bleu); color: #fff; padding: 10px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: var(--ombre); transition: opacity .5s; }
 .toast.parti { opacity: 0; }
+.toast { pointer-events: none; }
 .modale { position: fixed; inset: 0; z-index: 30; background: rgba(2, 34, 80, .35); display: grid; place-items: center; padding: 16px; }
 .modale-b { background: #fff; border-radius: 18px; padding: 18px; width: min(360px, 100%); display: grid; gap: 10px; box-shadow: var(--ombre); }
 .modale-b p { margin: 0; font-size: 13.5px; }
@@ -237,3 +238,4 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 /* cotes des murs : on touche pour changer la longueur, le champ s'ouvre sur place */
 .plan2d .cote-mur.modif { cursor: pointer; }
 .cote-in { position: absolute; z-index: 5; width: 92px; height: 34px; box-sizing: border-box; border: 2px solid #EC8224; border-radius: 10px; background: #fff; font: 800 16px Manrope, sans-serif; color: #022250; text-align: center; box-shadow: var(--ombre); }
+.cote-in.haut { border-color: #7B2FBF; }

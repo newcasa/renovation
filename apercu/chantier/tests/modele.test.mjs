@@ -191,3 +191,18 @@ test("la porte d'une pièce posée sur un palier monte avec elle", () => {
   delete wc.geo.surPalier;
   assert.equal(M.baseOuverture(P, porte), 0);
 });
+
+test("hauteur d'un coin partagé et longueur d'une cloison en chaîne", () => {
+  const P = M.nouveauProjet();
+  const w1 = M.creer("mur", "n0", { a: [0, 0], b: [2, 0], ep: 0.1 }, "existant");
+  const w2 = M.creer("mur", "n0", { a: [2, 0], b: [2, 3], ep: 0.1 }, "existant");
+  P.elements.push(w1, w2);
+  M.changerHauteurCoin(P, "n0", [2, 0], 1.2);
+  assert.deepEqual(M.hauteursMur(P, w1), [2.5, 1.2]);
+  assert.deepEqual(M.hauteursMur(P, w2), [1.2, 2.5]);
+  assert.equal(M.hauteurMur(P, w1), 2.5);
+  /* chaîne ouverte : la suite se décale en gardant sa longueur */
+  M.allongerMur(P, w1, 3);
+  assert.deepEqual(w1.geo.b, [3, 0]);
+  assert.deepEqual([w2.geo.a, w2.geo.b], [[3, 0], [3, 3]]);
+});

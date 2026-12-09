@@ -3,7 +3,8 @@
    glisser pour regarder, toucher le sol pour y aller). Toucher un élément le choisit (même panneau que sur le plan).
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
-import * as M from "./modele.js?v=202612091800";
+const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import * as M from "./modele.js?v=202612091900";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -75,7 +76,7 @@ export function vue3D(T, canvas, app) {
   function rendre() {
     sale = false;
     taille(); placerCamera();
-    icones.forEach(m => m.quaternion.copy(cam.quaternion));
+    icones.forEach(m => { m.quaternion.copy(cam.quaternion); if (m.userData.cote) { const s = Math.max(0.35, Math.min(2.2, cam.position.distanceTo(m.position) * 0.24)); m.scale.set(s, s, 1); } });
     renderer.render(scene, cam);
   }
   const demander = () => { if (!sale) { sale = true; requestAnimationFrame(rendre); } };
@@ -100,6 +101,16 @@ export function vue3D(T, canvas, app) {
     g.font = "700 34px Manrope, system-ui, sans-serif"; g.fillStyle = coul || "#56657D"; g.fillText(sous, w / 2, h * 0.76, w - 10);
   }, 512, 160);
 
+  const texCote = (txt, coul) => texture(`c:${txt}:${coul}`, (g, w, h) => {
+    g.fillStyle = "#fff"; g.strokeStyle = coul; g.lineWidth = 6;
+    const r = h / 2 - 4; g.beginPath(); g.moveTo(4 + r, 4); g.lineTo(w - 4 - r, 4); g.arc(w - 4 - r, h / 2, r, -Math.PI / 2, Math.PI / 2); g.lineTo(4 + r, h - 4); g.arc(4 + r, h / 2, r, Math.PI / 2, -Math.PI / 2); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = coul; g.font = "800 50px Manrope, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, w / 2, h / 2 + 2, w - 24);
+  }, 256, 84);
+  function etiquette(cote, txt, p, coul) {
+    const m = plan(null, p, 0.62, 0.62 * 84 / 256, texCote(txt, coul), 6, { devant: true });
+    m.userData.cote = cote;
+    icones.push(m);
+  }
   function vider() {
     objets.forEach(o => { scene.remove(o); o.geometry.dispose(); if (o.material.map) { /* textures gardées en cache */ } o.material.dispose(); });
     objets = []; icones = [];
@@ -196,7 +207,18 @@ export function vue3D(T, canvas, app) {
         const base = coulSt(el, "#E9E4DC"), bout = coulSt(el, "#B9B2A6");
         const fA = (el.faces || {}).A, fB = (el.faces || {}).B, plaf = !filtre || filtre === "plafonnage";
         const S = sac();
-        M.rectsSansOuvertures(0, L, 0, Hm, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout));
+        const [hA, hB] = M.hauteursMur(P, el), hMin = Math.min(hA, hB);
+        M.rectsSansOuvertures(0, L, 0, hMin, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout));
+        /* haut en pente (une hauteur différente à chaque bout) */
+        if (Math.abs(hA - hB) > 0.005) {
+          const n = [-u[1], u[0]], Q = (t, e, z) => V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + z), e1 = ep / 2, e0 = -ep / 2;
+          S.quad(Q(0, e1, hMin), Q(L, e1, hMin), Q(L, e1, hB), Q(0, e1, hA), base);
+          S.quad(Q(L, e0, hMin), Q(0, e0, hMin), Q(0, e0, hA), Q(L, e0, hB), base);
+          S.quad(Q(0, e1, hA), Q(L, e1, hB), Q(L, e0, hB), Q(0, e0, hA), bout);
+          S.quad(Q(0, e0, hMin), Q(0, e1, hMin), Q(0, e1, hA), Q(0, e0, hA), bout);
+          S.quad(Q(L, e1, hMin), Q(L, e0, hMin), Q(L, e0, hB), Q(L, e1, hB), bout);
+          S.ligne(Q(0, e1, hA), Q(L, e1, hB)); S.ligne(Q(0, e0, hA), Q(L, e0, hB));
+        }
         /* une porte montée sur un palier peut dépasser le haut du mur : le mur monte autour d'elle */
         trous.filter(tr => tr.z1 > Hm - 0.1).forEach(tr => M.rectsSansOuvertures(Math.max(0, tr.t0 - 0.15), Math.min(L, tr.t1 + 0.15), Hm, tr.z1 + 0.15, trous).forEach(r => boite(S, a, u, r.t0, r.t1, -ep / 2, ep / 2, z0 + r.z0, z0 + r.z1, base, base, bout)));
         /* faces : une fine peau colorée sur la zone choisie */
@@ -292,6 +314,17 @@ export function vue3D(T, canvas, app) {
         icones.push(plan(el.id, p, taille, taille, texIcone(M.TYPES[el.type].ico, coul, el.statut === "a_supprimer"), 5, { devant: mode === "orbite" }));
       }
     });
+    /* cotes des cloisons tracées (et du mur choisi) : longueur au sol, hauteur de chaque coin ; on les touche pour les changer */
+    if (mode === "visite" || mode === "orbite") {
+      const Pn = app.etat.P, ids = new Set([...((app.etat.traceV && app.etat.traceV.murs) || []), ...(sel ? [sel] : [])]);
+      const murs = [...ids].map(id => M.parId(Pn, id)).filter(w => w && w.type === "mur" && w.niveau === niv && app.modifiable(w));
+      const zN = mode === "visite" || !tous ? 0 : M.altitude(Pn, niv), coins = [];
+      murs.forEach(w => {
+        const [hA, hB] = M.hauteursMur(Pn, w), m = [(w.geo.a[0] + w.geo.b[0]) / 2, (w.geo.a[1] + w.geo.b[1]) / 2];
+        etiquette({ t: "L", id: w.id }, `${f2(M.longueur(w))} m`, V(m[0], m[1], zN + 0.22), "#022250");
+        [[w.geo.a, hA], [w.geo.b, hB]].forEach(([p, h]) => { if (!coins.some(c => M.dist(c, p) < 0.03)) { coins.push(p); etiquette({ t: "H", p: [...p] }, `↕ ${f2(h)} m`, V(p[0], p[1], zN + h * 0.55), "#7B2FBF"); } });
+      });
+    }
     /* les points de la cloison en cours : des piquets orange, et un trait au sol entre eux */
     if (mode === "visite" && app.etat.traceV && app.etat.traceV.pts.length) {
       const S = sac(), L = app.etat.traceV.pts;
@@ -396,6 +429,9 @@ export function vue3D(T, canvas, app) {
   function toucher(cx, cy) {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), cam);
+    /* une cote touchée : on la change sur place */
+    const hc = ray.intersectObjects(icones.filter(o => o.userData.cote), false)[0];
+    if (hc) { app.editerCote3D(hc.object.userData.cote, cx, cy); return; }
     /* tracé d'une cloison en visite : le point touché au sol (plan y = 0 de la visite) */
     if (mode === "visite" && app.etat.traceV) {
       const o = ray.ray.origin, d = ray.ray.direction;
@@ -440,6 +476,8 @@ export function vue3D(T, canvas, app) {
   const ro = new ResizeObserver(() => demander());
   ro.observe(canvas);
 
+  /* pour les tests : où sont les étiquettes à l'écran */
+  canvas._cotes = () => icones.filter(o => o.userData.cote).map(o => { const p = o.position.clone().project(cam), r = canvas.getBoundingClientRect(); return { cote: o.userData.cote, x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; });
   return {
     construire,
     cadrer,

@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091800";
+import * as M from "./modele.js?v=202612091900";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -354,43 +354,7 @@ export function plan2D(hote, app) {
   /* la nouvelle longueur : le début du mur reste en place, le bout bouge.
      Pendant le tracé, les points suivants suivent (la suite des cloisons se décale) ; sinon, le mur voisin suit le coin. */
   function changerLongueurMur(id, v) {
-    app.modifier(P => {
-      const el = M.parId(P, id);
-      if (!el) return;
-      const { a, b } = el.geo, l0 = M.dist(a, b) || 1, q = [M.r2(a[0] + ((b[0] - a[0]) * v) / l0), M.r2(a[1] + ((b[1] - a[1]) * v) / l0)];
-      const s = trace && trace.murs ? trace.murs.indexOf(id) : -1;
-      if (s >= 0 && trace.pts[s + 1] && M.dist(trace.pts[s + 1], b) < 0.01) {
-        const d = [q[0] - b[0], q[1] - b[1]], dec = p => [M.r2(p[0] + d[0]), M.r2(p[1] + d[1])];
-        for (let i = s + 1; i < trace.pts.length; i++) trace.pts[i] = dec(trace.pts[i]);
-        el.geo.b = q;
-        trace.murs.slice(s + 1).forEach(wid => { const w = M.parId(P, wid); if (w) { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); } });
-      } else {
-        /* cloisons en chaîne ouverte après ce mur : toute la suite se décale (elle garde ses longueurs) ; sinon le voisin suit le coin */
-        const chaine = chaineApres(P, el);
-        if (chaine) {
-          const d = [q[0] - b[0], q[1] - b[1]], dec = p => [M.r2(p[0] + d[0]), M.r2(p[1] + d[1])];
-          chaine.forEach(w => { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); });
-          el.geo.b = q;
-        } else M.deplacerBout(P, el, "b", q);
-      }
-    });
-  }
-
-  /* les murs qui suivent un mur bout à bout, sans embranchement et sans revenir au départ (sinon null) */
-  function chaineApres(P, el) {
-    const murs = M.duNiveau(P, el.niveau).filter(w => w.type === "mur" && w.id !== el.id), pres = (u, v) => M.dist(u, v) < 0.03;
-    const out = [];
-    let bout = el.geo.b;
-    for (let n = 0; n < 200; n++) {
-      const suiv = murs.filter(w => !out.includes(w) && (pres(w.geo.a, bout) || pres(w.geo.b, bout)));
-      if (!suiv.length) return out.length ? out : null;
-      if (suiv.length > 1) return null;
-      const w = suiv[0];
-      out.push(w);
-      bout = pres(w.geo.a, bout) ? w.geo.b : w.geo.a;
-      if (pres(bout, el.geo.a)) return null; /* pièce fermée */
-    }
-    return null;
+    app.modifier(P => { const el = M.parId(P, id); if (el) M.allongerMur(P, el, v, trace); });
   }
 
   /* ---------- gestes ---------- */

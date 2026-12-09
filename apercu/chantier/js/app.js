@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612091800";
-import { plan2D } from "./plan2d.js?v=202612091800";
-import { vue3D } from "./vue3d.js?v=202612091800";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091800";
-import { lireMaisons } from "../../js/stockage.js?v=202612091800";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091800";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091800";
+import * as M from "./modele.js?v=202612091900";
+import { plan2D } from "./plan2d.js?v=202612091900";
+import { vue3D } from "./vue3d.js?v=202612091900";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612091900";
+import { lireMaisons } from "../../js/stockage.js?v=202612091900";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612091900";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612091900";
 
-const V = "202612091800";
+const V = "202612091900";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -82,10 +82,39 @@ const app = {
     const prec = T.pts[T.pts.length - 1], q = aimanterVisite(p, prec);
     if (prec && M.dist(prec, q) < 0.1) { info("Point trop près du précédent."); return; }
     T.pts.push(q);
-    if (prec) app.modifier(P => P.elements.push(M.creer("mur", etat.niv, { a: prec, b: q, ep: T.ep }, etat.mode === "travaux" ? "a_creer" : "existant")));
+    if (prec) app.modifier(P => { const w = M.creer("mur", etat.niv, { a: prec, b: q, ep: T.ep }, etat.mode === "travaux" ? "a_creer" : "existant"); P.elements.push(w); T.murs = T.murs || []; T.murs[T.pts.length - 2] = w.id; });
     else v3d && v3d.construire();
     rendreAide();
     if (prec) info(`Mur de ${nb(M.dist(prec, q))} m`);
+  },
+  /* une cote touchée en 3D ou en visite : un petit champ s'ouvre là où on a touché (longueur d'un mur, ou hauteur d'un coin) */
+  editerCote3D(cote, cx, cy) {
+    const P = etat.P, sc = $("#ed-scene");
+    if (!P || !sc) return;
+    const el = cote.t === "L" ? M.parId(P, cote.id) : null;
+    let val;
+    if (cote.t === "L") { if (!el) return; val = M.longueur(el); }
+    else { const w = M.duNiveau(P, etat.niv).find(x => x.type === "mur" && (M.dist(x.geo.a, cote.p) < 0.03 || M.dist(x.geo.b, cote.p) < 0.03)); if (!w) return; const [hA, hB] = M.hauteursMur(P, w); val = M.dist(w.geo.a, cote.p) < 0.03 ? hA : hB; }
+    document.querySelectorAll(".cote-in").forEach(x => x.remove());
+    const r = sc.getBoundingClientRect(), inp = document.createElement("input");
+    inp.className = "cote-in" + (cote.t === "H" ? " haut" : ""); inp.inputMode = "decimal"; inp.enterKeyHint = "done";
+    inp.value = nb(val); inp.setAttribute("aria-label", cote.t === "L" ? "Longueur du mur en mètres" : "Hauteur du coin en mètres");
+    inp.style.left = `${Math.max(4, Math.min(r.width - 96, cx - r.left - 46))}px`;
+    inp.style.top = `${Math.max(4, Math.min(r.height - 40, cy - r.top - 17))}px`;
+    sc.appendChild(inp);
+    let fait = false;
+    const valider = () => {
+      if (fait) return; fait = true;
+      const v = parseFloat(String(inp.value).replace(",", "."));
+      inp.remove();
+      if (!(v > 0.05 && v < 100) || Math.abs(v - val) < 0.004) return;
+      if (cote.t === "L") app.modifier(Q => { const w = M.parId(Q, cote.id); if (w) M.allongerMur(Q, w, v, etat.traceV); });
+      else if (v < 15) app.modifier(Q => M.changerHauteurCoin(Q, etat.niv, cote.p, v));
+      info(cote.t === "L" ? `Mur de ${nb(v)} m` : `Coin à ${nb(v)} m de haut`);
+    };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); valider(); } if (e.key === "Escape") { fait = true; inp.remove(); } });
+    inp.addEventListener("blur", valider);
+    inp.focus(); inp.select();
   },
   /* en mode Travaux, la maison est figée : seuls les éléments ajoutés comme travaux se déplacent ou se suppriment */
   modifiable: el => etat.mode === "maison" || !!el.travaux,
@@ -638,6 +667,7 @@ function annuler() {
   if (etat.vue === "visite" && etat.traceV && etat.traceV.pts.length) {
     const avecMur = etat.traceV.pts.length >= 2;
     etat.traceV.pts.pop();
+    if (etat.traceV.murs) etat.traceV.murs.length = Math.max(0, etat.traceV.pts.length - 1);
     if (!avecMur) { rendreAide(); v3d && v3d.construire(); return; }
   }
   if (plan && etat.vue === "plan" && plan.annulerTrace() === "fait") { rendreAide(); rendreChrome(); return; }
@@ -831,7 +861,7 @@ document.addEventListener("change", async e => {
     else if (k === "type") { el.type = t.value; const T = M.TYPES[t.value]; g.l = T.l; g.h = T.h; g.b = T.b; }
     else if (k === "longueur" && num > 0.05) { if (el.type === "escalier") { const L = M.dist(g.a, g.b) || 1; g.b = [M.r2(g.a[0] + ((g.b[0] - g.a[0]) * num) / L), M.r2(g.a[1] + ((g.b[1] - g.a[1]) * num) / L)]; } else M.changerLongueur(el, num, etat.P); }
     else if (k === "ep" && num > 0) g.ep = cm(num);
-    else if (k === "h") g.h = num > 0 ? num : undefined;
+    else if (k === "h") { g.h = num > 0 ? num : undefined; delete g.ha; delete g.hb; }
     else if (k === "l" && num > 0) g.l = cm(num);
     else if (k === "oh" && num > 0) g.h = cm(num);
     else if (k === "b" && num >= 0) g.b = num / 100;
