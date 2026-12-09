@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101230";
-import { plan2D } from "./plan2d.js?v=202612101230";
-import { vue3D } from "./vue3d.js?v=202612101230";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101230";
-import { lireMaisons } from "../../js/stockage.js?v=202612101230";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101230";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101230";
+import * as M from "./modele.js?v=202612101310";
+import { plan2D } from "./plan2d.js?v=202612101310";
+import { vue3D } from "./vue3d.js?v=202612101310";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101310";
+import { lireMaisons } from "../../js/stockage.js?v=202612101310";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101310";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101310";
 
-const V = "202612101230";
+const V = "202612101310";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -351,7 +351,7 @@ function rendreChrome() {
   $("#ed-barre").innerHTML = `
     <div class="seg mode">${[["maison", "🏠 Ma maison"], ["travaux", "🔨 Travaux"]].map(([k, t]) => `<button class="${etat.mode === k ? "on" : ""}" data-action="mode" data-m="${k}">${t}</button>`).join("")}</div>
     <div class="seg">${[["plan", "Plan"], ["3d", "3D"], ["visite", "Visite"]].map(([k, t]) => `<button class="${vue === k ? "on" : ""}" data-action="vue" data-v="${k}">${t}</button>`).join("")}</div>
-    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}${n.id === etat.niv ? ` <small class="h-niv">↕ ${nb(n.h)} m</small>` : ""}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Niveaux">＋</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
+    <div class="puces">${niveaux.map(n => `<button class="puce ${n.id === etat.niv ? "on" : ""}" data-action="niveau" data-id="${n.id}">${esc(n.nom)}${n.id === etat.niv ? ` <small class="h-niv">↕ ${nb(n.h)} m</small>` : ""}</button>`).join("")}<button class="puce plus" data-action="feuille" data-f="niveaux" aria-label="Ajouter un étage">＋ Étage</button>${tr ? `<span class="sep"></span><span class="metiers"><button class="puce ${!etat.filtre ? "on" : ""}" data-action="filtre" data-m="">Tous les métiers</button>${M.METIERS.map(m => `<button class="puce ${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}">${m.ico} ${esc(m.nom)}</button>`).join("")}</span>` : ""}</div>`;
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
   const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
@@ -394,7 +394,7 @@ function rendreAide() {
   else if (n === "poser") t = `<p>Touche le plan pour poser : <b>${esc(M.TYPES[o.type].nom)}</b>${M.TYPES[o.type].forme === "ouverture" ? " (sur un mur)" : M.TYPES[o.type].mural ? " (il se colle au mur le plus proche)" : ""}. ${compte ? `${compte} posé${compte > 1 ? "s" : ""}.` : ""}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirMur") t = `<p>${o.action === "couper" ? "<b>Couper</b> — touche le mur à l'endroit où il faut le couper." : `Touche le mur ${o.action === "abattre" ? "à abattre" : "à replafonner, du côté de la face concernée"}.`}</p><div class="aide-l">${fin}</div>`;
   else if (n === "choisirPiece") t = `<p>Touche la pièce dont le plafond est à refaire.</p><div class="aide-l">${fin}</div>`;
-  else if (etat.vue === "plan" && etat.mode === "travaux" && !M.duNiveau(etat.P, etat.niv).length) t = `<p>Dessine d'abord ta maison dans <b>🏠 Ma maison</b>, puis reviens ici pour dire ce qu'il faut faire.</p>`;
+  else if (etat.vue === "plan" && etat.mode === "travaux" && !M.duNiveau(etat.P, etat.niv).length) t = `<p><b>Niveau vide.</b> <span>S'il existe déjà, dessine-le dans <b>🏠 Ma maison</b>. S'il est à construire, trace ses murs avec <b>🧱 Mur à créer</b> et ses pièces avec <b>＋ Nouveau → Pièce</b>.</span></p>`;
   else if (etat.vue === "plan" && !M.duNiveau(etat.P, etat.niv).length && !etat.P.fonds[etat.niv]) t = `<p><b>Pour commencer</b> : touche 🖼️ Photo pour faire lire ton plan automatiquement (photo ou PDF), ou trace les murs toi-même (✏️).</p>`;
   h.innerHTML = t ? `<div class="aide">${t}</div>` : "";
 }
@@ -535,7 +535,7 @@ function feuille(k) {
   const P = etat.P, ferme = `<button class="pn-x" data-action="fermer" aria-label="Fermer">✕</button>`;
   if (k === "biblio") {
     const tr = etat.mode === "travaux";
-    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k)) })).filter(g => g.items.length);
+    const groupes = M.BIBLIOTHEQUE.filter(g => !etat.filtre || g.metier === etat.filtre).map(g => ({ ...g, items: tr ? g.items : g.items.filter(it => !/^action:/.test(it.k) || /^action:(piece|etage)$/.test(it.k)) })).filter(g => g.items.length);
     return `<div class="pn-t"><b>${tr ? "Créer du neuf" : "Ajouter à la maison"}</b><small class="mu">${tr ? "choisis, puis touche le plan" : "par corps de métier"}</small>${ferme}</div><div class="pn-c">${groupes.map(g => { const m = M.metier(g.metier); return `<h3>${m.ico} ${esc(m.nom)}</h3><div class="biblio">${g.items.map(it => { const T = M.TYPES[it.k] || {}; return `<button data-action="biblio" data-k="${it.k}"><span>${it.ico || T.ico}</span><small>${esc(it.nom || T.nom)}</small></button>`; }).join("")}</div>`; }).join("")}${tr ? `<p class="mu petit">Un élément ajouté ici est un travail « À créer ». Tu peux changer son statut ensuite.</p>` : `<p class="mu petit">Ce que tu ajoutes ici fait partie de la maison telle qu'elle est aujourd'hui.</p>`}</div>`;
   }
   if (k === "fond") {
@@ -818,6 +818,8 @@ document.addEventListener("click", e => {
     else if (k === "action:replafonner") outil("choisirMur", { action: "replafonner" });
     else if (k === "action:plafond") outil("choisirPiece", { action: "plafond" });
     else if (k === "escalier") outil("escalier", { statut: "a_creer" });
+    else if (k === "action:piece") outil("piece");
+    else if (k === "action:etage") { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); }
     else outil("poser", { type: k });
     return;
   }

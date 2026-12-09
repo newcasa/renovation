@@ -61,6 +61,8 @@ export const BIBLIOTHEQUE = [
     metier: "gros_oeuvre", items: [
       { k: "action:abattre", nom: "Mur à abattre", ico: "🔨" },
       { k: "action:creer", nom: "Mur à créer", ico: "🧱" },
+      { k: "action:piece", nom: "Pièce", ico: "⬚" },
+      { k: "action:etage", nom: "Étage", ico: "🏢" },
       { k: "escalier", nom: "Escalier" },
       { k: "baie", nom: "Ouverture sans porte" },
     ],
