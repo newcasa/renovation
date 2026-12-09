@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612092130";
+import * as M from "./modele.js?v=202612092200";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -70,7 +70,7 @@ export function vue3D(T, canvas, app) {
   function taille() {
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 500;
     if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
-    cam.aspect = w / h; cam.updateProjectionMatrix();
+    cam.aspect = w / h; cam.fov = mode === "visite" && w < h ? 68 : 50; cam.updateProjectionMatrix(); // téléphone debout : plus large en visite
   }
   function placerCamera() {
     if (mode === "orbite") {
@@ -87,6 +87,8 @@ export function vue3D(T, canvas, app) {
     sale = false;
     if (mode === "orbite" && facades.size && calcCleCoupe() !== cleCoupe) { construire(); return; }
     taille(); placerCamera();
+    /* plafonds cachés tant que la caméra est au-dessus (arrivée en visite depuis le ciel) */
+    objets.forEach(o => { if (o.userData.plafond != null) o.visible = cam.position.y < o.userData.plafond - 0.02; });
     icones.forEach(m => { m.quaternion.copy(cam.quaternion); if (m.userData.cote) { const s = Math.max(0.35, Math.min(2.2, cam.position.distanceTo(m.position) * 0.24)); m.scale.set(s, s, 1); } });
     renderer.render(scene, cam);
   }
@@ -193,6 +195,7 @@ export function vue3D(T, canvas, app) {
           const S2 = sac(), cp = pl && pl.statut !== "existant" ? coulEl(el, M.statut(pl.statut).c) : hex("#FAFAF7");
           T.ShapeUtils.triangulateShape(pts, []).forEach(([i, j, k]) => S2.tri(V(pts[i].x, pts[i].y, z0 + H), V(pts[j].x, pts[j].y, z0 + H), V(pts[k].x, pts[k].y, z0 + H), mode === "visite" ? cp.map(v => v * 0.93) : cp));
           ajouterSac(S2, el.id, { transp: mode === "visite" ? 0 : 0.28, niveau: N.id });
+          if (mode === "visite") objets[objets.length - 1].userData.plafond = z0 + H;
         }
         /* nom de la pièce, posé au sol */
         if (mode === "orbite") {
@@ -382,20 +385,24 @@ export function vue3D(T, canvas, app) {
     }
     vis.pos = V(c[0], c[1], 1.6); vis.pos[1] = oeil(vis.pos[0], vis.pos[2]);
     /* regarder dans la direction la plus dégagée (pas le nez contre un mur) */
-    const murs = M.duNiveau(P, niv).filter(e => e.type === "mur" && e.statut !== "a_supprimer");
     let best = -1;
     for (let k = 0; k < 16; k++) {
-      const yaw = (k / 16) * Math.PI * 2, d = [-Math.sin(yaw), Math.cos(yaw)]; // direction dans le plan (x, y)
-      let tmin = 30;
-      murs.forEach(m => {
-        const [ax, ay] = m.geo.a, ex = m.geo.b[0] - ax, ey = m.geo.b[1] - ay, den = d[0] * ey - d[1] * ex;
-        if (Math.abs(den) < 1e-9) return;
-        const t = ((ax - c[0]) * ey - (ay - c[1]) * ex) / den, u = ((ax - c[0]) * d[1] - (ay - c[1]) * d[0]) / den;
-        if (t > 0.05 && u >= 0 && u <= 1) tmin = Math.min(tmin, t);
-      });
-      if (tmin > best) { best = tmin; vis.yaw = yaw; }
+      const yaw = (k / 16) * Math.PI * 2, t = libre(c, yaw);
+      if (t > best) { best = t; vis.yaw = yaw; }
     }
     vis.pitch = -0.12;
+  }
+  /* distance libre devant soi (jusqu'au premier mur), depuis c dans la direction yaw */
+  function libre(c, yaw) {
+    const { P, niv } = app.etat, d = [-Math.sin(yaw), Math.cos(yaw)]; // direction dans le plan (x, y)
+    let tmin = 30;
+    M.duNiveau(P, niv).filter(e => e.type === "mur" && e.statut !== "a_supprimer").forEach(m => {
+      const [ax, ay] = m.geo.a, ex = m.geo.b[0] - ax, ey = m.geo.b[1] - ay, den = d[0] * ey - d[1] * ex;
+      if (Math.abs(den) < 1e-9) return;
+      const t = ((ax - c[0]) * ey - (ay - c[1]) * ex) / den, u = ((ax - c[0]) * d[1] - (ay - c[1]) * d[0]) / den;
+      if (t > 0.05 && u >= 0 && u <= 1) tmin = Math.min(tmin, t - (m.geo.ep || 0.1) / 2);
+    });
+    return tmin;
   }
 
   /* ---------- gestes ---------- */
@@ -405,6 +412,7 @@ export function vue3D(T, canvas, app) {
     canvas.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (anim) { cancelAnimationFrame(anim); anim = null; }
+    if (finPlongee) finPlongee();
     if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()];
       g = { type: "pince", d0: Math.hypot(b.x - a.x, b.y - a.y), dist0: orb.dist, c0: [(a.x + b.x) / 2, (a.y + b.y) / 2], cible0: [...orb.cible], pos0: [...vis.pos] };
@@ -491,6 +499,45 @@ export function vue3D(T, canvas, app) {
     };
     pas();
   }
+  /* arriver dans une pièce depuis la vue de dessus : on part du ciel au-dessus du niveau, plan à l'endroit,
+     puis on descend dans la pièce jusqu'à hauteur des yeux en relevant la tête */
+  let finPlongee = null;
+  function plonger(c) {
+    entrer(c);
+    /* regarder dans le sens de la longueur de la pièce, vers le côté le plus dégagé */
+    let mieux = -1;
+    for (let k = 0; k < 4; k++) {
+      const yaw = (k * Math.PI) / 2, av = libre(c, yaw), ar = libre(c, yaw + Math.PI), n = Math.min(av, 8) + Math.min(ar, 8) + Math.min(av, 8) * 0.01;
+      if (n > mieux) { mieux = n; vis.yaw = yaw; }
+    }
+    vis.pitch = -0.2;
+    /* reculer contre le mur d'en face pour voir toute la pièce, pas le nez dans un coin */
+    const rec = Math.max(0, Math.min(libre(c, vis.yaw + Math.PI) - 0.35, 3));
+    const h0 = vis.pos[1], at = r => [c[0] + Math.sin(vis.yaw) * r, c[1] - Math.cos(vis.yaw) * r];
+    let r = 0; // sans monter sur une marche ni un palier
+    while (r + 0.1 <= rec) { const q = at(r + 0.1); if (Math.abs(oeil(q[0], -q[1]) - h0) > 0.05) break; r += 0.1; }
+    if (r > 0) { const q = at(r); vis.pos = V(q[0], q[1], 1.6); vis.pos[1] = oeil(vis.pos[0], vis.pos[2]); }
+    const fin = { pos: [...vis.pos], yaw: vis.yaw, pitch: vis.pitch };
+    const [x0, y0, x1, y1] = cadrage || [0, 0, 10, 8];
+    const haut = Math.max(8, Math.max(x1 - x0, y1 - y0) * 1.4);
+    const de = { pos: V((x0 + x1) / 2, (y0 + y1) / 2, haut), yaw: 0, pitch: -1.53 };
+    let dy = fin.yaw - de.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const t0 = performance.now(), duree = 2000;
+    if (anim) cancelAnimationFrame(anim);
+    finPlongee = () => { Object.assign(vis, { pos: [...fin.pos], yaw: fin.yaw, pitch: fin.pitch }); finPlongee = null; demander(); };
+    const pas = () => {
+      const k = Math.min(1, (performance.now() - t0) / duree);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; // lent, rapide, lent
+      const eh = 1 - (1 - e) ** 2; // la caméra se pose avant de relever la tête
+      const ep = k < 0.55 ? 0 : (k - 0.55) / 0.45, ep2 = ep * ep * (3 - 2 * ep);
+      vis.pos = [de.pos[0] + (fin.pos[0] - de.pos[0]) * e, de.pos[1] + (fin.pos[1] - de.pos[1]) * eh, de.pos[2] + (fin.pos[2] - de.pos[2]) * e];
+      vis.yaw = de.yaw + dy * e;
+      vis.pitch = de.pitch + (fin.pitch - de.pitch) * ep2;
+      rendre();
+      if (k < 1) anim = requestAnimationFrame(pas); else { anim = null; finPlongee = null; }
+    };
+    pas();
+  }
   /* clavier : flèches pour avancer / tourner */
   const clavier = e => {
     if (!canvas.isConnected || canvas.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
@@ -506,6 +553,7 @@ export function vue3D(T, canvas, app) {
   ro.observe(canvas);
 
   /* pour les tests : où sont les étiquettes à l'écran */
+  canvas._vis = () => ({ vis: JSON.parse(JSON.stringify(vis)), cadrage, cam: cam.position.toArray() });
   canvas._cotes = () => icones.filter(o => o.userData.cote).map(o => { const p = o.position.clone().project(cam), r = canvas.getBoundingClientRect(); return { cote: o.userData.cote, x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; });
   return {
     construire,
@@ -525,6 +573,7 @@ export function vue3D(T, canvas, app) {
       demander();
     },
     entrer,
+    plonger,
     detruire() { window.removeEventListener("keydown", clavier); ro.disconnect(); vider(); renderer.dispose(); },
   };
 }

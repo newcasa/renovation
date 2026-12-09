@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612092130";
-import { plan2D } from "./plan2d.js?v=202612092130";
-import { vue3D } from "./vue3d.js?v=202612092130";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092130";
-import { lireMaisons } from "../../js/stockage.js?v=202612092130";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092130";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092130";
+import * as M from "./modele.js?v=202612092200";
+import { plan2D } from "./plan2d.js?v=202612092200";
+import { vue3D } from "./vue3d.js?v=202612092200";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612092200";
+import { lireMaisons } from "../../js/stockage.js?v=202612092200";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612092200";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612092200";
 
-const V = "202612092130";
+const V = "202612092200";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -290,6 +290,10 @@ function redessiner() {
   else v3d && v3d.construire();
 }
 async function changerVue(v) {
+  /* une pièce choisie puis « Visite » : on arrive dedans en descendant du ciel */
+  const choisie = v === "visite" && etat.vue !== "visite" && etat.sel && M.parId(etat.P, etat.sel);
+  const piece = choisie && choisie.type === "piece" && choisie.niveau === etat.niv && choisie.geo.pts ? choisie : null;
+  if (piece) { etat.sel = null; if (plan) plan.dessiner(); }
   if (v !== "visite") etat.traceV = null;
   if (v !== "plan" && plan && plan.outil.nom !== "choisir") { plan.choisirOutil("choisir"); etat.aide = null; }
   etat.vue = v;
@@ -303,6 +307,7 @@ async function changerVue(v) {
   }
   if (!v3d) { v3d = vue3D(three, $("#c3d"), app); v3d.mode = v === "visite" ? "visite" : "orbite"; v3d.construire(); v3d.cadrer(); }
   else { v3d.mode = v === "visite" ? "visite" : "orbite"; v3d.construire(); }
+  if (piece && etat.vue === "visite") v3d.plonger(M.centre(piece.geo.pts));
 }
 
 /* ---------- haut de l'écran, filtres, outils, panneau ---------- */
