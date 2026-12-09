@@ -64,6 +64,7 @@ export const BIBLIOTHEQUE = [
       { k: "action:piece", nom: "Pièce", ico: "⬚" },
       { k: "action:piece-ext", nom: "Pièce extérieure", ico: "🌳" },
       { k: "action:etage", nom: "Étage", ico: "🏢" },
+      { k: "action:rehausse", nom: "Rehausser le grenier", ico: "⬆️" },
       { k: "escalier", nom: "Escalier" },
       { k: "baie", nom: "Ouverture sans porte" },
     ],
@@ -683,6 +684,7 @@ export function vueMaison(P) {
   const caches = new Set(Q.elements.filter(e => e.travaux).map(e => e.id));
   Q.elements = Q.elements.filter(e => !caches.has(e.id) && !(TYPES[e.type].forme === "ouverture" && caches.has(e.geo.mur)));
   Q.elements.forEach(e => { e.statut = "existant"; e.faces = {}; delete e.nomApres; });
+  Q.niveaux.forEach(n => delete n.rehausse);
   return Q;
 }
 /* remplacer une ouverture (fenêtre → porte…) : la nouvelle se pose au même endroit, à faire en travaux, et garde le lien */
@@ -728,8 +730,19 @@ export function opAvantApres(P, v) {
 }
 /* la maison montrée selon le curseur : seul ce qui est devenu invisible est retiré (le reste se fond en transparence) */
 export function vueAvantApres(P, v) {
-  const op = opAvantApres(P, v);
-  return op.size ? { ...P, elements: P.elements.filter(e => (op.get(e.id) ?? 1) > 0.02) } : P;
+  const op = opAvantApres(P, v), rh = P.niveaux.some(n => n.rehausse);
+  if (!op.size && !rh) return P;
+  return { ...P, elements: op.size ? P.elements.filter(e => (op.get(e.id) ?? 1) > 0.02) : P.elements, niveaux: rh ? niveauxApres(P, v) : P.niveaux };
+}
+/* grenier rehaussé après travaux : le faîte et les murets montent avec le curseur Avant → Après */
+export function niveauxApres(P, v = 1) {
+  const t = Math.max(0, Math.min(1, v));
+  return P.niveaux.map(n => {
+    const R = n.rehausse;
+    if (!R) return n;
+    const m0 = n.muret > 0 ? n.muret : 1;
+    return { ...n, h: r2(n.h + ((R.h > 0 ? R.h : n.h) - n.h) * t), muret: r2(m0 + ((R.muret > 0 ? R.muret : m0) - m0) * t) };
+  });
 }
 export const modeDe = P => P.mode || (P.elements.some(e => e.statut !== "existant" || Object.values(e.faces || {}).some(F => F && F.statut && F.statut !== "existant")) ? "travaux" : "maison");
 export function dupliquer(P, id) {
@@ -848,6 +861,17 @@ export function listeTravaux(P, { tout = false } = {}) {
       const av = el.remplace && parId(P, el.remplace);
       L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: av ? `${nomType(el)} à la place de : ${nomType(av).toLowerCase()}` : nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
     }
+  });
+  P.niveaux.forEach(n => {
+    const R = n.rehausse;
+    if (!R || n.type !== "combles") return;
+    const f = x => String(r2(x)).replace(".", ","), m0 = n.muret > 0 ? n.muret : 1, d = [];
+    if (R.muret > 0 && R.muret !== m0) d.push(`murets ${f(m0)} → ${f(R.muret)} m`);
+    if (R.h > 0 && R.h !== n.h) d.push(`faîte ${f(n.h)} → ${f(R.h)} m`);
+    if (!d.length) return;
+    const murs = P.elements.filter(e => e.type === "mur" && e.niveau === n.id), xs = murs.flatMap(m => [m.geo.a[0], m.geo.b[0]]), ys = murs.flatMap(m => [m.geo.a[1], m.geo.b[1]]);
+    const s = murs.length ? r2((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) : 0;
+    L.push({ id: "rehausse-" + n.id, type: "rehausse", niveau: n.nom, note: R.note || "", photos: 0, metier: "gros_oeuvre", libelle: "Rehausse de la toiture", statut: "a_creer", quantite: s || 1, unite: s ? "m²" : "pièce", detail: d.join(", "), piece: n.nom });
   });
   const ordreM = METIERS.map(m => m.id);
   return L.sort((a, b) => ordreM.indexOf(a.metier) - ordreM.indexOf(b.metier) || ordreN(a.niveau) - ordreN(b.niveau) || a.libelle.localeCompare(b.libelle));

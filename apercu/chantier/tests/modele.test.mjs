@@ -294,3 +294,14 @@ test("une pièce existante peut changer de nom après travaux", () => {
   assert.equal(M.nomVu(pc, false, 1).nom, "Cuisine");
   assert.equal(M.vueMaison(Q).elements[0].nomApres, undefined);
 });
+
+test("un grenier rehaussé après travaux : le faîte et les murets montent avec le curseur", () => {
+  const Q = M.nouveauProjet("x"), n = Q.niveaux[0].id;
+  [[[0,0],[8,0]],[[8,0],[8,6]],[[8,6],[0,6]],[[0,6],[0,0]]].forEach(([a,b]) => Q.elements.push(M.creer("mur", n, { a, b, ep: 0.3 }, "existant")));
+  const g = M.ajouterNiveau(Q, false, "combles", n); g.h = 2.5; g.muret = 0.8; M.murerNiveau(Q, g.id);
+  g.rehausse = { h: 3.4, muret: 1.8 };
+  const av = M.niveauDe(M.vueAvantApres(Q, 0), g.id), ap = M.niveauDe(M.vueAvantApres(Q, 1), g.id);
+  assert.equal(av.h, 2.5); assert.equal(av.muret, 0.8); assert.equal(ap.h, 3.4); assert.equal(ap.muret, 1.8);
+  assert.equal(M.vueMaison(Q).niveaux.find(x => x.id === g.id).rehausse, undefined);
+  assert.ok(M.listeTravaux(Q).some(p => p.type === "rehausse" && /murets 0,8 → 1,8 m/.test(p.detail)));
+});

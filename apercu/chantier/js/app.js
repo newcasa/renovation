@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612101930";
-import { plan2D } from "./plan2d.js?v=202612101930";
-import { vue3D } from "./vue3d.js?v=202612101930";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101930";
-import { lireMaisons } from "../../js/stockage.js?v=202612101930";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101930";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101930";
+import * as M from "./modele.js?v=202612102000";
+import { plan2D } from "./plan2d.js?v=202612102000";
+import { vue3D } from "./vue3d.js?v=202612102000";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612102000";
+import { lireMaisons } from "../../js/stockage.js?v=202612102000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612102000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612102000";
 
-const V = "202612101930";
+const V = "202612102000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -596,6 +596,7 @@ function feuille(k) {
     const src = M.niveauSource(P, etat.niv, true), dessus = M.typeNiveau(N) === "combles" ? `＋ Étage sous « ${esc(N.nom)} »` : `＋ Étage au-dessus de « ${esc(N.nom)} »`;
     return `<div class="pn-t"><b>Niveau : ${esc(N.nom)}</b>${ferme}</div><div class="pn-c">
       <div class="types-niv">${M.TYPES_NIVEAU.map(([k, t]) => `<button class="${M.typeNiveau(N) === k ? "on" : ""}" data-action="type-niveau" data-t="${k}">${{ sous_sol: "🕳️", rez: "🚪", etage: "🏢", combles: "🏠" }[k]} ${esc(t)}</button>`).join("")}</div>
+      ${N.type === "combles" && etat.mode === "travaux" ? `<div class="rehausse"><h3>⬆️ <span>Rehausser le grenier après travaux</span></h3><p class="mu petit"><span>Aujourd'hui :</span> <span>faîte</span> ${nb(N.h)} m · <span>murets</span> ${nb(N.muret ?? 1)} m</p><div class="champs">${champ("Faîte après travaux", "niv-h-ap", N.rehausse && N.rehausse.h > 0 ? nb(N.rehausse.h) : "", "m", `placeholder="${nb(N.h)}"`)}${champ("Murets après travaux", "niv-muret-ap", N.rehausse && N.rehausse.muret > 0 ? nb(N.rehausse.muret) : "", "m", `placeholder="${nb(N.muret ?? 1)}"`)}</div><p class="mu petit"><span>Glisse le curseur Avant / Après en 3D pour voir la toiture monter.</span></p>${N.rehausse ? `<div class="actions"><button class="btn-2" data-action="sans-rehausse">↩ Pas de rehausse</button></div>` : ""}</div>` : ""}
       <div class="champs"><label class="champ"><span>Nom</span><input data-champ="niv-nom" value="${esc(N.nom)}"></label>${N.type === "combles" ? champ("Hauteur au faîte (le plus haut)", "niv-h", nb(N.h), "m") + champ("Hauteur des murets (sous la pente)", "niv-muret", nb(N.muret ?? 1), "m") : champ("Hauteur de l'étage (sol → plafond)", "niv-h", nb(N.h), "m")}</div>
       ${N.type === "combles" ? `<label class="champ"><span>Le faîte (le haut du toit) va</span><select data-champ="niv-faite"><option value="x" ${N.faite !== "y" ? "selected" : ""}>parallèle à la rue</option><option value="y" ${N.faite === "y" ? "selected" : ""}>de la rue vers l'arrière</option></select></label>
       <p class="mu petit"><span>Le plafond descend en pente du faîte jusqu'aux murets, au-dessus des murs extérieurs. On le voit en 3D et en visite.</span></p>` : `<p class="mu petit"><span>Par exemple 2 m pour une cave. Les murs, l'escalier et les étages au-dessus suivent.</span></p>`}
@@ -865,12 +866,18 @@ document.addEventListener("click", e => {
     else if (k === "action:piece") outil("piece");
     else if (k === "action:piece-ext") outil("piece", { exterieur: true });
     else if (k === "action:etage") { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); }
+    else if (k === "action:rehausse") {
+      const G = M.niveauDe(P, etat.niv).type === "combles" ? M.niveauDe(P, etat.niv) : P.niveaux.find(n => n.type === "combles");
+      if (!G) { etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); info("Pas encore de grenier : ajoute d'abord un grenier mansardé (dans 🏠 Ma maison s'il existe déjà)."); }
+      else { const change = G.id !== etat.niv; etat.niv = G.id; etat.feuille = "niveaux"; etat.sel = null; rendreChrome(); if (change) { redessiner(); if (etat.vue === "plan") plan.cadrer(); } }
+    }
     else outil("poser", { type: k });
     return;
   }
   if (a === "echelle") { outil("echelle"); return; }
   if (a === "annuler-lecture") { annuler(); etat.lecture = null; etat.feuille = null; rendreChrome(); if (etat.vue === "plan") plan.cadrer(); return; }
   if (a === "suppr-fond") { app.modifier(Q => { delete Q.fonds[etat.niv]; }); return; }
+  if (a === "sans-rehausse") { app.modifier(Q => { delete M.niveauDe(Q, etat.niv).rehausse; }); rendreChrome(); if (v3d && etat.vue !== "plan") v3d.construire(); return; }
   if (a === "aj-niveau") { let n, rempli = false; app.modifier(Q => { n = M.ajouterNiveau(Q, b.dataset.d === "1", b.dataset.t || null, etat.niv); rempli = M.murerNiveau(Q, n.id, etat.mode === "travaux" ? "a_creer" : "existant"); }); etat.niv = n.id; etat.feuille = "niveaux"; rendreChrome(); redessiner(); if (etat.vue === "plan") plan.cadrer(); info(rempli ? (n.type === "combles" ? "Grenier créé avec les murs extérieurs de la maison : règle la hauteur au faîte et les murets." : `${n.nom} créé avec les murs extérieurs de la maison : dessine ensuite les cloisons.`) : `${n.nom} ajouté : choisis son type et sa hauteur.`); return; }
   if (a === "type-niveau") {
     const t = b.dataset.t; let rempli = false;
@@ -999,6 +1006,12 @@ document.addEventListener("change", async e => {
   if (!k) return;
   const num = parseFloat(String(t.value).replace(",", "."));
   if (k === "niv-nom") { app.modifier(Q => { M.niveauDe(Q, etat.niv).nom = t.value.trim() || "Niveau"; }); return; }
+  if (k === "niv-h-ap" || k === "niv-muret-ap") {
+    const champN = k === "niv-h-ap" ? "h" : "muret";
+    if (t.value.trim() && !(num >= 0.3 && num < 10)) { info("Hauteur entre 0,30 m et 10 m."); return; }
+    app.modifier(Q => { const N = M.niveauDe(Q, etat.niv), R = { ...(N.rehausse || {}) }; if (t.value.trim()) R[champN] = num; else delete R[champN]; if (R.h > 0 || R.muret > 0) N.rehausse = R; else delete N.rehausse; });
+    rendreChrome(); if (v3d && etat.vue !== "plan") v3d.construire(); return;
+  }
   if (k === "niv-muret") { if (!(num >= 0.3 && num < 8)) { info("Muret entre 0,30 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).muret = num; }); return; }
   if (k === "niv-faite") { app.modifier(Q => { M.niveauDe(Q, etat.niv).faite = t.value; }); return; }
   if (k === "niv-h") { if (!(num >= 1.5 && num < 8)) { info("Hauteur entre 1,50 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
