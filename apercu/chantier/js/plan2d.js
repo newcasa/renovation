@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612092100";
+import * as M from "./modele.js?v=202612092130";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -151,7 +151,7 @@ export function plan2D(hote, app) {
       });
     });
     /* la longueur de chaque mur, posée à côté de lui (on la touche pour la changer) */
-    const cotesH = cotesMurs.map(el => cote(el.geo.a, el.geo.b, 13 + (el.geo.ep * k) / 2, { id: el.id, mod: app.modifiable(el) }));
+    const cotesH = cotesMurs.map(el => cote(el.geo.a, el.geo.b, 0, { id: el.id, mod: app.modifiable(el), ep: el.geo.ep * k }));
     /* portes et fenêtres : un trou dans le mur + le symbole */
     els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
       const o = M.posOuverture(P, el);
@@ -237,7 +237,10 @@ export function plan2D(hote, app) {
     if (mur) {
       /* cote d'un mur : une étiquette qu'on touche pour changer la longueur */
       const X1 = sx(a[0]), Y1 = sy(a[1]), X2 = sx(b[0]), Y2 = sy(b[1]), dx = X2 - X1, dy = Y2 - Y1, l = Math.hypot(dx, dy) || 1;
-      const cx = (X1 + X2) / 2 + (-dy / l) * decal, cy = (Y1 + Y2) / 2 + (dx / l) * decal, t = `${f2(L)} m`, w = t.length * 6.6 + 10;
+      const t = `${f2(L)} m`, w = t.length * 6.6 + 10, nx = -dy / l, ny = dx / l;
+      /* l'étiquette (horizontale) est posée à côté du mur, sans le recouvrir : on peut toujours toucher le mur */
+      const dc = (mur.ep || 0) / 2 + 5 + Math.abs(nx) * w / 2 + Math.abs(ny) * 9;
+      const cx = (X1 + X2) / 2 + nx * dc, cy = (Y1 + Y2) / 2 + ny * dc;
       const on = editionCote && editionCote.id === mur.id;
       return `<g class="cote cote-mur${mur.mod ? " modif" : ""}" data-cote="${mur.id}"><rect x="${(cx - w / 2).toFixed(1)}" y="${(cy - 9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="${on ? "#EC8224" : "#fff"}" stroke="${mur.mod ? "#022250" : "#B8C2CF"}" stroke-width="${mur.mod ? 1.2 : 0.8}"/><text x="${cx.toFixed(1)}" y="${(cy + 0.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="800" fill="${on ? "#fff" : "#022250"}">${t}</text></g>`;
     }
