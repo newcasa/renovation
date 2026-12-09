@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612100930";
-import { plan2D } from "./plan2d.js?v=202612100930";
-import { vue3D } from "./vue3d.js?v=202612100930";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100930";
-import { lireMaisons } from "../../js/stockage.js?v=202612100930";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100930";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100930";
+import * as M from "./modele.js?v=202612100945";
+import { plan2D } from "./plan2d.js?v=202612100945";
+import { vue3D } from "./vue3d.js?v=202612100945";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100945";
+import { lireMaisons } from "../../js/stockage.js?v=202612100945";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100945";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100945";
 
-const V = "202612100930";
+const V = "202612100945";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -282,7 +282,7 @@ function fermerEditeur() {
 /* curseur de transparence du plan de fond, posé sur le plan */
 function rendreOpacite() {
   const d = $("#ed-op"); if (!d) return;
-  if (!etat.P || etat.vue !== "plan") { d.innerHTML = ""; return; }
+  if (!etat.P || etat.vue !== "plan") { d.innerHTML = ""; d.dataset.k = ""; return; }
   const F = etat.P.fonds[etat.niv];
   const aim = `<button class="aimant ${etat.aimant ? "on" : ""}" data-action="aimant" aria-pressed="${etat.aimant}" title="Aimant">🧲<small>${etat.aimant ? "Aimant" : "Libre"}</small></button>`;
   const cle_ = (F ? "f" : "") + etat.aimant;
@@ -321,6 +321,7 @@ async function changerVue(v, anime = false) {
   etat.vue = v;
   $("#hote-plan").hidden = v !== "plan";
   $("#c3d").hidden = v === "plan";
+  rendreOpacite(); // bouton Aimant (et transparence du fond) : seulement sur le plan
   if (v === "plan") { plan.dessiner(); rendreChrome(); return; }
   rendreChrome();
   if (!three) {
