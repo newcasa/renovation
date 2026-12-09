@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612091700";
+import * as M from "./modele.js?v=202612091800";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -15,7 +15,7 @@ export function plan2D(hote, app) {
   svg.setAttribute("class", "plan2d");
   hote.appendChild(svg);
   const vue = { k: 40, ox: 40, oy: 400 };
-  let outil = { nom: "choisir" }, trace = null, geste = null, mesureEchelle = null;
+  let outil = { nom: "choisir" }, trace = null, geste = null, mesureEchelle = null, editionCote = null;
   const ptrs = new Map();
 
   const S = () => app.etat;
@@ -131,7 +131,9 @@ export function plan2D(hote, app) {
       h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="${sx(b[0])}" cy="${sy(b[1])}" r="3.5" fill="${c}"/>`);
     });
     /* murs */
+    const cotesMurs = [];
     els.filter(e => e.type === "mur").forEach(el => {
+      if (k >= 18 && M.dist(el.geo.a, el.geo.b) >= 0.3 && !(filtre && terne(el))) cotesMurs.push(el);
       const { a, b, ep } = el.geo, L = M.dist(a, b);
       if (L < 0.01) return;
       const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = (-uy * ep) / 2, ny = (ux * ep) / 2;
@@ -148,6 +150,8 @@ export function plan2D(hote, app) {
         h.push(`<polygon points="${[q(z.t0, e1), q(z.t1, e1), q(z.t1, e2), q(z.t0, e2)].map(pt).join(" ")}" fill="${M.statut(Fc.statut).c}"/>`);
       });
     });
+    /* la longueur de chaque mur, posée à côté de lui (on la touche pour la changer) */
+    const cotesH = cotesMurs.map(el => cote(el.geo.a, el.geo.b, 13 + (el.geo.ep * k) / 2, { id: el.id, mod: app.modifiable(el) }));
     /* portes et fenêtres : un trou dans le mur + le symbole */
     els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
       const o = M.posOuverture(P, el);
@@ -202,7 +206,7 @@ export function plan2D(hote, app) {
       } else if (s.geo.a) {
         h.push(`<path d="M${pt(s.geo.a)}L${pt(s.geo.b)}" stroke="${o}" stroke-width="${Math.max(4, (s.geo.ep || s.geo.larg || 0.1) * k + 4)}" stroke-opacity=".35" stroke-linecap="round"/>`);
         [s.geo.a, s.geo.b].forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
-        h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
+        if (s.type !== "mur" || k < 18) h.push(cote(s.geo.a, s.geo.b, 18 + (s.geo.ep || 0) * k / 2));
       } else if (s.geo.pts) {
         h.push(`<polygon points="${s.geo.pts.map(pt).join(" ")}" fill="${o}" fill-opacity=".12" stroke="${o}" stroke-width="3"/>`);
         s.geo.pts.forEach(q => mod && h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="9" fill="#fff" stroke="${o}" stroke-width="3"/>`));
@@ -216,9 +220,10 @@ export function plan2D(hote, app) {
       const L = [...trace.pts, ...(trace.apercu ? [trace.apercu] : [])], c = outil.nom === "echelle" ? "#7B2FBF" : outil.statut && outil.statut !== "existant" ? M.statut(outil.statut).c : "#022250";
       if (L.length) h.push(`<polyline points="${L.map(pt).join(" ")}" fill="none" stroke="${c}" stroke-width="${outil.nom === "mur" ? Math.max(3, 0.1 * k) : 3}" stroke-dasharray="${outil.nom === "mur" ? "" : "8 5"}" stroke-linecap="round" opacity=".8"/>`);
       L.forEach((q, i) => h.push(`<circle cx="${sx(q[0])}" cy="${sy(q[1])}" r="${i === L.length - 1 && trace.apercu ? 8 : 6}" fill="#fff" stroke="${c}" stroke-width="3"/>`));
-      for (let i = 1; i < L.length; i++) h.push(cote(L[i - 1], L[i], 20));
+      for (let i = outil.nom === "mur" ? Math.max(1, trace.pts.length) : 1; i < L.length; i++) h.push(cote(L[i - 1], L[i], 20));
       if (trace.apercu) { const X = sx(trace.apercu[0]), Y = sy(trace.apercu[1]); h.push(`<path d="M${X - 30} ${Y}H${X + 30}M${X} ${Y - 30}V${Y + 30}" stroke="${c}" stroke-width="1" opacity=".6"/>`); }
     }
+    h.push(...cotesH);
     if (mesureEchelle) h.push(`<path d="M${pt(mesureEchelle[0])}L${pt(mesureEchelle[1])}" stroke="#7B2FBF" stroke-width="3"/>`);
     /* échelle graphique */
     const m1 = k >= 30 ? 1 : k >= 8 ? 5 : 10;
@@ -226,9 +231,16 @@ export function plan2D(hote, app) {
     svg.innerHTML = h.join("");
   }
   /* une cote (longueur) écrite le long d'un segment */
-  function cote(a, b, decal = 18) {
+  function cote(a, b, decal = 18, mur = null) {
     const L = M.dist(a, b);
     if (L < 0.05) return "";
+    if (mur) {
+      /* cote d'un mur : une étiquette qu'on touche pour changer la longueur */
+      const X1 = sx(a[0]), Y1 = sy(a[1]), X2 = sx(b[0]), Y2 = sy(b[1]), dx = X2 - X1, dy = Y2 - Y1, l = Math.hypot(dx, dy) || 1;
+      const cx = (X1 + X2) / 2 + (-dy / l) * decal, cy = (Y1 + Y2) / 2 + (dx / l) * decal, t = `${f2(L)} m`, w = t.length * 6.6 + 10;
+      const on = editionCote && editionCote.id === mur.id;
+      return `<g class="cote cote-mur${mur.mod ? " modif" : ""}" data-cote="${mur.id}"><rect x="${(cx - w / 2).toFixed(1)}" y="${(cy - 9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="${on ? "#EC8224" : "#fff"}" stroke="${mur.mod ? "#022250" : "#B8C2CF"}" stroke-width="${mur.mod ? 1.2 : 0.8}"/><text x="${cx.toFixed(1)}" y="${(cy + 0.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="800" fill="${on ? "#fff" : "#022250"}">${t}</text></g>`;
+    }
     const X1 = sx(a[0]), Y1 = sy(a[1]), X2 = sx(b[0]), Y2 = sy(b[1]), dx = X2 - X1, dy = Y2 - Y1, l = Math.hypot(dx, dy) || 1;
     let nx = -dy / l, ny = dx / l;
     const cx = (X1 + X2) / 2 + nx * decal, cy = (Y1 + Y2) / 2 + ny * decal;
@@ -284,7 +296,7 @@ export function plan2D(hote, app) {
     if (outil.nom === "mur") {
       const prec = trace.pts[trace.pts.length - 1];
       trace.pts.push(p);
-      if (prec && M.dist(prec, p) > 0.05) app.modifier(P => P.elements.push(M.creer("mur", niv, { a: prec, b: p, ep: outil.ep || 0.1 }, outil.statut || "existant")));
+      if (prec && M.dist(prec, p) > 0.05) app.modifier(P => { const w = M.creer("mur", niv, { a: prec, b: p, ep: outil.ep || 0.1 }, outil.statut || "existant"); P.elements.push(w); trace.murs = trace.murs || []; trace.murs[trace.pts.length - 2] = w.id; });
       else dessiner();
       app.infoTrace(trace.pts.length);
     } else if (outil.nom === "piece") {
@@ -300,6 +312,85 @@ export function plan2D(hote, app) {
         else { mesureEchelle = [a, b]; trace = null; dessiner(); app.demanderCote(M.dist(a, b)); }
       } else { dessiner(); app.infoTrace(trace.pts.length); }
     }
+  }
+
+  /* ---------- changer la longueur d'un mur en touchant sa cote (un champ s'ouvre sur place) ---------- */
+  function coteSous(cx, cy) {
+    const g = document.elementsFromPoint(cx, cy).map(x => x.closest && x.closest(".cote-mur.modif")).find(Boolean);
+    return g ? g.dataset.cote : null;
+  }
+  function editerCote(id) {
+    const P = S().P, el = M.parId(P, id);
+    if (!el || !app.modifiable(el)) return;
+    fermerCote();
+    editionCote = { id };
+    dessiner();
+    const g = svg.querySelector(`[data-cote="${id}"] rect`);
+    if (!g) return;
+    const r = g.getBoundingClientRect(), rh = hote.getBoundingClientRect();
+    const inp = document.createElement("input");
+    inp.className = "cote-in"; inp.inputMode = "decimal"; inp.enterKeyHint = "done";
+    inp.value = f2(M.longueur(el)); inp.setAttribute("aria-label", "Longueur du mur en mètres");
+    inp.style.left = `${Math.max(4, Math.min(rh.width - 96, r.left - rh.left + r.width / 2 - 46))}px`;
+    inp.style.top = `${Math.max(4, r.top - rh.top + r.height / 2 - 17)}px`;
+    hote.appendChild(inp);
+    editionCote.inp = inp;
+    let fait = false;
+    const valider = () => {
+      if (fait) return; fait = true;
+      const v = parseFloat(String(inp.value).replace(",", "."));
+      fermerCote();
+      if (v > 0.05 && v < 100 && Math.abs(v - M.longueur(el)) > 0.004) changerLongueurMur(id, v);
+      else dessiner();
+    };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); valider(); } if (e.key === "Escape") { fait = true; fermerCote(); dessiner(); } });
+    inp.addEventListener("blur", valider);
+    inp.focus(); inp.select();
+  }
+  function fermerCote() {
+    if (editionCote && editionCote.inp) editionCote.inp.remove();
+    editionCote = null;
+  }
+  /* la nouvelle longueur : le début du mur reste en place, le bout bouge.
+     Pendant le tracé, les points suivants suivent (la suite des cloisons se décale) ; sinon, le mur voisin suit le coin. */
+  function changerLongueurMur(id, v) {
+    app.modifier(P => {
+      const el = M.parId(P, id);
+      if (!el) return;
+      const { a, b } = el.geo, l0 = M.dist(a, b) || 1, q = [M.r2(a[0] + ((b[0] - a[0]) * v) / l0), M.r2(a[1] + ((b[1] - a[1]) * v) / l0)];
+      const s = trace && trace.murs ? trace.murs.indexOf(id) : -1;
+      if (s >= 0 && trace.pts[s + 1] && M.dist(trace.pts[s + 1], b) < 0.01) {
+        const d = [q[0] - b[0], q[1] - b[1]], dec = p => [M.r2(p[0] + d[0]), M.r2(p[1] + d[1])];
+        for (let i = s + 1; i < trace.pts.length; i++) trace.pts[i] = dec(trace.pts[i]);
+        el.geo.b = q;
+        trace.murs.slice(s + 1).forEach(wid => { const w = M.parId(P, wid); if (w) { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); } });
+      } else {
+        /* cloisons en chaîne ouverte après ce mur : toute la suite se décale (elle garde ses longueurs) ; sinon le voisin suit le coin */
+        const chaine = chaineApres(P, el);
+        if (chaine) {
+          const d = [q[0] - b[0], q[1] - b[1]], dec = p => [M.r2(p[0] + d[0]), M.r2(p[1] + d[1])];
+          chaine.forEach(w => { w.geo.a = dec(w.geo.a); w.geo.b = dec(w.geo.b); });
+          el.geo.b = q;
+        } else M.deplacerBout(P, el, "b", q);
+      }
+    });
+  }
+
+  /* les murs qui suivent un mur bout à bout, sans embranchement et sans revenir au départ (sinon null) */
+  function chaineApres(P, el) {
+    const murs = M.duNiveau(P, el.niveau).filter(w => w.type === "mur" && w.id !== el.id), pres = (u, v) => M.dist(u, v) < 0.03;
+    const out = [];
+    let bout = el.geo.b;
+    for (let n = 0; n < 200; n++) {
+      const suiv = murs.filter(w => !out.includes(w) && (pres(w.geo.a, bout) || pres(w.geo.b, bout)));
+      if (!suiv.length) return out.length ? out : null;
+      if (suiv.length > 1) return null;
+      const w = suiv[0];
+      out.push(w);
+      bout = pres(w.geo.a, bout) ? w.geo.b : w.geo.a;
+      if (pres(bout, el.geo.a)) return null; /* pièce fermée */
+    }
+    return null;
   }
 
   /* ---------- gestes ---------- */
@@ -318,6 +409,8 @@ export function plan2D(hote, app) {
     if (ptrs.size > 2) return;
     const p = versPlan(e.clientX, e.clientY);
     geste = { type: "?", x0: e.clientX, y0: e.clientY, p0: p, bouge: false };
+    const ct = coteSous(e.clientX, e.clientY);
+    if (ct) { geste.type = "cote"; geste.id = ct; return; }
     if (trace) {
       const depuis = trace.pts[trace.pts.length - 1];
       const a = aimanter(p, { depuis });
@@ -360,6 +453,8 @@ export function plan2D(hote, app) {
       if (!trace.pts.length && geste.bouge) { trace.apercu = aimanter(p, { depuis: geste.debut }).p; trace.tmp = geste.debut; }
       dessinerAvecDebut();
       app.infoLongueur(depuis ? M.dist(depuis, trace.apercu) : null);
+    } else if (geste.type === "cote" && geste.bouge) {
+      geste.type = "pan"; geste.ox0 = vue.ox; geste.oy0 = vue.oy;
     } else if (geste.type === "pan" && geste.bouge) {
       vue.ox = geste.ox0 + (e.clientX - geste.x0); vue.oy = geste.oy0 + (e.clientY - geste.y0);
       dessiner();
@@ -392,6 +487,7 @@ export function plan2D(hote, app) {
       app.infoLongueur(null);
       return;
     }
+    if (g.type === "cote") { if (!g.bouge) editerCote(g.id); return; }
     if (g.type === "bouger") { if (g.bouge) app.enregistrer(); return; }
     if (g.bouge) return;
     /* un simple toucher */
@@ -478,6 +574,7 @@ export function plan2D(hote, app) {
       if (!trace || !trace.pts.length) return null;
       const avecMur = outil.nom === "mur" && trace.pts.length >= 2;
       trace.pts.pop(); trace.apercu = null;
+      if (trace.murs) trace.murs.length = Math.max(0, trace.pts.length - 1);
       dessiner();
       return avecMur ? "modele" : "fait";
     },

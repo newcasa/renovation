@@ -233,3 +233,7 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .aimant:not(.on) { opacity: .75; }
 .aimant.on { background: #0B2A55; color: #fff; border-color: #0B2A55; }
 .plan2d .nom-palier { font: 800 10.5px Manrope, sans-serif; fill: #6B5A3E; paint-order: stroke; stroke: rgba(255, 255, 255, .9); stroke-width: 3px; pointer-events: none; }
+
+/* cotes des murs : on touche pour changer la longueur, le champ s'ouvre sur place */
+.plan2d .cote-mur.modif { cursor: pointer; }
+.cote-in { position: absolute; z-index: 5; width: 92px; height: 34px; box-sizing: border-box; border: 2px solid #EC8224; border-radius: 10px; background: #fff; font: 800 16px Manrope, sans-serif; color: #022250; text-align: center; box-shadow: var(--ombre); }
