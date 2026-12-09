@@ -497,12 +497,10 @@ export function opAvantApres(P, v) {
   });
   return m;
 }
-/* la maison montrée en 3D selon le curseur : ce qui est invisible est retiré ; une ouverture remplacée cède sa place au milieu */
+/* la maison montrée selon le curseur : seul ce qui est devenu invisible est retiré (le reste se fond en transparence) */
 export function vueAvantApres(P, v) {
-  const op = opAvantApres(P, v), r = remplacees(P), apres = v == null || v >= 0.5;
-  const els = P.elements.filter(e => (op.get(e.id) ?? 1) > 0.02 && !(apres ? r.has(e.id) : e.remplace));
-  /* côté « Avant », la maison telle qu'elle est : sans les couleurs des travaux */
-  return { ...P, elements: apres ? els : els.map(e => e.travaux ? e : { ...e, statut: "existant", faces: {} }) };
+  const op = opAvantApres(P, v);
+  return op.size ? { ...P, elements: P.elements.filter(e => (op.get(e.id) ?? 1) > 0.02) } : P;
 }
 export const modeDe = P => P.mode || (P.elements.some(e => e.statut !== "existant" || Object.values(e.faces || {}).some(F => F && F.statut && F.statut !== "existant")) ? "travaux" : "maison");
 export function dupliquer(P, id) {

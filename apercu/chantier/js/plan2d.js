@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612101130";
+import * as M from "./modele.js?v=202612101200";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -103,7 +103,7 @@ export function plan2D(hote, app) {
   /* ---------- dessin ---------- */
   function dessiner() {
     if (!S().P || !svg.isConnected) return;
-    const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : (S().avantApres ?? 0.5) < 0.5 ? M.vueAvantApres(S().P, S().avantApres) : S().P;
+    const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : S().P;
     const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
     const h = [];
     h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern><pattern id="carreaux" width="${Math.max(4, 0.3 * k)}" height="${Math.max(4, 0.3 * k)}" patternUnits="userSpaceOnUse" x="${vue.ox}" y="${vue.oy}"><rect width="100%" height="100%" fill="#EEEBE4"/><path d="M0 0H${Math.max(4, 0.3 * k)}M0 0V${Math.max(4, 0.3 * k)}" stroke="#B9B2A4" stroke-width="1"/></pattern></defs>`);
@@ -123,7 +123,7 @@ export function plan2D(hote, app) {
       const o = opEl.has(el.id) ? opEl.get(el.id) : 1;
       if (o <= 0.02 && el.id !== sel) return;
       const n = h.length; f(el);
-      if (o < 1 && h.length > n) { h.splice(n, 0, `<g opacity="${Math.max(o, 0.15)}">`); h.push(`</g>`); }
+      if (o < 1 && h.length > n) { h.splice(n, 0, `<g opacity="${el.id === sel ? Math.max(o, 0.3) : o}">`); h.push(`</g>`); }
     });
     const terne = el => filtre && !M.concerne(el, filtre);
     /* pièces */
