@@ -240,3 +240,10 @@ table.liste small { display: block; color: var(--mu); font-size: 12.5px; }
 .cote-in { position: absolute; z-index: 5; width: 92px; height: 34px; box-sizing: border-box; border: 2px solid #EC8224; border-radius: 10px; background: #fff; font: 800 16px Manrope, sans-serif; color: #022250; text-align: center; box-shadow: var(--ombre); }
 .cote-in.haut { border-color: #7B2FBF; }
 .puce .h-niv { font-size: 11px; font-weight: 700; opacity: .8; margin-left: 2px; }
+/* Travaux : une ouverture qui en remplace une autre, et la note sous le titre */
+.note-el { pointer-events: auto; margin-top: 6px; max-width: min(calc(100% - 96px), 320px); background: rgba(255, 255, 255, .97); border: 1px solid var(--bord); border-left: 4px solid var(--c); border-radius: 12px; padding: 6px 10px; box-shadow: 0 2px 8px rgba(2, 34, 80, .12); font-size: 13.5px; }
+.note-el small { display: block; color: var(--c); font-weight: 800; }
+.note-el p { margin: 2px 0 0; color: #022250; font-weight: 600; white-space: pre-wrap; }
+.choix-remp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.choix-remp button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--bord); background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 13.5px; font-weight: 700; color: #022250; text-align: left; }
+.choix-remp button span { font-size: 17px; }

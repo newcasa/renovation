@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612100945";
+import * as M from "./modele.js?v=202612101030";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -69,7 +69,7 @@ export function plan2D(hote, app) {
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
-      const d = touche(el, p, tol), pr = el.verrou && M.TYPES[el.type].forme !== "piece" ? 1.5 : prio[M.TYPES[el.type].forme] || 0; // verrouillé : passe après tout le reste, sauf la pièce dessous
+      const d = touche(el, p, tol), pr = el.remplace ? 4.5 : el.verrou && M.TYPES[el.type].forme !== "piece" ? 1.5 : prio[M.TYPES[el.type].forme] || 0; // verrouillé : passe après tout le reste, sauf la pièce dessous
       if (d != null && (!best || pr > best.prio || (pr === best.prio && d < best.d))) best = { el, d, prio: pr };
     });
     return best ? { el: best.el } : null;
@@ -175,12 +175,14 @@ export function plan2D(hote, app) {
     /* la longueur de chaque mur, posée à côté de lui (on la touche pour la changer) */
     const cotesH = cotesMurs.map(el => cote(el.geo.a, el.geo.b, 0, { id: el.id, mod: app.modifiable(el), ep: el.geo.ep * k }));
     /* portes et fenêtres : un trou dans le mur + le symbole */
-    els.filter(e => M.TYPES[e.type].forme === "ouverture").forEach(el => {
+    /* une ouverture qui en remplace une autre se dessine par-dessus, en couleur transparente */
+    els.filter(e => M.TYPES[e.type].forme === "ouverture").sort((a, b) => !!a.remplace - !!b.remplace).forEach(el => {
       const o = M.posOuverture(P, el);
       if (!o) return;
-      const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el);
+      const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el), rp = !!el.remplace && !t;
       const c = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
-      h.push(`<polygon points="${[[o.a[0] + nx, o.a[1] + ny], [o.b[0] + nx, o.b[1] + ny], [o.b[0] - nx, o.b[1] - ny], [o.a[0] - nx, o.a[1] - ny]].map(pt).join(" ")}" fill="#fff" stroke="${c}" stroke-width="1"/>`);
+      if (rp) h.push(`<g opacity=".8">`);
+      h.push(`<polygon points="${[[o.a[0] + nx, o.a[1] + ny], [o.b[0] + nx, o.b[1] + ny], [o.b[0] - nx, o.b[1] - ny], [o.a[0] - nx, o.a[1] - ny]].map(pt).join(" ")}" fill="${rp ? c : "#fff"}" fill-opacity="${rp ? 0.3 : 1}" stroke="${c}" stroke-width="${rp ? 2 : 1}"/>`);
       if (el.type === "baie") {
         /* ouverture sans porte : le mur s'arrête, deux traits aux bords */
         h.push(`<path d="M${pt([o.a[0] + nx, o.a[1] + ny])}L${pt([o.a[0] - nx, o.a[1] - ny])}M${pt([o.b[0] + nx, o.b[1] + ny])}L${pt([o.b[0] - nx, o.b[1] - ny])}" stroke="${c}" stroke-width="2"/>`);
@@ -195,6 +197,7 @@ export function plan2D(hote, app) {
         h.push(`<path d="M${pt([o.a[0] - o.uy * d, o.a[1] + o.ux * d])}L${pt([o.b[0] - o.uy * d, o.b[1] + o.ux * d])}M${pt([o.a[0] + o.uy * d, o.a[1] - o.ux * d])}L${pt([o.b[0] + o.uy * d, o.b[1] - o.ux * d])}" stroke="${c}" stroke-width="2"/>`);
         if (el.type === "porte_garage") h.push(`<path d="M${pt(o.a)}L${pt(o.b)}" stroke="${c}" stroke-width="1" stroke-dasharray="4 3"/>`);
       }
+      if (rp) h.push(`</g>`);
     });
     /* noms des pièces et m² */
     els.filter(e => e.type === "piece" && e.geo.pts && e.geo.pts.length >= 3).forEach(el => {

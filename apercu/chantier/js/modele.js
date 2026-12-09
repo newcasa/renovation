@@ -466,6 +466,24 @@ export function vueMaison(P) {
   Q.elements.forEach(e => { e.statut = "existant"; e.faces = {}; });
   return Q;
 }
+/* remplacer une ouverture (fenêtre → porte…) : la nouvelle se pose au même endroit, à faire en travaux, et garde le lien */
+export function remplacerOuverture(P, ancien, type) {
+  const T = TYPES[type], mur = parId(P, ancien.geo.mur);
+  if (!T || T.forme !== "ouverture" || !mur) return null;
+  const L = longueur(mur), l = Math.min(T.l, L);
+  const el = creer(type, ancien.niveau, { mur: mur.id, t: r2(Math.max(l / 2, Math.min(L - l / 2, ancien.geo.t))), l }, "a_remplacer");
+  el.travaux = true; el.remplace = ancien.id;
+  P.elements.push(el);
+  return el;
+}
+/* l'ouverture d'avant, quand une autre la remplace */
+export const remplacees = P => new Set(P.elements.filter(e => e.remplace).map(e => e.remplace));
+/* la maison après travaux, en 3D : les ouvertures remplacées disparaissent */
+export function sansRemplacees(P) {
+  const r = remplacees(P);
+  if (!r.size) return P;
+  return { ...P, elements: P.elements.filter(e => !r.has(e.id)) };
+}
 export const modeDe = P => P.mode || (P.elements.some(e => e.statut !== "existant" || Object.values(e.faces || {}).some(F => F && F.statut && F.statut !== "existant")) ? "travaux" : "maison");
 export function dupliquer(P, id) {
   const el = parId(P, id);
@@ -552,7 +570,8 @@ export function listeTravaux(P, { tout = false } = {}) {
     } else if (faitQqch(el.statut) || tout) {
       const c = centreDe(P, el);
       const detail = T.forme === "ouverture" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.h * 100)} cm` : T.forme === "velux" ? `${Math.round(el.geo.l * 100)} × ${Math.round(el.geo.p * 100)} cm` : T.forme === "escalier" ? detailEscalier(P, el) : "";
-      L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
+      const av = el.remplace && parId(P, el.remplace);
+      L.push({ ...base, metier: T.metier || "gros_oeuvre", libelle: av ? `${nomType(el)} à la place de : ${nomType(av).toLowerCase()}` : nomType(el), statut: el.statut, quantite: T.forme === "point" ? +el.quantite || 1 : 1, unite: "pièce", detail, piece: piece(el, c) });
     }
   });
   const ordreM = METIERS.map(m => m.id);

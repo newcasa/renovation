@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612100945";
-import { plan2D } from "./plan2d.js?v=202612100945";
-import { vue3D } from "./vue3d.js?v=202612100945";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612100945";
-import { lireMaisons } from "../../js/stockage.js?v=202612100945";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612100945";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612100945";
+import * as M from "./modele.js?v=202612101030";
+import { plan2D } from "./plan2d.js?v=202612101030";
+import { vue3D } from "./vue3d.js?v=202612101030";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612101030";
+import { lireMaisons } from "../../js/stockage.js?v=202612101030";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612101030";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612101030";
 
-const V = "202612100945";
+const V = "202612101030";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -430,7 +430,9 @@ function titreEl(el) {
   const T = M.TYPES[el.type], f = T.forme;
   const mesure = f === "mur" ? `${nb(M.longueur(el))} m` : f === "piece" ? `${nb(M.aire(el.geo.pts))} m²` : f === "escalier" ? `${nb(M.longueurLigne(M.ligneEscalier(el)))} m` : f === "ouverture" ? `${Math.round(el.geo.l * 100)} cm` : "";
   const st = etat.mode === "travaux" && el.statut !== "existant" ? M.statut(el.statut) : null;
-  return `<div class="titre-el"><span>${T.ico}</span><b>${esc(f === "piece" ? el.nom : M.nomType(el))}</b>${mesure ? `<small>${mesure}</small>` : ""}${st ? `<i style="--c:${st.c}">${st.ico}</i>` : ""}<button data-action="fermer" aria-label="Fermer">✕</button></div>`;
+  const av = el.remplace && M.parId(etat.P, el.remplace);
+  const sous = etat.mode === "travaux" && (av || el.note) ? `<div class="note-el" style="--c:${st ? st.c : "#022250"}">${av ? `<small>⇄ <span>À la place de :</span> ${esc(M.nomType(av).toLowerCase())}</small>` : ""}${el.note ? `<p>📝 ${esc(el.note)}</p>` : ""}</div>` : "";
+  return `<div class="titre-el"><span>${T.ico}</span><b>${esc(f === "piece" ? el.nom : M.nomType(el))}</b>${mesure ? `<small>${mesure}</small>` : ""}${st ? `<i style="--c:${st.c}">${st.ico}</i>` : ""}<button data-action="fermer" aria-label="Fermer">✕</button></div>${sous}`;
 }
 function barreCote(el) {
   const T = M.TYPES[el.type], f = T.forme, tr = etat.mode === "travaux", mod = app.modifiable(el), P = etat.P;
@@ -446,6 +448,7 @@ function barreCote(el) {
     else if (f !== "piece") h += B("pivoter", "⟲", "90°", 'data-a="90"');
     h += B("dupliquer", "⧉", "Copier") + B("supprimer", "🗑️", "Suppr.", "", "rouge");
   }
+  if (tr && f === "ouverture" && !el.travaux) h += B("mini", "🔁", "Remplacer", 'data-m="remplacer"', etat.mini === "remplacer" ? "on" : "");
   if (tr) h += B("mini", "📝", "Note", 'data-m="note"', (etat.mini === "note" ? "on " : "") + (el.note ? "a" : ""));
   h += `<label class="${(el.photos || []).length ? "a" : ""}"><span>📷</span><small>Photo${(el.photos || []).length ? ` (${el.photos.length})` : ""}</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label>`;
   h += B("detail", "⋯", "Plus");
@@ -457,6 +460,7 @@ function miniCarte(el, k) {
   let c = "", t = "";
   if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce">`; }
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
+  else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
   else if (k === "mesures") {
     t = "Mesures";
@@ -786,6 +790,16 @@ document.addEventListener("click", e => {
   if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
   if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
   if (a === "mini") { etat.mini = etat.mini === b.dataset.m ? null : b.dataset.m; rendrePanneau(); if (etat.mini) setTimeout(() => { const i = $("#ed-panneau input, #ed-panneau textarea"); if (i && etat.mini !== "mesures") i.focus(); }, 50); return; }
+  if (a === "remplacer") {
+    let nv = null;
+    app.modifier(Q => { nv = M.remplacerOuverture(Q, M.parId(Q, el.id), b.dataset.t); });
+    if (!nv) return;
+    etat.sel = nv.id; etat.mini = "note";
+    info(`${M.TYPES[nv.type].nom} à la place : écris la note pour l'artisan.`);
+    rendreChrome(); redessiner();
+    setTimeout(() => { const i = $("#ed-panneau textarea"); if (i) i.focus(); }, 50);
+    return;
+  }
   if (a === "mini-x") { etat.mini = null; rendrePanneau(); return; }
   if (a === "detail") { etat.detail = true; etat.mini = null; rendrePanneau(); return; }
   if (a === "fermer") { etat.feuille = null; etat.sel = null; redessiner(); rendreChrome(); return; }

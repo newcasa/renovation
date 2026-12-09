@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612100945";
+import * as M from "./modele.js?v=202612101030";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -165,7 +165,7 @@ export function vue3D(T, canvas, app) {
   /* ---------- construire la scène à partir du projet ---------- */
   function construire() {
     vider();
-    const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : app.etat.P;
+    const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : M.sansRemplacees(app.etat.P);
     Pvue = P;
     facades.clear();
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
