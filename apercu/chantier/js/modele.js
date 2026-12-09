@@ -126,41 +126,108 @@ export function altitude(P, id) {
   else for (let k = i; k < i0; k++) z -= L[k].h + 0.2;
   return z;
 }
-export function ajouterNiveau(P, dessous = false, type = null) {
-  const L = niveauxTries(P), e = dessous ? L[0].e - 1 : L[L.length - 1].e + 1;
+export function ajouterNiveau(P, dessous = false, type = null, refId = null) {
+  const L = niveauxTries(P), ref = L.find(n => n.id === refId);
+  let e;
+  if (dessous) e = L[0].e - 1;
+  else if (type === "combles" || !ref) e = L[L.length - 1].e + 1;
+  /* un étage se glisse juste au-dessus du niveau choisi (sous le grenier si c'est le grenier) : ceux du dessus montent d'un cran */
+  else e = typeNiveau(ref) === "combles" ? ref.e : ref.e + 1;
+  if (!dessous) P.niveaux.forEach(n => { if (n.e >= e) n.e += 1; });
+  P.niveaux.forEach(n => { if (n.e > 0 && /^[ÉE]tage \d+$/.test(n.nom)) n.nom = `Étage ${n.e}`; });
   const n = { id: "n" + nouvelId(), e, nom: e < 0 ? (e === -1 ? "Sous-sol" : `Sous-sol ${-e}`) : `Étage ${e}`, h: 2.5 };
   if (type === "combles") Object.assign(n, { type, nom: "Grenier", muret: 1, faite: "x" });
   P.niveaux.push(n);
   return n;
 }
-/* le tour extérieur des murs d'un niveau (axes des murs, sens inverse des aiguilles) ; null si les murs ne font pas un tour fermé */
+/* les murs d'un niveau remis « propres » pour en suivre le tour : coins rapprochés recollés, murs trop courts ou trop longs
+   prolongés jusqu'au mur voisin, et murs coupés là où un autre mur les touche ou les croise */
+function mursRecolles(murs) {
+  const S = murs.map(w => ({ a: [...w.geo.a], b: [...w.geo.b], ep: w.geo.ep || 0.1, w }));
+  const inter = (p, q, r, t) => { const d1 = [q[0] - p[0], q[1] - p[1]], d2 = [t[0] - r[0], t[1] - r[1]], den = d1[0] * d2[1] - d1[1] * d2[0]; if (Math.abs(den) < 1e-9) return null; const u = ((r[0] - p[0]) * d2[1] - (r[1] - p[1]) * d2[0]) / den, v = ((r[0] - p[0]) * d1[1] - (r[1] - p[1]) * d1[0]) / den; return { x: [p[0] + d1[0] * u, p[1] + d1[1] * u], u, v }; };
+  const sin = (s1, s2) => { const L1 = dist(s1.a, s1.b), L2 = dist(s2.a, s2.b); return Math.abs(((s1.b[0] - s1.a[0]) * (s2.b[1] - s2.a[1]) - (s1.b[1] - s1.a[1]) * (s2.b[0] - s2.a[0])) / (L1 * L2 || 1)); };
+  /* 1. un bout de mur qui s'arrête près d'un autre mur (trop court ou qui dépasse) est amené pile dessus */
+  for (let pas = 0; pas < 2; pas++) S.forEach((s1, i) => ["a", "b"].forEach(k => {
+    const P0 = s1[k], autre = k === "a" ? s1.b : s1.a; let best = null;
+    S.forEach((s2, j) => {
+      if (i === j || sin(s1, s2) < 0.34) return;
+      const I = inter(autre, P0, s2.a, s2.b); if (!I) return;
+      const L2 = dist(s2.a, s2.b), marge = Math.min(0.35, Math.max(0.12, (s2.ep + s1.ep) / 2 + 0.05)) / (L2 || 1);
+      const d = dist(P0, I.x);
+      if (d > Math.min(0.35, Math.max(0.12, (s2.ep + s1.ep) / 2 + 0.05)) || I.v < -marge || I.v > 1 + marge || I.u < 0.3) return;
+      if (!best || d < best.d) best = { d, I, s2 };
+    });
+    if (best && best.d > 1e-4) {
+      s1[k] = best.I.x;
+      if (best.I.v < 0) best.s2.a = [...best.I.x]; else if (best.I.v > 1) best.s2.b = [...best.I.x];
+    }
+  }));
+  /* 2. chaque mur est coupé là où un autre mur le touche ou le croise */
+  const morceaux = [];
+  S.forEach((s1, i) => {
+    const ts = [0, 1];
+    S.forEach((s2, j) => {
+      if (i === j) return;
+      const I = inter(s1.a, s1.b, s2.a, s2.b);
+      if (I && I.u > 1e-6 && I.u < 1 - 1e-6 && I.v > -1e-3 && I.v < 1 + 1e-3) ts.push(I.u);
+      if (!I) [s2.a, s2.b].forEach(q => { const pr = projeter(q, s1.a, s1.b); const t = pr.t / pr.L; if (pr.d < 0.02 && t > 1e-6 && t < 1 - 1e-6) ts.push(t); });
+    });
+    ts.sort((x, y) => x - y);
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1] - ts[k] < 1e-6) continue;
+      const pt = t => [s1.a[0] + (s1.b[0] - s1.a[0]) * t, s1.a[1] + (s1.b[1] - s1.a[1]) * t];
+      morceaux.push({ a: pt(ts[k]), b: pt(ts[k + 1]), ep: s1.ep, w: s1.w });
+    }
+  });
+  return morceaux.filter(m => dist(m.a, m.b) > 0.01);
+}
+const aireS = pts => pts.reduce((s_, p, i) => { const q = pts[(i + 1) % pts.length]; return s_ + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+function enveloppe(pts) {
+  const P = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const bas = [], haut = [];
+  P.forEach(p => { while (bas.length > 1 && cr(bas[bas.length - 2], bas[bas.length - 1], p) <= 1e-9) bas.pop(); bas.push(p); });
+  [...P].reverse().forEach(p => { while (haut.length > 1 && cr(haut[haut.length - 2], haut[haut.length - 1], p) <= 1e-9) haut.pop(); haut.push(p); });
+  return bas.slice(0, -1).concat(haut.slice(0, -1));
+}
+/* le tour extérieur des murs d'un niveau (axes des murs, sens inverse des aiguilles) ; null s'il n'y a pas assez de murs */
 export function contourExterieur(P, nid) {
   const murs = P.elements.filter(e => e.type === "mur" && e.niveau === nid && e.statut !== "a_supprimer" && dist(e.geo.a, e.geo.b) > 0.05);
   if (murs.length < 3) return null;
+  const M_ = mursRecolles(murs);
   const S = [], idx = p => { let i = S.findIndex(q => dist(q, p) < 0.03); if (i < 0) { S.push([...p]); i = S.length - 1; } return i; };
-  const A = new Map(), lier = (i, j, w) => { if (!A.has(i)) A.set(i, []); A.get(i).push({ j, w }); };
-  murs.forEach(w => { const i = idx(w.geo.a), j = idx(w.geo.b); if (i !== j) { lier(i, j, w); lier(j, i, w); } });
+  const A = new Map(), lier = (i, j, m) => { if (!A.has(i)) A.set(i, []); if (!A.get(i).some(x => x.j === j)) A.get(i).push({ j, m }); };
+  M_.forEach(m => { const i = idx(m.a), j = idx(m.b); if (i !== j) { lier(i, j, m); lier(j, i, m); } });
   let s0 = 0; S.forEach((p, i) => { if (p[1] < S[s0][1] - 1e-6 || (Math.abs(p[1] - S[s0][1]) < 1e-6 && p[0] < S[s0][0])) s0 = i; });
   /* on longe le bord : à chaque coin, on prend le mur qui tourne le plus à droite (l'extérieur reste à droite) */
   const ang = (i, j) => Math.atan2(S[j][1] - S[i][1], S[j][0] - S[i][0]);
-  let prec = null, v = s0, dir = Math.PI; const tour = [], ws = [];
-  for (let n = 0; n < 400; n++) {
-    const voisins = (A.get(v) || []).filter(x => prec === null || x.j !== prec || (A.get(v) || []).length === 1);
-    if (!voisins.length) return null;
+  let prec = null, v = s0, dir = 0, ferme = false; const tour = [], ms = [];
+  for (let n = 0; n < 4 * S.length + 8; n++) {
+    const tous = A.get(v) || [], voisins = tous.filter(x => prec === null || x.j !== prec || tous.length === 1);
+    if (!voisins.length) break;
     const retour = dir + Math.PI;
     let best = null, bd = Infinity;
-    voisins.forEach(x => { let d = (ang(v, x.j) - retour) % (2 * Math.PI); if (d <= 1e-9) d += 2 * Math.PI; d = 2 * Math.PI - d; if (d < bd) { bd = d; best = x; } });
-    tour.push(v); ws.push(best.w);
+    voisins.forEach(x => { let d = (ang(v, x.j) - retour) % (2 * Math.PI); if (d < 0) d += 2 * Math.PI; if (d <= 1e-9) d += 2 * Math.PI; if (d < bd) { bd = d; best = x; } });
+    tour.push(v); ms.push(best.m);
     dir = ang(v, best.j); prec = v; v = best.j;
-    if (v === s0) break;
-    if (n === 399) return null;
+    if (v === s0) { ferme = true; break; }
   }
-  if (tour.length < 3) return null;
-  let pts = tour.map(i => S[i]);
-  const ar = pts.reduce((s_, p, i) => { const q = pts[(i + 1) % pts.length]; return s_ + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
-  let eps = ws.map(w => w.geo.ep || 0.1);
-  if (ar < 0) { pts = pts.reverse(); eps = eps.reverse(); eps.push(eps.shift()); }
-  return { pts, eps, murs: ws };
+  let pts = tour.map(i => S[i]), eps = ms.map(m => m.ep);
+  /* coins alignés : un seul côté */
+  for (let k = 0; pts.length > 3 && k < pts.length; ) {
+    const o = pts[(k + pts.length - 1) % pts.length], p = pts[k], q = pts[(k + 1) % pts.length];
+    if (Math.abs((p[0] - o[0]) * (q[1] - p[1]) - (p[1] - o[1]) * (q[0] - p[0])) < 1e-4 * (dist(o, p) + dist(p, q))) { pts.splice(k, 1); eps.splice(k, 1); } else k++;
+  }
+  /* un tour qui ne se ferme pas, qui revient sur lui-même, ou bien plus petit que la maison : on prend le tour qui enveloppe tous les murs */
+  const tousPts = M_.flatMap(m => [m.a, m.b]), env = enveloppe(tousPts), aEnv = Math.abs(aireS(env));
+  const passeDeuxFois = new Set(tour).size < tour.length;
+  if (!ferme || passeDeuxFois || pts.length < 3 || Math.abs(aireS(pts)) < 0.6 * aEnv) {
+    pts = env.map(p => [r2(p[0]), r2(p[1])]);
+    const epM = murs.map(w => w.geo.ep || 0.1).sort((x, y) => y - x)[0];
+    eps = pts.map((p, k) => { const q = pts[(k + 1) % pts.length], m = M_.find(m => distSeg(m.a, p, q) < 0.05 && distSeg(m.b, p, q) < 0.05); return m ? m.ep : epM; });
+  }
+  pts = pts.map(p => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
+  if (aireS(pts) < 0) { pts = pts.reverse(); eps = eps.reverse(); eps.push(eps.shift()); }
+  return { pts, eps };
 }
 /* l'intérieur d'un tour de murs : chaque côté rentre de la demi-épaisseur de son mur */
 export function interieurContour(pts, eps) {
@@ -176,19 +243,30 @@ export function interieurContour(pts, eps) {
   });
 }
 /* un niveau tout neuf : les murs extérieurs du niveau voisin (celui du dessous, ou du dessus pour un sous-sol), et une pièce qui remplit l'intérieur */
-export function niveauSource(P, nid) {
-  if (P.elements.some(e => e.niveau === nid)) return null;
+export function niveauSource(P, nid, memeRempli = false) {
+  if (!memeRempli && P.elements.some(e => e.niveau === nid)) return null;
   const L = niveauxTries(P), i = L.findIndex(n => n.id === nid), aMurs = n => contourExterieur(P, n.id);
   return L.slice(0, i).reverse().find(aMurs) || L.slice(i + 1).find(aMurs) || null;
 }
-export function murerNiveau(P, nid, statut = "existant") {
-  const src = niveauSource(P, nid);
+/* refaire le tour : on retire les murs extérieurs et la pièce créés automatiquement, puis on les recrée */
+export function murerNiveau(P, nid, statut = "existant", refaire = false) {
+  const src = niveauSource(P, nid, refaire);
   if (!src) return false;
-  const c = contourExterieur(P, src.id), N = niveauDe(P, nid);
+  const c = contourExterieur(P, src.id), N = niveauDe(P, nid), nomAuto = typeNiveau(N) === "combles" ? "Grenier" : (N && N.nom) || "Pièce";
+  const retire = e => e.niveau === nid && ((e.type === "mur" && e.exterieur) || (e.type === "piece" && (e.auto || e.nom === nomAuto)));
+  /* les portes et fenêtres des murs refaits gardent leur place : on les recolle au nouveau mur le plus proche */
+  const aRecoller = refaire ? P.elements.filter(o => TYPES[o.type] && TYPES[o.type].forme === "ouverture" && o.niveau === nid).map(o => ({ o, pos: posOuverture(P, o) })).filter(x => x.pos && retire(x.pos.mur)) : [];
+  if (refaire) P.elements = P.elements.filter(e => !retire(e));
   c.pts.forEach((p, k) => { const q = c.pts[(k + 1) % c.pts.length], w = creer("mur", nid, { a: [...p], b: [...q], ep: c.eps[k] }, statut); w.exterieur = true; P.elements.push(w); });
   const pc = creer("piece", nid, { pts: interieurContour(c.pts, c.eps) }, statut);
-  pc.nom = typeNiveau(N) === "combles" ? "Grenier" : (N && N.nom) || "Pièce";
-  P.elements.push(pc);
+  pc.nom = nomAuto;
+  pc.auto = true;
+  if (!refaire || !P.elements.some(e => e.niveau === nid && e.type === "piece")) P.elements.push(pc);
+  aRecoller.forEach(({ o, pos }) => {
+    let best = null;
+    P.elements.forEach(m => { if (m.type !== "mur" || m.niveau !== nid) return; const r = projeter([pos.x, pos.y], m.geo.a, m.geo.b); if (!best || r.d < best.r.d) best = { m, r }; });
+    if (best) { o.geo.mur = best.m.id; o.geo.t = r2(best.r.tc); }
+  });
   return true;
 }
 export const remplirGrenier = murerNiveau;

@@ -239,3 +239,19 @@ test("un grenier reprend les murs extérieurs et crée sa pièce", () => {
   assert.deepEqual(pc.geo.pts[0], [0.15, 0.15]);
   assert.ok(!M.remplirGrenier(Q, g.id));
 });
+
+test("le tour extérieur supporte des murs mal recollés et un mur manquant", () => {
+  const essai = segs => { const Q = M.nouveauProjet("x"), n = Q.niveaux[0].id; segs.forEach(([a, b, e]) => Q.elements.push(M.creer("mur", n, { a, b, ep: e || 0.3 }, "existant"))); return M.contourExterieur(Q, n).pts; };
+  assert.equal(essai([[[0.1,0],[8,0]],[[8.12,0.1],[8.1,6]],[[8,6.05],[0.2,6]],[[0,5.9],[0,0.2]],[[4,0],[4,5.95],0.1]]).length, 4);
+  assert.deepEqual(essai([[[0,0],[10,0]],[[10,0],[10,4]],[[10,4],[6,4]],[[6,4],[6,9]],[[6,9],[0,9]],[[0,9],[0,0]],[[3,0.15],[3,8.9],0.1],[[6,2],[10,2],0.1]]), [[0,0],[10,0],[10,4],[6,4],[6,9],[0,9]]);
+  assert.deepEqual(essai([[[0,0],[8,0]],[[8,0],[8,6]],[[8,6],[0,6]],[[4,0],[4,6],0.1]]), [[0,0],[8,0],[8,6],[0,6]]);
+});
+
+test("un étage se glisse au-dessus du niveau choisi, sous le grenier", () => {
+  const Q = M.nouveauProjet("x"), rez = Q.niveaux[0];
+  const g = M.ajouterNiveau(Q, false, "combles", rez.id);
+  const e1 = M.ajouterNiveau(Q, false, null, g.id);
+  assert.equal(e1.e, 1); assert.equal(g.e, 2); assert.equal(e1.nom, "Étage 1");
+  const e2 = M.ajouterNiveau(Q, false, null, rez.id);
+  assert.equal(e2.e, 1); assert.equal(e1.e, 2); assert.equal(e1.nom, "Étage 2"); assert.equal(g.e, 3);
+});
