@@ -1686,3 +1686,11 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .v3d-ech-l{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .v3d-ech-l select{max-width:100%;flex:1 1 220px;padding:6px;border:1px solid var(--bord);border-radius:8px}
 .v3d-ech-l input{width:70px;padding:6px;border:1px solid var(--bord);border-radius:8px}
+
+/* Je rénove : l'entrée vers le module Plan & travaux en 3D */
+.plan3d-entree{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;border:2px solid #EC8224;background:linear-gradient(135deg,#FFF6EC,#fff)}
+.plan3d-entree .p3-ic{font-size:30px;line-height:1}
+.plan3d-entree .p3-t{flex:1;display:flex;flex-direction:column;gap:2px}
+.plan3d-entree .p3-t b{font-size:16px;color:#022250}
+.plan3d-entree .p3-t small{color:#5B6676;font-size:13px}
+.plan3d-entree .p3-fl{font-size:26px;color:#EC8224;font-weight:800}

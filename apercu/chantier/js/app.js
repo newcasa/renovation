@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612102000";
-import { plan2D } from "./plan2d.js?v=202612102000";
-import { vue3D } from "./vue3d.js?v=202612102000";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612102000";
-import { lireMaisons } from "../../js/stockage.js?v=202612102000";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612102000";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612102000";
+import * as M from "./modele.js?v=202612102030";
+import { plan2D } from "./plan2d.js?v=202612102030";
+import { vue3D } from "./vue3d.js?v=202612102030";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612102030";
+import { lireMaisons } from "../../js/stockage.js?v=202612102030";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612102030";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612102030";
 
-const V = "202612102000";
+const V = "202612102030";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -230,6 +230,14 @@ function demander(titre, sous, defaut, ok, type = "decimal") {
 
 /* ---------- routeur ---------- */
 function route() {
+  /* venu de Valou (une maison) : on rouvre son plan, ou on le crée depuis la maison */
+  const mv = location.hash.match(/^#\/maison\/(\w+)/);
+  if (mv) {
+    const deja = planDeMaison(mv[1]), m = !deja && lireMaisons().find(x => x.id === mv[1]);
+    if (deja) { location.replace(`#/p/${deja.id}`); return; }
+    if (m) { const N = M.depuisMaison(m); ecrireProjet(N); location.replace(`#/p/${N.id}`); return; }
+    location.replace("#/"); return;
+  }
   const m = location.hash.match(/^#\/p\/(\w+)/);
   if (m) ouvrir(m[1]); else accueil();
 }
@@ -349,7 +357,7 @@ function rendreChrome() {
   if (!etat.P) return;
   const P = etat.P, vue = etat.vue;
   $("#ed-top").innerHTML = `
-    <a class="ed-ret" href="#/" aria-label="Retour à mes plans">‹</a>
+    <a class="ed-ret" href="${P.maisonId && lireMaisons().some(x => x.id === P.maisonId) ? `../#/maison/${esc(P.maisonId)}` : "#/"}" aria-label="${P.maisonId ? "Retour à la maison" : "Retour à mes plans"}">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
     <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;

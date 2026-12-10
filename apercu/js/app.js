@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612080530";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612080530";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612080530";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612080530";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612080530";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612080530";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612080530";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612080530";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612080530";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612080530";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612080530";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612102030";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612102030";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612102030";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612102030";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612102030";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612102030";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612102030";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612102030";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612102030";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612102030";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612102030";
 
 let R = null;
 let maisons = lireMaisons();
@@ -946,7 +946,7 @@ function ecranMaison(m) {
     ${blocModeRemplir(m)}
     ${blocANePasOublier(m)}
     ${remplissageCommence(m) ? `<section class="carte">
-      <div class="esp-tete"><h2>Les espaces</h2><a class="btn sec v3d-lien" href="#/maison/${m.id}/3d">🧊 3D</a></div>
+      <div class="esp-tete"><h2>Les espaces</h2><a class="btn sec v3d-lien" href="${lienPlan3D(m.id)}">🧊 Plan &amp; 3D</a></div>
       ${zoneEspacesOuverts(m)}
       ${grillePiecesVisite(m)}
     </section>
@@ -971,6 +971,7 @@ function ecranMaison(m) {
       <p class="suite-m"><a class="btn sec" href="#/contacts/${m.id}">👷 Contacter un artisan →</a></p>`;
       if (o === "travaux") return `
     ${blocModeRemplir(m)}
+    ${entreePlan3D(m)}
     ${remplissageCommence(m) ? `<section class="carte">
       <h2>Les espaces${icQ((m.pieces || []).some(pc => pc.depuisPhoto))}</h2>
       
@@ -1529,7 +1530,13 @@ function corrigerEchelle(m, cleMesure, vrai) {
   faits[e] = true;
   return { k, E };
 }
-/* ---------- la maison en 3D (après la photo du plan) ---------- */
+/* ---------- la maison en 3D : le module Plan & travaux (apercu/chantier/) ---------- */
+const VERSION_CHANTIER = "202612102030";
+function lienPlan3D(id) { return `chantier/?v=${VERSION_CHANTIER}#/maison/${id}`; }
+function entreePlan3D(m) {
+  return `<a class="carte plan3d-entree" href="${lienPlan3D(m.id)}"><span class="p3-ic">🧊</span><span class="p3-t"><b>Plan &amp; travaux en 3D</b><small>Dessine ta maison, marque les travaux, vois l'avant et l'après</small></span><span class="p3-fl">›</span></a>`;
+}
+/* (ancienne 3D, plus utilisée : la route #/maison/…/3d mène au module Plan & travaux) */
 const RUE_PHOTO = [["", "Rue ?"], ["bas", "Rue en bas"], ["gauche", "Rue à gauche"], ["haut", "Rue en haut"], ["droite", "Rue à droite"]];
 const ETAGES_PHOTO = [["", "Étage ?"], ["-1", "Sous-sol"], ["0", "Rez"], ["1", "Étage 1"], ["2", "Étage 2"], ["3", "Étage 3"], ["x", "Façade, coupe"]];
 let v3d = null;
@@ -3133,6 +3140,8 @@ function afficher() {
   const ma = h.match(/^\/annonce\/(\d+)/), an = ma && ANNONCES.find(x => x.id === +ma[1]);
   if (!VIS) VIS = lire("valou_visites", {});
   if (!PI) PI = lire("valou_pasinteresse", {});
+  /* l'ancienne 3D est remplacée par le module Plan & travaux */
+  if (m3 && trouver(m3[1])) { location.replace(lienPlan3D(m3[1])); return; }
   if (an) html = ecranAnnonce(an);
   else if (h === "/bienvenue") html = ecranIntro();
   else if (h === "/essai") html = ecranEssai();
