@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612111730";
-import { plan2D } from "./plan2d.js?v=202612111730";
-import { vue3D } from "./vue3d.js?v=202612111730";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612111730";
-import { lireMaisons } from "../../js/stockage.js?v=202612111730";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612111730";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612111730";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612111730";
+import * as M from "./modele.js?v=202612111830";
+import { plan2D } from "./plan2d.js?v=202612111830";
+import { vue3D } from "./vue3d.js?v=202612111830";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612111830";
+import { lireMaisons } from "../../js/stockage.js?v=202612111830";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612111830";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612111830";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612111830";
 
-const V = "202612111730";
+const V = "202612111830";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -382,7 +382,10 @@ function route() {
   const ms = location.hash.match(/^#\/synchro\/(\w{24,})/);
   if (ms) { fermerEditeur(); ouvrirLienSync(ms[1]); return; }
   const m = location.hash.match(/^#\/p\/(\w+)/);
-  if (m) ouvrir(m[1]); else accueil();
+  if (m) ouvrir(m[1]);
+  /* l'ancienne liste des plans n'est plus montrée : tout se range sous une adresse de Je rénove */
+  else if (location.hash === "#/plans") accueil();
+  else { fermerEditeur(); location.replace("../#/renover"); }
 }
 window.addEventListener("hashchange", route);
 
@@ -502,7 +505,7 @@ function rendreChrome() {
   if (!etat.P) return;
   const P = etat.P, vue = etat.vue;
   $("#ed-top").innerHTML = `
-    <a class="ed-ret" href="${P.maisonId && lireMaisons().some(x => x.id === P.maisonId) ? `../#/maison/${esc(P.maisonId)}` : "#/"}" aria-label="${P.maisonId ? "Retour à la maison" : "Retour à mes plans"}">‹</a>
+    <a class="ed-ret" href="${P.maisonId && lireMaisons().some(x => x.id === P.maisonId) ? `../#/maison/${esc(P.maisonId)}` : `../#/plan/${esc(P.id)}`}" aria-label="Retour à la maison">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
     <button class="ed-envoi ${P.synchro ? (sync.statut === "absent" || sync.statut === "hors-ligne" ? "sync-ko" : "sync-on") : ""}" data-action="feuille" data-f="synchro" aria-label="Synchroniser avec un autre appareil" title="Synchroniser avec un autre appareil">🔄</button><span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
