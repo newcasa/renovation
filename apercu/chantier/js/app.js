@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612112100";
-import { plan2D } from "./plan2d.js?v=202612112100";
-import { vue3D } from "./vue3d.js?v=202612112100";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612112100";
-import { lireMaisons } from "../../js/stockage.js?v=202612112100";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612112100";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612112100";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612112100";
+import * as M from "./modele.js?v=202612112130";
+import { plan2D } from "./plan2d.js?v=202612112130";
+import { vue3D } from "./vue3d.js?v=202612112130";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612112130";
+import { lireMaisons } from "../../js/stockage.js?v=202612112130";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612112130";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612112130";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612112130";
 
-const V = "202612112100";
+const V = "202612112130";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -869,33 +869,47 @@ function demanderOk(titre, texte) {
 }
 
 /* ---------- mini-plan de la visite : l'étage vu de dessus, avec ma position et où je regarde ---------- */
-let miniGrand = false;
+let miniGrand = false, miniBoite = null, miniPos = null;
+const MINI_R = 4.5; // petit mini-plan : 9 m autour de moi, centré sur ma position
+function cadrerMiniPlan() {
+  const svg = document.querySelector("#ed-mini svg"); if (!svg || !miniBoite) return;
+  const [x0, y0, x1, y1] = miniBoite;
+  const b = miniGrand || !miniPos ? [x0, y0, x1, y1] : [miniPos[0] - MINI_R, miniPos[1] - MINI_R, miniPos[0] + MINI_R, miniPos[1] + MINI_R];
+  svg.setAttribute("viewBox", `${b[0].toFixed(2)} ${(-b[3]).toFixed(2)} ${(b[2] - b[0]).toFixed(2)} ${(b[3] - b[1]).toFixed(2)}`);
+}
 function dessinerMiniPlan(P) {
   const d = $("#ed-mini"); if (!d) return;
   if (!P) { d.hidden = true; d.innerHTML = ""; return; }
   const E = P.elements.filter(e => e.niveau === etat.niv);
   const pcs = E.filter(e => e.type === "piece" && e.geo && e.geo.pts && e.geo.pts.length >= 3), murs = E.filter(e => e.type === "mur" && e.geo && e.geo.a && e.geo.b);
   const X = [], Y = [];
-  pcs.forEach(e => e.geo.pts.forEach(p => { X.push(p[0]); Y.push(p[1]); }));
+  /* cadrage sur la maison (murs et pièces intérieures) : le jardin et la terrasse ne rapetissent pas tout */
+  const dedans = pcs.filter(e => !e.exterieur);
+  dedans.forEach(e => e.geo.pts.forEach(p => { X.push(p[0]); Y.push(p[1]); }));
   murs.forEach(e => { X.push(e.geo.a[0], e.geo.b[0]); Y.push(e.geo.a[1], e.geo.b[1]); });
+  if (!X.length) pcs.forEach(e => e.geo.pts.forEach(p => { X.push(p[0]); Y.push(p[1]); }));
   if (!X.length) { d.hidden = true; d.innerHTML = ""; return; }
   const m = 0.6, x0 = Math.min(...X) - m, x1 = Math.max(...X) + m, y0 = Math.min(...Y) - m, y1 = Math.max(...Y) + m;
+  miniBoite = [x0, y0, x1, y1];
   const f = v => (Math.round(v * 100) / 100);
   /* y du plan vers le haut (façade à rue en bas), comme sur le plan */
   d.innerHTML = `<svg viewBox="${f(x0)} ${f(-y1)} ${f(x1 - x0)} ${f(y1 - y0)}" aria-label="Mini-plan de l'étage : ta position"><g transform="scale(1,-1)">
-    ${pcs.map(e => `<polygon points="${e.geo.pts.map(p => `${f(p[0])},${f(p[1])}`).join(" ")}" class="${e.exterieur ? "mp-ext" : "mp-pc"}"/>`).join("")}
+    ${[...pcs].sort((a, b) => (b.exterieur ? 1 : 0) - (a.exterieur ? 1 : 0)).map(e => `<polygon points="${e.geo.pts.map(p => `${f(p[0])},${f(p[1])}`).join(" ")}" class="${e.exterieur ? "mp-ext" : "mp-pc"}"/>`).join("")}
     ${murs.map(e => `<line x1="${f(e.geo.a[0])}" y1="${f(e.geo.a[1])}" x2="${f(e.geo.b[0])}" y2="${f(e.geo.b[1])}" stroke-width="${Math.max(0.08, e.geo.ep || 0.15)}" class="mp-mur"/>`).join("")}
-    <g id="mp-moi"><path d="M0,0 L-1.3,2.6 A2.9,2.9 0 0 1 1.3,2.6 Z" class="mp-cone"/><circle r="0.32" class="mp-pt"/></g></g></svg>`;
+    <g id="mp-moi"><path d="M0,0 L-1,2 A2.25,2.25 0 0 1 1,2 Z" class="mp-cone"/><circle r="0.25" class="mp-pt"/></g></g></svg>`;
   d.classList.toggle("grand", miniGrand);
   d.hidden = false;
+  cadrerMiniPlan();
 }
 function placerMiniPlan(x, y, dx, dy) {
   const g = document.getElementById("mp-moi"); if (!g) return;
   /* le cône est dessiné vers +y : on le tourne vers la direction du regard */
   const a = Math.atan2(-dx, dy) * 180 / Math.PI;
   g.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${a.toFixed(1)})`);
+  miniPos = [x, y];
+  if (!miniGrand) cadrerMiniPlan();
 }
-document.addEventListener("click", e => { const d = e.target.closest("#ed-mini"); if (!d) return; miniGrand = !miniGrand; d.classList.toggle("grand", miniGrand); });
+document.addEventListener("click", e => { const d = e.target.closest("#ed-mini"); if (!d) return; miniGrand = !miniGrand; d.classList.toggle("grand", miniGrand); cadrerMiniPlan(); });
 
 /* ---------- joystick de la visite : haut = avancer, bas = reculer, côtés = pas de côté ---------- */
 let joy = null;
