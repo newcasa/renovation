@@ -1,15 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612110900";
-import { plan2D } from "./plan2d.js?v=202612110900";
-import { vue3D } from "./vue3d.js?v=202612110900";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612110900";
-import { lireMaisons } from "../../js/stockage.js?v=202612110900";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612110900";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612110900";
+import * as M from "./modele.js?v=202612111000";
+import { plan2D } from "./plan2d.js?v=202612111000";
+import { vue3D } from "./vue3d.js?v=202612111000";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612111000";
+import { lireMaisons } from "../../js/stockage.js?v=202612111000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612111000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612111000";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612111000";
 
-const V = "202612110900";
+const V = "202612111000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -30,6 +31,7 @@ function ecrireProjet(P) {
   const L = lireProjets().filter(x => x.id !== P.id);
   L.unshift(P);
   try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire du téléphone pleine : le plan n'a pas pu être enregistré."); return false; }
+  if (P.synchro) planifierEnvoi(P.id);
   return true;
 }
 /* avant de quitter le plan (retour, autre appli, écran éteint, onglet fermé) : le champ en cours de saisie est validé, puis tout est enregistré */
@@ -103,6 +105,103 @@ async function importerPlan(fichier) {
   location.hash = `#/p/${P.id}`;
 }
 document.addEventListener("change", e => { if (e.target.matches && e.target.matches("[data-import-plan]") && e.target.files[0]) { importerPlan(e.target.files[0]); e.target.value = ""; } });
+
+/* ---------- synchronisation automatique entre appareils (lien secret) ---------- */
+const CLE_SYNC = cle("valou_chantier_synchro");
+const lireSync = () => { try { return JSON.parse(localStorage.getItem(CLE_SYNC) || "{}"); } catch (e) { return {}; } };
+const etatSync = code => lireSync()[code] || { version: 0, photos: [], empreinte: "" };
+function noterSync(code, st) { const S = lireSync(); S[code] = st; try { localStorage.setItem(CLE_SYNC, JSON.stringify(S)); } catch (e) {} }
+const empreinte = P => JSON.stringify({ ...P, modifie: 0, touche: 0 });
+const lienSynchro = code => `${location.origin}${location.pathname.replace(/index\.html$/, "")}#/synchro/${code}`;
+const sync = { minuteur: null, enCours: false, statut: "", heure: 0 };
+function statutSync(s) {
+  sync.statut = s; sync.heure = Date.now();
+  if (!etat.P) return;
+  if (etat.feuille === "synchro") { rendreChrome(); return; }
+  const b = $(".ed-envoi"); if (b) { b.classList.toggle("sync-on", !!etat.P.synchro && s !== "absent" && s !== "hors-ligne"); b.classList.toggle("sync-ko", !!etat.P.synchro && (s === "absent" || s === "hors-ligne")); }
+}
+function planifierEnvoi(id) { clearTimeout(sync.minuteur); sync.minuteur = setTimeout(() => { sync.minuteur = null; envoyerSync(id); }, 2500); }
+async function envoyerSync(id) {
+  const P = lireProjets().find(x => x.id === id);
+  if (!P || !P.synchro) return;
+  if (sync.enCours) { planifierEnvoi(id); return; }
+  const code = P.synchro, st = etatSync(code), emp = empreinte(P);
+  if (emp === st.empreinte) return;
+  sync.enCours = true;
+  try {
+    const photos = {};
+    for (const pid of idsPhotos(P)) {
+      if (st.photos.includes(pid)) continue;
+      const ph = await tx("readonly", s => s.get(pid)).catch(() => null);
+      if (ph && ph.blob) photos[pid] = await enTexte(ph.blob);
+    }
+    const v = await ecrireServeur(code, P, photos, st.version || 0);
+    if (v == null) {
+      /* l'autre appareil a enregistré entre-temps : on reprend sa version */
+      await recevoirSync(code, true);
+      info("Ton autre appareil avait modifié le plan entre-temps : sa version a été reprise.");
+    } else {
+      noterSync(code, { version: v, photos: [...new Set([...st.photos, ...Object.keys(photos)])], empreinte: emp });
+      statutSync("ok");
+    }
+  } catch (e) {
+    statutSync(e.absent ? "absent" : "hors-ligne");
+    if (!e.absent) planifierEnvoiPlusTard(id);
+  } finally { sync.enCours = false; }
+}
+function planifierEnvoiPlusTard(id) { clearTimeout(sync.minuteur); sync.minuteur = setTimeout(() => { sync.minuteur = null; envoyerSync(id); }, 30000); }
+/* lire la version du serveur ; si elle est plus récente, elle remplace le plan de cet appareil */
+async function recevoirSync(code, force = false) {
+  const st = etatSync(code);
+  const d = await lireServeur(code, st.photos);
+  if (!d || !d.plan) return null;
+  if (!force && d.version === st.version) return false;
+  for (const [pid, u] of Object.entries(d.photos || {})) {
+    try { const blob = await (await fetch(u)).blob(); await tx("readwrite", s => s.put({ id: pid, blob, date: Date.now() })); urls.delete(pid); } catch (e) {}
+  }
+  const P = { ...d.plan, synchro: code };
+  noterSync(code, { version: d.version, photos: [...new Set([...st.photos, ...Object.keys(d.photos || {})])], empreinte: empreinte(P) });
+  const L = lireProjets().filter(x => x.id !== P.id); L.unshift(P);
+  try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire pleine : le plan n'a pas pu être enregistré."); return null; }
+  statutSync("ok");
+  return P;
+}
+/* le plan ouvert : on regarde s'il a changé sur l'autre appareil (à l'ouverture, au retour sur l'appli, toutes les 20 s) */
+async function verifierSync() {
+  const P = etat.P;
+  if (!P || !P.synchro || sync.minuteur || sync.enCours || document.visibilityState !== "visible") return;
+  const a = document.activeElement;
+  if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+  if (empreinte(P) !== etatSync(P.synchro).empreinte) { envoyerSync(P.id); return; }
+  try {
+    const N = await recevoirSync(P.synchro);
+    if (!N || !etat.P || etat.P.id !== N.id) return;
+    const niv = N.niveaux.some(n => n.id === etat.niv) ? etat.niv : (N.niveaux.find(n => n.e === 0) || N.niveaux[0]).id;
+    Object.assign(etat, { P: N, niv, sel: etat.sel && M.parId(N, etat.sel) ? etat.sel : null });
+    await Promise.all(Object.values(N.fonds || {}).map(F => urlPhoto(F.photo)));
+    redessiner(); rendreChrome();
+    if (v3d && etat.vue !== "plan") v3d.construire();
+    info("Plan mis à jour depuis ton autre appareil.");
+  } catch (e) { statutSync(e.absent ? "absent" : "hors-ligne"); }
+}
+setInterval(verifierSync, 20000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verifierSync(); });
+async function activerSync() {
+  const code = nouveauCode();
+  app.modifier(Q => { Q.synchro = code; });
+  clearTimeout(sync.minuteur); sync.minuteur = null;
+  statutSync("envoi");
+  await envoyerSync(etat.P.id);
+}
+async function ouvrirLienSync(code) {
+  racine.innerHTML = `<main class="ch-accueil"><h1>🔄 Synchronisation…</h1><p class="mu">Récupération du plan depuis ton autre appareil.</p></main>`;
+  try {
+    const P = await recevoirSync(code, true);
+    if (P) { info(`Plan « ${P.nom} » synchronisé sur cet appareil.`); location.replace(`#/p/${P.id}`); return; }
+    info("Ce lien de synchro ne correspond à aucun plan.");
+  } catch (e) { info(e.absent ? "La synchro n'est pas encore installée sur le serveur." : "Pas de connexion : réessaie quand tu as du réseau."); }
+  location.replace("#/");
+}
 
 /* ---------- l'état de l'éditeur ---------- */
 const etat = { avantApres: 0.5, aimant: localStorage.getItem(cle("valou_chantier_aimant")) !== "non", P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false, aLire: [] };
@@ -279,6 +378,8 @@ function route() {
     if (m) { const N = M.depuisMaison(m); ecrireProjet(N); location.replace(`#/p/${N.id}`); return; }
     location.replace("#/"); return;
   }
+  const ms = location.hash.match(/^#\/synchro\/(\w{24,})/);
+  if (ms) { fermerEditeur(); ouvrirLienSync(ms[1]); return; }
   const m = location.hash.match(/^#\/p\/(\w+)/);
   if (m) ouvrir(m[1]); else accueil();
 }
@@ -327,6 +428,7 @@ function ouvrir(id) {
   Promise.all(Object.values(P.fonds).map(F => urlPhoto(F.photo))).then(() => plan && plan.dessiner());
   rendreChrome();
   requestAnimationFrame(() => plan.cadrer());
+  if (P.synchro) setTimeout(verifierSync, 300);
 }
 function fermerEditeur() {
   toutEnregistrer();
@@ -401,7 +503,7 @@ function rendreChrome() {
   $("#ed-top").innerHTML = `
     <a class="ed-ret" href="${P.maisonId && lireMaisons().some(x => x.id === P.maisonId) ? `../#/maison/${esc(P.maisonId)}` : "#/"}" aria-label="${P.maisonId ? "Retour à la maison" : "Retour à mes plans"}">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
-    <button class="ed-envoi" data-action="envoyer-plan" aria-label="Envoyer ce plan vers un autre appareil" title="Envoyer ce plan vers un autre appareil">📤</button><span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
+    <button class="ed-envoi ${P.synchro ? (sync.statut === "absent" || sync.statut === "hors-ligne" ? "sync-ko" : "sync-on") : ""}" data-action="feuille" data-f="synchro" aria-label="Synchroniser avec un autre appareil" title="Synchroniser avec un autre appareil">🔄</button><span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
   const niveaux = M.niveauxTries(P).reverse();
   const tr = etat.mode === "travaux";
@@ -641,6 +743,22 @@ function feuille(k) {
       ${M.duNiveau(P, etat.niv).length && !F ? `<div class="actions"><button class="btn-2" data-action="echelle">📏 Mettre à l'échelle avec une cote connue</button></div>` : ""}
     </div>`;
   }
+  if (k === "synchro") {
+    const s = sync.statut, depuis = sync.heure ? Math.max(0, Math.round((Date.now() - sync.heure) / 1000)) : null;
+    const etatT = !P.synchro ? "" : s === "absent" ? `<p class="alerte-s">⚠️ <span>La synchro n'est pas encore installée sur le serveur : colle le fichier</span> <b>supabase/plans-synchro.sql</b> <span>dans Supabase (SQL Editor → Run).</span></p>` : s === "hors-ligne" ? `<p class="alerte-s">📶 <span>Pas de connexion pour le moment : les changements partiront dès que le réseau revient.</span></p>` : s === "envoi" ? `<p class="mu">⏳ <span>Envoi en cours…</span></p>` : `<p class="ok-s">✓ <span>Synchronisé</span></p>`;
+    return `<div class="pn-t"><b>🔄 Synchroniser avec un autre appareil</b>${ferme}</div><div class="pn-c">
+      ${P.synchro ? `${etatT}
+      <p class="mu"><span>Ouvre ce lien une fois sur ton PC (ou un autre téléphone) : ensuite, chaque changement passe tout seul d'un appareil à l'autre.</span></p>
+      <input id="lien-sync" class="lien-sync" readonly value="${esc(lienSynchro(P.synchro))}" aria-label="Lien de synchro" onfocus="this.select()">
+      <div class="actions"><button class="btn-1" data-action="copier-lien-sync">📋 Copier le lien</button>${navigator.share ? `<button class="btn-2" data-action="partager-lien-sync">📤 Partager le lien</button>` : ""}</div>
+      <p class="mu petit">🔒 <span>Garde ce lien pour toi : quiconque l'a peut voir et modifier ce plan.</span></p>
+      <div class="actions"><button class="btn-2" data-action="envoyer-plan">📁 Envoyer plutôt un fichier</button><button class="rouge" data-action="arreter-sync">Arrêter la synchro ici</button></div>`
+      : `<p class="mu"><span>Ton plan est enregistré sur ce téléphone seulement. Active la synchro pour le retrouver sur ton PC, toujours à jour, sans rien renvoyer.</span></p>
+      <div class="actions"><button class="btn-1" data-action="activer-sync">🔄 Activer la synchro</button></div>
+      <p class="mu petit"><span>Ou, sans synchro :</span></p>
+      <div class="actions"><button class="btn-2" data-action="envoyer-plan">📁 Envoyer un fichier</button></div>`}
+    </div>`;
+  }
   if (k === "niveaux") {
     const N = M.niveauDe(P, etat.niv);
     const src = M.niveauSource(P, etat.niv, true), dessus = M.typeNiveau(N) === "combles" ? `＋ Étage sous « ${esc(N.nom)} »` : `＋ Étage au-dessus de « ${esc(N.nom)} »`;
@@ -849,6 +967,10 @@ document.addEventListener("click", e => {
   if (a === "renommer-projet") { demander("Nom du plan", "", P.nom, v => { if (v.trim()) app.modifier(Q => { Q.nom = v.trim(); }); }, "text"); return; }
   if (a === "annuler") { annuler(); return; }
   if (a === "envoyer-plan") { exporterPlan(P); return; }
+  if (a === "activer-sync") { activerSync(); return; }
+  if (a === "copier-lien-sync") { const u = lienSynchro(P.synchro); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => info("Lien copié : colle-le dans un mail ou un message vers ton autre appareil."), () => { const i = $("#lien-sync"); if (i) { i.select(); document.execCommand("copy"); info("Lien copié."); } }); return; }
+  if (a === "partager-lien-sync") { const u = lienSynchro(P.synchro); if (navigator.share) navigator.share({ title: P.nom, text: "Mon plan Valou", url: u }).catch(() => {}); else info("Copie le lien et envoie-le-toi."); return; }
+  if (a === "arreter-sync") { if (!confirm("Arrêter la synchro de ce plan sur cet appareil ? Le plan reste ici, mais ne suivra plus les changements de l'autre appareil.")) return; app.modifier(Q => { delete Q.synchro; }); etat.feuille = null; rendreChrome(); return; }
   if (a === "retablir") { retablir(); return; }
   if (a === "vue") { changerVue(b.dataset.v, true); return; }
   if (a === "menu") { etat.menu = etat.menu === b.dataset.m ? null : b.dataset.m; rendreChrome(); return; }
