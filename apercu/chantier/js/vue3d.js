@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612111930";
+import * as M from "./modele.js?v=202612112000";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -592,10 +592,10 @@ export function vue3D(T, canvas, app) {
     pas();
   }
   /* clavier (ordinateur), fluide tant que la touche est tenue :
-     vue 3D : flèches = se déplacer, Maj + flèches = tourner / pencher, + et − = zoomer ;
-     visite : ↑ ↓ = avancer / reculer, ← → = tourner, Maj + ← → = pas de côté, + et − = avancer / reculer */
+     vue 3D : flèches = se déplacer, Maj + flèches = tourner / pencher, Z = zoomer, S = dézoomer ;
+     visite : ↑ ↓ = avancer / reculer, ← → = tourner, Maj + ← → = pas de côté, Z et S = avancer / reculer */
   const tenues = new Set(); let maj = false, tPrec = 0, boucle = null;
-  const TOUCHES = { ArrowUp: "h", ArrowDown: "b", ArrowLeft: "g", ArrowRight: "d", "+": "p", "=": "p", Add: "p", "-": "m", "_": "m", Subtract: "m", PageUp: "p", PageDown: "m" };
+  const TOUCHES = { ArrowUp: "h", ArrowDown: "b", ArrowLeft: "g", ArrowRight: "d", z: "p", Z: "p", s: "m", S: "m" };
   const actif = () => app.clavier !== false && canvas.isConnected && canvas.offsetParent !== null && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName);
   const clavier = e => {
     if (e.key === "Shift") { maj = true; return; }
