@@ -549,7 +549,12 @@ export function zoneFace(P, mur, f) {
 }
 /* m² d'une face de mur (ouvertures déduites) */
 export function surfaceFace(P, mur, f) {
-  const z = zoneFace(P, mur, f);
+  const z = zoneFace(P, mur, f), Z = (mur.faces || {})[f] || {};
+  /* sans zone choisie à la main : on compte les morceaux de face visibles (entre les murs qui la touchent) */
+  if ((Z.t0 === "" || Z.t0 == null) && (Z.t1 === "" || Z.t1 == null) && mur.statut !== "a_supprimer" && mursActifs(P, mur.niveau).includes(mur)) {
+    const F = facesVisibles(P, mur)[f] || [], trous = trousDuMur(P, mur);
+    return F.reduce((s, [t0, t1]) => s + rectsSansOuvertures(t0, t1, z.z0, z.z1, trous).reduce((u, r) => u + (r.t1 - r.t0) * (r.z1 - r.z0), 0), 0);
+  }
   return rectsSansOuvertures(z.t0, z.t1, z.z0, z.z1, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
 }
 /* la pièce qui contient un point (pour dire « face côté Cuisine ») */
@@ -1237,4 +1242,214 @@ export function exemple() {
   P.elements.push(creer("mur", N1.id, { a: [0, 4.5], b: [8.5, 4.5], ep: 0.1 }, "existant"));
   P.elements.push(creer("velux", N1.id, { x: 2.5, y: 6.2 }, "a_creer"));
   return P;
+}
+
+/* ===================== outil intelligent =====================
+   - les murs se raccordent tout seuls (coins ouverts refermés, bouts qui dépassent un peu coupés, murs qui s'arrêtent juste avant un autre prolongés) ;
+   - le métrage d'un mur se lit sur ses faces visibles : il s'arrête là où un autre mur le touche ;
+   - la surface au sol d'une pièce est nette : sans l'épaisseur des murs ;
+   - un toucher dans un espace fermé par des murs crée la pièce, collée aux faces des murs. */
+export const mursActifs = (P, nid) => P.elements.filter(e => e.type === "mur" && e.niveau === nid && e.statut !== "a_supprimer" && e.geo && e.geo.a && e.geo.b && dist(e.geo.a, e.geo.b) > 0.01);
+/* croisement des axes de deux murs (null s'ils sont presque parallèles, moins de 10°) */
+export function interAxes(a1, b1, a2, b2) {
+  const d1 = [b1[0] - a1[0], b1[1] - a1[1]], d2 = [b2[0] - a2[0], b2[1] - a2[1]], den = d1[0] * d2[1] - d1[1] * d2[0];
+  if (Math.abs(den) < 0.17 * Math.hypot(...d1) * Math.hypot(...d2)) return null;
+  const t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den;
+  return [a1[0] + d1[0] * t, a1[1] + d1[1] * t];
+}
+/* un bout de mur posé contre un autre mur (sur son bout, ou dans son épaisseur) */
+function boutJoint(E, x) {
+  if (dist(E, x.geo.a) < 0.03 || dist(E, x.geo.b) < 0.03) return true;
+  const r = projeter(E, x.geo.a, x.geo.b);
+  return r.t > -0.01 && r.t < r.L + 0.01 && r.d < x.geo.ep / 2 + 0.02;
+}
+/* le rectangle d'un mur ; un bout raccordé est prolongé d'une demi-épaisseur (le coin extérieur est plein) */
+function rectMur(w, Ms) {
+  const { a, b, ep } = w.geo, L = dist(a, b), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1] * ep / 2, u[0] * ep / 2];
+  const ea = Ms.some(x => x !== w && boutJoint(a, x)) ? ep / 2 : 0, eb = Ms.some(x => x !== w && boutJoint(b, x)) ? ep / 2 : 0;
+  const A = [a[0] - u[0] * ea, a[1] - u[1] * ea], B = [b[0] + u[0] * eb, b[1] + u[1] * eb];
+  return { pts: [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]], ea, eb };
+}
+export function contexteMurs(P, nid) {
+  const Ms = mursActifs(P, nid), rects = new Map();
+  Ms.forEach(w => rects.set(w.id, rectMur(w, Ms)));
+  return { Ms, rects };
+}
+/* la partie d'une droite (o + u·t) strictement dans un polygone convexe : [t0, t1] ou null */
+function coupeConvexe(o, u, pts, eps = 0.003) {
+  const c = centre(pts);
+  let lo = -Infinity, hi = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    let nx = -(q[1] - p[1]), ny = q[0] - p[0];
+    const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    if ((c[0] - p[0]) * nx + (c[1] - p[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const g1 = u[0] * nx + u[1] * ny, g0 = (o[0] - p[0]) * nx + (o[1] - p[1]) * ny - (Math.abs(g1) < 0.2 ? eps : 0); // la marge ne joue que pour les bords le long de la droite
+    if (Math.abs(g1) < 1e-9) { if (g0 <= 0) return null; continue; }
+    const t = -g0 / g1;
+    if (g1 > 0) lo = Math.max(lo, t); else hi = Math.min(hi, t);
+  }
+  return hi - lo > 1e-4 ? [lo, hi] : null;
+}
+const oterIntervalle = (L, [c0, c1]) => L.flatMap(([x, y]) => (c1 <= x || c0 >= y ? [[x, y]] : [...(c0 > x ? [[x, c0]] : []), ...(c1 < y ? [[c1, y]] : [])]));
+/* les faces visibles d'un mur : pour chaque côté (A = à gauche de a→b, B = à droite), les morceaux [t0, t1] le long du mur que l'on voit */
+export function facesVisibles(P, w, ctx = null) {
+  ctx = ctx || contexteMurs(P, w.niveau);
+  const R = ctx.rects.get(w.id) || rectMur(w, ctx.Ms);
+  const { a, b, ep } = w.geo, L = dist(a, b), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]];
+  const res = {};
+  ["A", "B"].forEach(f => {
+    const s = f === "A" ? 1 : -1, o = [a[0] + n[0] * ep / 2 * s, a[1] + n[1] * ep / 2 * s];
+    let libres = [[-R.ea, L + R.eb]];
+    ctx.Ms.forEach(x => { if (x === w) return; const c = coupeConvexe(o, u, ctx.rects.get(x.id).pts); if (c) libres = oterIntervalle(libres, c); });
+    res[f] = libres.filter(([x, y]) => y - x > 0.02).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+  });
+  return res;
+}
+/* le point d'une face (côté f, à la distance t du début du mur) */
+export function pointFace(w, f, t) {
+  const { a, b, ep } = w.geo, L = dist(a, b) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], s = f === "A" ? 1 : -1;
+  return [a[0] + u[0] * t - u[1] * ep / 2 * s, a[1] + u[1] * t + u[0] * ep / 2 * s];
+}
+
+/* ---------- auto-correction des murs d'un niveau (ou de certains murs) : renvoie le nombre de raccords faits ---------- */
+export function corrigerMurs(P, nid, ids = null) {
+  let n = 0;
+  const r3 = v => Math.round(v * 1000) / 1000, pt3 = p => [r3(p[0]), r3(p[1])];
+  const cibles = mursActifs(P, nid).filter(w => !w.verrou && (!ids || ids.includes(w.id)));
+  cibles.forEach(w => ["a", "b"].forEach(k => {
+    const Ms = mursActifs(P, nid);
+    if (!Ms.includes(w)) return;
+    const E = w.geo[k], O = w.geo[k === "a" ? "b" : "a"], tol = Math.max(0.35, w.geo.ep * 2);
+    let best = null, deja = false;
+    Ms.forEach(x => {
+      if (x === w || deja) return;
+      if (dist(E, x.geo.a) < 0.005 || dist(E, x.geo.b) < 0.005) { deja = true; return; }
+      const r = projeter(E, x.geo.a, x.geo.b);
+      if (r.d < 0.005 && r.t > 0 && r.t < r.L) { deja = true; return; }
+      const X = interAxes(w.geo.a, w.geo.b, x.geo.a, x.geo.b);
+      /* coin ouvert : deux bouts proches, on les pose au croisement des deux murs */
+      ["a", "b"].forEach(kx => {
+        const Q = x.geo[kx], dc = dist(E, Q);
+        if (dc >= tol) return;
+        if (X && dist(X, E) < tol && dist(X, Q) < tol) {
+          const c = { X: x.verrou ? Q : X, x, kx, cout: dist(X, E) + dist(X, Q) };
+          if (!best || c.cout < best.cout) best = c;
+        } else if (!X && projeter(Q, w.geo.a, w.geo.b).d < 0.03 && (!best || dc < best.cout)) best = { X: Q, cout: dc }; // dans le prolongement
+      });
+      /* T : le bout s'arrête juste avant le mur, ou le dépasse un peu */
+      if (X && r.t > 0.05 && r.t < r.L - 0.05) {
+        const rx = projeter(X, x.geo.a, x.geo.b), c = dist(X, E);
+        if (rx.t > 0.02 && rx.t < rx.L - 0.02 && c < tol && (!best || c < best.cout)) best = { X, cout: c };
+      }
+    });
+    if (deja || !best || best.cout < 0.002 || dist(best.X, O) < 0.15) return;
+    const X = pt3(best.X);
+    deplacerBout(P, w, k, X);
+    if (best.x && !best.x.verrou && dist(best.x.geo[best.kx], X) > 0.002) deplacerBout(P, best.x, best.kx, X);
+    [w, best.x].filter(Boolean).forEach(m => ouverturesDuMur(P, m).forEach(o => { o.geo.t = r2(Math.max(o.geo.l / 2, Math.min(longueur(m) - o.geo.l / 2, o.geo.t))); }));
+    n++;
+  }));
+  return n;
+}
+
+/* ---------- surface au sol nette (sans les murs), gardée en mémoire tant que rien ne change ---------- */
+const cacheSol = new Map();
+/* à la hauteur y : les morceaux [x0, x1] dans un polygone (règle pair-impair) */
+function rangee(pts, y) {
+  const xs = [];
+  for (let i = 0; i < pts.length; i++) { const [xa, ya] = pts[i], [xb, yb] = pts[(i + 1) % pts.length]; if ((ya > y) !== (yb > y)) xs.push(xa + ((y - ya) * (xb - xa)) / (yb - ya)); }
+  xs.sort((m, n) => m - n);
+  const r = []; for (let i = 0; i + 1 < xs.length; i += 2) r.push([xs[i], xs[i + 1]]);
+  return r;
+}
+export function surfaceSol(P, el, ctx = null) {
+  const pts = el.geo && el.geo.pts;
+  if (!pts || pts.length < 3) return 0;
+  const brut = aire(pts);
+  ctx = ctx || contexteMurs(P, el.niveau);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const R = ctx.Ms.map(w => ctx.rects.get(w.id).pts).filter(r => r.some(p => p[0] > x0 - 0.5 && p[0] < x1 + 0.5 && p[1] > y0 - 0.5 && p[1] < y1 + 0.5));
+  if (!R.length) return brut;
+  const cle = JSON.stringify([pts, R]);
+  if (cacheSol.has(cle)) return cacheSol.get(cle);
+  /* rangée par rangée : la largeur dans la pièce, moins ce que couvrent les murs (calcul exact en x) */
+  const nR = Math.min(600, Math.max(60, Math.ceil((y1 - y0) / 0.01))), h = (y1 - y0) / nR;
+  let mur = 0, tout = 0;
+  for (let k = 0; k < nR; k++) {
+    const y = y0 + (k + 0.5) * h, dans = rangee(pts, y);
+    if (!dans.length) continue;
+    const couv = R.flatMap(r => rangee(r, y)).sort((m, n) => m[0] - n[0]);
+    const fus = []; couv.forEach(c => { const l = fus[fus.length - 1]; if (l && c[0] <= l[1]) l[1] = Math.max(l[1], c[1]); else fus.push([...c]); });
+    dans.forEach(([a, b]) => { tout += b - a; fus.forEach(([c, d]) => { const lo = Math.max(a, c), hi = Math.min(b, d); if (hi > lo) mur += hi - lo; }); });
+  }
+  const v = tout ? r2(brut * (1 - mur / tout)) : brut;
+  if (cacheSol.size > 500) cacheSol.clear();
+  cacheSol.set(cle, v);
+  return v;
+}
+
+/* ---------- pièce automatique : l'espace fermé par des murs autour du point touché ---------- */
+export function pieceAuto(P, nid, p) {
+  const ctx = contexteMurs(P, nid);
+  if (ctx.Ms.length < 3) return null;
+  const tous = ctx.Ms.flatMap(w => ctx.rects.get(w.id).pts);
+  const X0 = Math.min(...tous.map(q => q[0])) - 0.3, X1 = Math.max(...tous.map(q => q[0])) + 0.3, Y0 = Math.min(...tous.map(q => q[1])) - 0.3, Y1 = Math.max(...tous.map(q => q[1])) + 0.3;
+  if (p[0] <= X0 || p[0] >= X1 || p[1] <= Y0 || p[1] >= Y1) return null;
+  const h = Math.max(0.02, Math.sqrt(((X1 - X0) * (Y1 - Y0)) / 400000)), nx = Math.ceil((X1 - X0) / h), ny = Math.ceil((Y1 - Y0) / h);
+  const bloc = new Uint8Array(nx * ny), id = (i, j) => j * nx + i;
+  /* les murs bouchent la grille (un peu élargis pour ne pas laisser filer le remplissage entre deux murs qui se touchent) */
+  ctx.Ms.forEach(w => {
+    const r = ctx.rects.get(w.id).pts, c = centre(r), gr = r.map(q => { const d = dist(q, c) || 1; return [q[0] + (q[0] - c[0]) / d * h, q[1] + (q[1] - c[1]) / d * h]; });
+    const i0 = Math.max(0, Math.floor((Math.min(...gr.map(q => q[0])) - X0) / h)), i1 = Math.min(nx - 1, Math.ceil((Math.max(...gr.map(q => q[0])) - X0) / h));
+    const j0 = Math.max(0, Math.floor((Math.min(...gr.map(q => q[1])) - Y0) / h)), j1 = Math.min(ny - 1, Math.ceil((Math.max(...gr.map(q => q[1])) - Y0) / h));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (dedans([X0 + (i + 0.5) * h, Y0 + (j + 0.5) * h], gr)) bloc[id(i, j)] = 1;
+  });
+  const si = Math.floor((p[0] - X0) / h), sj = Math.floor((p[1] - Y0) / h);
+  if (bloc[id(si, sj)]) return null;
+  const vu = new Uint8Array(nx * ny), pile = [id(si, sj)];
+  vu[pile[0]] = 1;
+  while (pile.length) {
+    const c = pile.pop(), i = c % nx, j = (c - i) / nx;
+    if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) return null; // le remplissage sort de la maison : l'espace n'est pas fermé
+    for (const d of [c - 1, c + 1, c - nx, c + nx]) if (!vu[d] && !bloc[d]) { vu[d] = 1; pile.push(d); }
+  }
+  const dansZone = q => { const i = Math.floor((q[0] - X0) / h), j = Math.floor((q[1] - Y0) / h); return i >= 0 && j >= 0 && i < nx && j < ny && vu[id(i, j)] === 1; };
+  /* les bords de la pièce : les morceaux de faces visibles tournés vers la zone remplie, et les bouts libres des murs */
+  const segs = [];
+  ctx.Ms.forEach(w => {
+    const F = facesVisibles(P, w, ctx), { a, b } = w.geo, L = dist(a, b), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    ["A", "B"].forEach(f => F[f].forEach(([t0, t1]) => {
+      const s = f === "A" ? 1 : -1, m = pointFace(w, f, (t0 + t1) / 2), out = [-u[1] * s, u[0] * s];
+      if ([0.04, 0.08].some(d => dansZone([m[0] + out[0] * d, m[1] + out[1] * d]))) segs.push([pointFace(w, f, t0), pointFace(w, f, t1)]);
+    }));
+    const R = ctx.rects.get(w.id);
+    [["a", -R.ea, -1], ["b", L + R.eb, 1]].forEach(([k, t, dir]) => {
+      const A = pointFace(w, "A", t), B = pointFace(w, "B", t), m = [(A[0] + B[0]) / 2 + u[0] * dir * 0.06, (A[1] + B[1]) / 2 + u[1] * dir * 0.06];
+      if (dansZone(m)) segs.push([A, B]);
+    });
+  });
+  if (segs.length < 3) return null;
+  /* les enchaîner en contours (bouts communs à 1 cm près) ; on garde le plus grand */
+  const cle = q => `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)}`, voisins = new Map();
+  segs.forEach((s, i) => [0, 1].forEach(e => { const k = cle(s[e]); if (!voisins.has(k)) voisins.set(k, []); voisins.get(k).push([i, e]); }));
+  const pris = new Set(), contours = [];
+  segs.forEach((s0, i0) => {
+    if (pris.has(i0)) return;
+    const C = [s0[0]]; let i = i0, e = 1;
+    pris.add(i0);
+    for (let garde = 0; garde < 400; garde++) {
+      const q = segs[i][e]; C.push(q);
+      const suiv = (voisins.get(cle(q)) || []).find(([j]) => !pris.has(j));
+      if (!suiv) break;
+      pris.add(suiv[0]); i = suiv[0]; e = 1 - suiv[1];
+    }
+    if (C.length >= 4 && dist(C[0], C[C.length - 1]) < 0.02) contours.push(C.slice(0, -1));
+  });
+  if (!contours.length) return null;
+  let pts = contours.sort((x, y) => aire(y) - aire(x))[0];
+  /* points alignés en trop */
+  pts = pts.filter((q, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; return Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) > 0.0005; });
+  if (pts.length < 3 || !dedans(p, pts)) return null;
+  return pts.map(q => [r2(q[0]), r2(q[1])]);
 }

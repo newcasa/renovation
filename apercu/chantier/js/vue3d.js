@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612112130";
+import * as M from "./modele.js?v=202612120900";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -215,7 +215,7 @@ export function vue3D(T, canvas, app) {
         if (mode === "orbite") {
           const c0 = M.posNom(P, el), xs = el.geo.pts.map(p => p[0]), lg = Math.max(...xs) - Math.min(...xs);
           const larg = Math.max(0.9, Math.min(2.6, lg * 0.8));
-          plan(el.id, V(c0[0], c0[1], zs + 0.025), larg, larg * 160 / 512, texNom(M.nomVu(el, app.etat.mode === "travaux", app.etat.avantApres ?? 0.5).nom, `${M.r2(M.aire(el.geo.pts)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
+          plan(el.id, V(c0[0], c0[1], zs + 0.025), larg, larg * 160 / 512, texNom(M.nomVu(el, app.etat.mode === "travaux", app.etat.avantApres ?? 0.5).nom, `${M.r2(M.surfaceSol(P, el)).toLocaleString("fr-BE")} m²`), 2, { aPlat: true });
         }
       });
       /* sans pièce : une dalle sous les murs */
