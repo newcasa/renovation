@@ -1,15 +1,15 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612102030";
-import { plan2D } from "./plan2d.js?v=202612102030";
-import { vue3D } from "./vue3d.js?v=202612102030";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612102030";
-import { lireMaisons } from "../../js/stockage.js?v=202612102030";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612102030";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612102030";
+import * as M from "./modele.js?v=202612110900";
+import { plan2D } from "./plan2d.js?v=202612110900";
+import { vue3D } from "./vue3d.js?v=202612110900";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612110900";
+import { lireMaisons } from "../../js/stockage.js?v=202612110900";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612110900";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612110900";
 
-const V = "202612102030";
+const V = "202612110900";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -62,6 +62,47 @@ async function urlPhoto(id) {
   urls.set(id, u);
   return u;
 }
+
+/* ---------- envoyer un plan vers un autre appareil (téléphone → PC) : un fichier avec le plan et ses photos ---------- */
+function idsPhotos(o, S = new Set()) {
+  if (Array.isArray(o)) o.forEach(x => idsPhotos(x, S));
+  else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
+    if (k === "photo" && typeof v === "string") S.add(v);
+    else if (k === "photos" && Array.isArray(v)) v.forEach(x => typeof x === "string" && S.add(x));
+    else if (v && typeof v === "object") idsPhotos(v, S);
+  }
+  return S;
+}
+const enTexte = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(blob); });
+async function exporterPlan(P) {
+  toutEnregistrer();
+  const photos = {};
+  for (const id of idsPhotos(P)) { const p = await tx("readonly", s => s.get(id)).catch(() => null); if (p && p.blob) photos[id] = await enTexte(p.blob); }
+  const nomF = `plan-${String(P.nom || "maison").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "maison"}.json`;
+  const fichier = new File([JSON.stringify({ format: "valou-plan", version: 1, envoye: new Date().toISOString(), projet: P, photos })], nomF, { type: "application/json" });
+  /* sur téléphone : le menu « Partager » (mail, WhatsApp, Drive…) ; sinon, on télécharge le fichier */
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier], title: P.nom }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(fichier); a.download = nomF; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  info("Fichier du plan enregistré dans tes téléchargements : envoie-le sur ton PC, puis ouvre-le avec « 📥 Ouvrir un plan reçu ».");
+}
+async function importerPlan(fichier) {
+  let D;
+  try { D = JSON.parse(await fichier.text()); } catch (e) { info("Ce fichier n'est pas un plan Valou."); return; }
+  const P = D && D.format === "valou-plan" ? D.projet : D && D.format === "valou-chantier" ? D.projet : null;
+  if (!P || !P.id || !Array.isArray(P.niveaux) || !Array.isArray(P.elements)) { info("Ce fichier n'est pas un plan Valou."); return; }
+  const deja = lireProjets().find(x => x.id === P.id);
+  if (deja && !confirm(`Tu as déjà le plan « ${deja.nom} » ici. Le remplacer par celui du fichier ?`)) return;
+  for (const [id, u] of Object.entries(D.photos || {})) {
+    try { const blob = await (await fetch(u)).blob(); await tx("readwrite", s => s.put({ id, blob, date: Date.now() })); urls.delete(id); } catch (e) {}
+  }
+  if (ecrireProjet(P) === false) return;
+  info(`Plan « ${P.nom} » ouvert sur cet appareil.`);
+  location.hash = `#/p/${P.id}`;
+}
+document.addEventListener("change", e => { if (e.target.matches && e.target.matches("[data-import-plan]") && e.target.files[0]) { importerPlan(e.target.files[0]); e.target.value = ""; } });
 
 /* ---------- l'état de l'éditeur ---------- */
 const etat = { avantApres: 0.5, aimant: localStorage.getItem(cle("valou_chantier_aimant")) !== "non", P: null, niv: null, sel: null, filtre: null, vue: "plan", feuille: null, panneauReduit: false, renommer: false, aLire: [] };
@@ -256,6 +297,7 @@ function accueil() {
     <div class="ch-cartes">
       <button class="ch-carte" data-action="nouveau"><span>＋</span><b>Nouveau plan</b><small>Partir de zéro ou d'une photo du plan</small></button>
       <button class="ch-carte" data-action="exemple"><span>👀</span><b>Voir un exemple</b><small>Une maison fictive déjà remplie</small></button>
+      <label class="ch-carte"><span>📥</span><b>Ouvrir un plan reçu</b><small>Le fichier envoyé depuis ton téléphone ou un autre appareil</small><input type="file" accept=".json,application/json" data-import-plan hidden></label>
     </div>
     ${maisons.length ? `<h2>Reprendre une maison de Valou</h2><div class="ch-liste">${maisons.map(m => { const D = planDeMaison(m.id); return `<div class="ch-ligne"><button class="ch-ligne-b" data-action="depuis" data-id="${esc(m.id)}"><span>🏠</span><span><b>${esc(m.adresse || m.nom || "Maison")}</b><small>${D ? `Ton plan, modifié le ${new Date(D.modifie).toLocaleDateString("fr-BE")} : touche pour le reprendre` : avecPlan(m) ? "Plan déjà lu : murs, pièces, portes et fenêtres repris" : "Pas encore de plan lu : on part d'un plan vide"}</small></span><span class="ch-fl">›</span></button>${D ? `<button class="ch-x" data-action="depuis-neuf" data-id="${esc(m.id)}" aria-label="Refaire un plan neuf" title="Refaire un plan neuf">↺</button>` : ""}</div>`; }).join("")}</div>` : ""}
     ${L.length ? `<h2>Mes plans</h2><div class="ch-liste">${L.map(P => `<div class="ch-ligne"><a href="#/p/${esc(P.id)}"><span>📐</span><span><b>${esc(P.nom)}</b><small>${P.elements.length} éléments · ${M.listeTravaux(P).length} postes de travaux · ${new Date(P.modifie).toLocaleDateString("fr-BE")}</small></span></a><button class="ch-x" data-action="suppr-projet" data-id="${esc(P.id)}" aria-label="Supprimer ce plan">🗑️</button></div>`).join("")}</div>` : ""}
@@ -359,7 +401,7 @@ function rendreChrome() {
   $("#ed-top").innerHTML = `
     <a class="ed-ret" href="${P.maisonId && lireMaisons().some(x => x.id === P.maisonId) ? `../#/maison/${esc(P.maisonId)}` : "#/"}" aria-label="${P.maisonId ? "Retour à la maison" : "Retour à mes plans"}">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
-    <span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
+    <button class="ed-envoi" data-action="envoyer-plan" aria-label="Envoyer ce plan vers un autre appareil" title="Envoyer ce plan vers un autre appareil">📤</button><span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
   const niveaux = M.niveauxTries(P).reverse();
   const tr = etat.mode === "travaux";
@@ -806,6 +848,7 @@ document.addEventListener("click", e => {
   if (!P) return;
   if (a === "renommer-projet") { demander("Nom du plan", "", P.nom, v => { if (v.trim()) app.modifier(Q => { Q.nom = v.trim(); }); }, "text"); return; }
   if (a === "annuler") { annuler(); return; }
+  if (a === "envoyer-plan") { exporterPlan(P); return; }
   if (a === "retablir") { retablir(); return; }
   if (a === "vue") { changerVue(b.dataset.v, true); return; }
   if (a === "menu") { etat.menu = etat.menu === b.dataset.m ? null : b.dataset.m; rendreChrome(); return; }
