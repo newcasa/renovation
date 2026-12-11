@@ -1484,32 +1484,44 @@ export function pieceAuto(P, nid, p) {
    Les murs comptés sont ceux de la maison telle qu'elle est (mode Ma maison). Renvoie { recalees, creees, fusionnees: [noms] } */
 export function lierPiecesAuxMurs(P, nid) {
   const res = { recalees: 0, creees: 0, fusionnees: [] };
-  const Q = vueMaison(P), E = espacesFermes(Q, nid);
-  const pieces = P.elements.filter(e => e.type === "piece" && e.niveau === nid && !e.exterieur && !e.travaux && e.geo && e.geo.pts && e.geo.pts.length >= 3);
-  /* les anciennes pièces deviennent liées quand elles sont seules dans leur espace et de taille proche */
-  const parEspace = new Map();
-  pieces.forEach(pc => { const g = pc.geo.lie ? pc.geo.graine : posNom(P, pc), k = g ? E.ou(g) : 0; pc._k = k > 0 ? k : 0; if (pc._k) { if (!parEspace.has(pc._k)) parEspace.set(pc._k, []); parEspace.get(pc._k).push(pc); } });
-  parEspace.forEach((L, k) => {
-    const r = E.liste.find(x => x.k === k); if (!r) return;
-    const lies = L.filter(pc => pc.geo.lie);
-    if (!lies.length && L.length === 1) { const a = aire(L[0].geo.pts); if (a > r.aire * 0.6 && a < r.aire * 1.5) { L[0].geo.lie = true; lies.push(L[0]); } }
-    if (!lies.length) return;
-    /* une cloison enlevée : deux pièces liées dans le même espace → on garde la plus grande */
-    lies.sort((x, y) => aire(y.geo.pts) - aire(x.geo.pts));
-    lies.slice(1).forEach(pc => { res.fusionnees.push(pc.nom); P.elements = P.elements.filter(e => e.id !== pc.id); });
-    const pc = lies[0];
-    if (JSON.stringify(pc.geo.pts) !== JSON.stringify(r.pts)) { pc.geo.pts = r.pts.map(q => [...q]); res.recalees++; }
-    if (!pc.geo.graine || E.ou(pc.geo.graine) !== k) pc.geo.graine = [...r.graine];
+  const pieces = () => P.elements.filter(e => e.type === "piece" && e.niveau === nid && !e.exterieur && e.geo && e.geo.pts && e.geo.pts.length >= 3);
+  const graineDe = pc => (pc.geo.lie && pc.geo.graine) || posNom(P, pc);
+  const nonFermees = new Set();
+  /* 1. la maison telle qu'elle est (murs existants) ; 2. la maison après travaux (nouveaux murs compris, murs à abattre ôtés) */
+  const avecTravaux = P.elements.some(e => e.type === "mur" && e.niveau === nid && (e.travaux || e.statut === "a_supprimer"));
+  const familles = [{ Q: vueMaison(P), membre: pc => !pc.travaux, occupe: pc => !pc.travaux, statut: "existant", travaux: false }];
+  if (avecTravaux) familles.push({ Q: vueAvantApres(P, 1), membre: pc => pc.travaux || nonFermees.has(pc.id), occupe: pc => pc.statut !== "a_supprimer", statut: "a_creer", travaux: true });
+  familles.forEach((F, fi) => {
+    const E = espacesFermes(F.Q, nid), parEspace = new Map();
+    pieces().filter(F.occupe).forEach(pc => {
+      const g = graineDe(pc), k = g ? E.ou(g) : 0;
+      if (k > 0) { if (!parEspace.has(k)) parEspace.set(k, []); parEspace.get(k).push(pc); }
+      else if (fi === 0 && !pc.geo.libre) nonFermees.add(pc.id); // pas fermée par les murs d'avant : elle suivra les murs d'après travaux
+    });
+    parEspace.forEach((L, k) => {
+      const r = E.liste.find(x => x.k === k); if (!r) return;
+      const M_ = L.filter(pc => F.membre(pc) && !pc.geo.libre && !pc.verrou);
+      const lies = M_.filter(pc => pc.geo.lie);
+      /* une ancienne pièce devient liée quand elle est seule dans son espace et de taille proche */
+      if (!lies.length && L.length === 1 && M_.length === 1) { const a = aire(M_[0].geo.pts); if (a > r.aire * 0.5 && a < r.aire * 1.6) { M_[0].geo.lie = true; lies.push(M_[0]); } }
+      if (!lies.length) return;
+      /* une cloison enlevée : deux pièces liées dans le même espace → on garde la plus grande */
+      lies.sort((x, y) => aire(y.geo.pts) - aire(x.geo.pts));
+      lies.slice(1).forEach(pc => { res.fusionnees.push(pc.nom); P.elements = P.elements.filter(e => e.id !== pc.id); });
+      const pc = lies[0];
+      if (JSON.stringify(pc.geo.pts) !== JSON.stringify(r.pts)) { pc.geo.pts = r.pts.map(q => [...q]); res.recalees++; }
+      if (!pc.geo.graine || E.ou(pc.geo.graine) !== k) pc.geo.graine = [...r.graine];
+    });
+    /* un espace fermé sans pièce : elle se crée (sauf les petits vides de moins de 1 m², gaines, entre deux murs) */
+    E.liste.forEach(r => {
+      if (parEspace.has(r.k) || r.aire < 1) return;
+      const el = creer("piece", nid, { pts: r.pts.map(q => [...q]), lie: true, graine: [...r.graine] }, F.statut);
+      if (F.travaux) el.travaux = true;
+      el.nom = "Pièce " + (P.elements.filter(e => e.type === "piece" && e.niveau === nid).length + 1);
+      P.elements.push(el); res.creees++;
+    });
   });
-  /* un espace fermé sans pièce : elle se crée (sauf les petits vides de moins de 1 m², gaines, entre deux murs) */
-  E.liste.forEach(r => {
-    if (parEspace.has(r.k) || r.aire < 1) return;
-    const el = creer("piece", nid, { pts: r.pts.map(q => [...q]), lie: true, graine: [...r.graine] }, "existant");
-    el.nom = "Pièce " + (P.elements.filter(e => e.type === "piece" && e.niveau === nid).length + 1);
-    P.elements.push(el); res.creees++;
-  });
-  pieces.forEach(pc => delete pc._k);
   return res;
 }
 /* la signature des murs d'un niveau (pour savoir s'ils ont changé) */
-export const signatureMurs = (P, nid) => JSON.stringify(P.elements.filter(e => e.type === "mur" && e.niveau === nid && !e.travaux && e.statut !== "a_supprimer").map(e => [e.geo.a, e.geo.b, e.geo.ep]));
+export const signatureMurs = (P, nid) => JSON.stringify(P.elements.filter(e => e.type === "mur" && e.niveau === nid).map(e => [e.geo.a, e.geo.b, e.geo.ep, e.statut, !!e.travaux]));
