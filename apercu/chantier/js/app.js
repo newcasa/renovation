@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612120900";
-import { plan2D } from "./plan2d.js?v=202612120900";
-import { vue3D } from "./vue3d.js?v=202612120900";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612120900";
-import { lireMaisons } from "../../js/stockage.js?v=202612120900";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612120900";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612120900";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612120900";
+import * as M from "./modele.js?v=202612120930";
+import { plan2D } from "./plan2d.js?v=202612120930";
+import { vue3D } from "./vue3d.js?v=202612120930";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612120930";
+import { lireMaisons } from "../../js/stockage.js?v=202612120930";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612120930";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612120930";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612120930";
 
-const V = "202612120900";
+const V = "202612120930";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -241,7 +241,7 @@ const app = {
   /* une cote touchée en 3D ou en visite : un petit champ s'ouvre là où on a touché (longueur d'un mur, ou hauteur d'un coin) */
   editerCote3D(cote, cx, cy) {
     const P = etat.P, sc = $("#ed-scene");
-    if (!P || !sc) return;
+    if (!P || !sc || cote.t === "S") return; // les m² se lisent, ils ne se tapent pas
     const el = cote.t === "L" ? M.parId(P, cote.id) : null;
     let val;
     if (cote.t === "L") { if (!el) return; val = M.longueur(el); }

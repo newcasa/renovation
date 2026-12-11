@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612120900";
+import * as M from "./modele.js?v=202612120930";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -385,6 +385,9 @@ export function vue3D(T, canvas, app) {
       murs.forEach(w => {
         const [hA, hB] = M.hauteursMur(Pn, w), m = [(w.geo.a[0] + w.geo.b[0]) / 2, (w.geo.a[1] + w.geo.b[1]) / 2];
         etiquette({ t: "L", id: w.id }, `${f2(M.longueur(w))} m`, V(m[0], m[1], zN + 0.22), "#022250");
+        /* les m² de chaque face (faces visibles, portes et fenêtres déduites), posés devant la face */
+        const L = M.longueur(w) || 1, n = [-(w.geo.b[1] - w.geo.a[1]) / L, (w.geo.b[0] - w.geo.a[0]) / L], hm = Math.min(hA, hB);
+        ["A", "B"].forEach(f => { const sg = f === "A" ? 1 : -1, d = w.geo.ep / 2 + 0.12, sf = M.surfaceFace(Pn, w, f); if (sf > 0.05) { const u = [n[1], -n[0]], k = L * (f === "A" ? -0.18 : 0.18); etiquette({ t: "S" }, `${f2(sf)} m²`, V(m[0] + n[0] * d * sg + u[0] * k, m[1] + n[1] * d * sg + u[1] * k, zN + hm * 0.75), "#1F8A4C"); } });
         [[w.geo.a, hA], [w.geo.b, hB]].forEach(([p, h]) => { if (!coins.some(c => M.dist(c, p) < 0.03)) { coins.push(p); etiquette({ t: "H", p: [...p] }, `↕ ${f2(h)} m`, V(p[0], p[1], zN + h * 0.55), "#7B2FBF"); } });
       });
     }
