@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612121030";
+import * as M from "./modele.js?v=202612121130";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -380,11 +380,12 @@ export function plan2D(hote, app) {
     return true;
   }
   function finirPiece() {
-    const pts = trace.pts.slice();
+    const pts = trace.pts.slice(), auto = trace.auto;
     trace = { pts: [], apercu: null };
     if (pts.length < 3) return;
     app.modifier(P => {
-      const el = M.creer("piece", S().niv, { pts }, outil.statut || "existant");
+      /* créée d'un toucher : liée aux murs (elle les suit) ; dessinée coin par coin : libre (un coin cuisine dans un grand espace…) */
+      const el = M.creer("piece", S().niv, auto ? { pts, lie: true, graine: auto } : { pts, libre: true }, outil.statut || "existant");
       if (outil.exterieur) { el.exterieur = true; el.nom = "Terrasse"; }
       else el.nom = "Pièce " + (M.duNiveau(P, S().niv).filter(e => e.type === "piece").length + 1);
       P.elements.push(el);
@@ -406,7 +407,7 @@ export function plan2D(hote, app) {
       app.infoTrace(trace.pts.length);
     } else if (outil.nom === "piece") {
       /* premier toucher dans un espace fermé par des murs : la pièce se crée toute seule, collée aux faces des murs */
-      if (!trace.pts.length) { const auto = M.pieceAuto(S().P, niv, p); if (auto) { trace.pts = auto; finirPiece(); return; } }
+      if (!trace.pts.length) { const auto = M.pieceAuto(S().P, niv, p); if (auto) { trace.pts = auto; trace.auto = [...p]; finirPiece(); return; } }
       if (trace.pts.length >= 3 && M.dist(trace.pts[0], p) < 0.01) { finirPiece(); choisirOutil("choisir"); app.outilFini(); return; }
       trace.pts.push(p);
       dessiner();
@@ -575,7 +576,7 @@ export function plan2D(hote, app) {
     if (g.type === "cote") { if (!g.bouge) editerCote(g.id); return; }
     if (g.type === "cadenas") { app.basculerVerrou(g.id); return; }
     if (g.type === "bouger") {
-      if (g.bouge && g.el && g.el.type === "mur" && S().aimant !== false) M.corrigerMurs(S().P, g.el.niveau, [g.el.id, ...(g.lies || []).map(l => l.w.id)]);
+      if (g.bouge && g.el && g.el.type === "mur" && S().aimant !== false) M.corrigerMurs(S().P, g.el.niveau, [g.el.id, ...(g.lies || []).map(l => l.w.id), ...(g.tees || []).map(t => t.w.id)]);
       if (g.bouge) app.enregistrer();
       return;
     }
@@ -617,7 +618,16 @@ export function plan2D(hote, app) {
         if (!g.poignee) { const u = [el.geo.b[0] - el.geo.a[0], el.geo.b[1] - el.geo.a[1]], v = [w.geo.b[0] - w.geo.a[0], w.geo.b[1] - w.geo.a[1]]; if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.05 * Math.hypot(...u) * Math.hypot(...v)) return; }
         ["a", "b"].forEach(k => bouts.forEach(kb => { if (M.dist(w.geo[k], el.geo[kb]) < 0.03) g.lies.push({ w, k, kb, depart: [...w.geo[k]] }); }));
       });
+      /* les cloisons accrochées au milieu de ce mur (en T) le suivent : elles s'allongent ou raccourcissent dans leur direction */
+      g.tees = [];
+      P.elements.forEach(w => {
+        if (w.type !== "mur" || w.id === el.id || w.niveau !== el.niveau || w.verrou || g.lies.some(l => l.w === w)) return;
+        ["a", "b"].forEach(k => { const r = M.projeter(w.geo[k], el.geo.a, el.geo.b); if (r.d < 0.03 && r.t > 0.03 && r.t < r.L - 0.03) { const o = w.geo[k === "a" ? "b" : "a"]; g.tees.push({ w, k, o: [...o], dir: [w.geo[k][0] - o[0], w.geo[k][1] - o[1]] }); } });
+      });
     }
+  }
+  function suivreTees(g, el) {
+    (g.tees || []).forEach(t => { const X = M.interAxes(t.o, [t.o[0] + t.dir[0], t.o[1] + t.dir[1]], el.geo.a, el.geo.b); if (X && M.dist(X, t.o) > 0.1) t.w.geo[t.k] = X.map(M.r2); });
   }
   function deplacement(g, p) {
     const P = S().P, el = g.el, dx = p[0] - g.p0[0], dy = p[1] - g.p0[1], f = M.TYPES[el.type].forme;
@@ -633,11 +643,13 @@ export function plan2D(hote, app) {
         const q = aimanter(p, { depuis: autre, sauf }).p;
         el.geo[g.poignee] = q;
         g.lies.forEach(l => { l.w.geo[l.k] = [...q]; });
+        suivreTees(g, el);
         /* les portes et fenêtres restent dans le mur */
         M.ouverturesDuMur(P, el).forEach(o => { o.geo.t = Math.max(o.geo.l / 2, Math.min(M.longueur(el) - o.geo.l / 2, o.geo.t)); });
       } else {
         const i = g.poignee, n = el.geo.pts.length, prec = el.geo.pts[(i - 1 + n) % n];
         el.geo.pts[i] = aimanter(p, { depuis: prec, sauf: new Set([el.id]) }).p;
+        delete el.geo.lie; delete el.geo.graine; el.geo.libre = true; // coin bougé à la main : la pièce ne suit plus les murs
       }
       return;
     }
@@ -651,6 +663,8 @@ export function plan2D(hote, app) {
     el.geo = M.clone(g.depart);
     if (f === "point") { M.collerAuMur(P, el, [g.depart.x + dx, g.depart.y + dy]); if (!M.TYPES[el.type].mural) { el.geo.x = M.r2(g.depart.x + ddx); el.geo.y = M.r2(g.depart.y + ddy); } return; }
     M.deplacer(el, ddx, ddy);
+    if (el.type === "mur") suivreTees(g, el);
+    if (f === "piece") { delete el.geo.lie; delete el.geo.graine; el.geo.libre = true; }
     g.lies.forEach(l => { const b = el.geo[l.kb]; l.w.geo[l.k] = [...b]; });
   }
 

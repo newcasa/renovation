@@ -1389,13 +1389,13 @@ export function surfaceSol(P, el, ctx = null) {
   return v;
 }
 
-/* ---------- pièce automatique : l'espace fermé par des murs autour du point touché ---------- */
-export function pieceAuto(P, nid, p) {
-  const ctx = contexteMurs(P, nid);
-  if (ctx.Ms.length < 3) return null;
+/* ---------- les espaces fermés par les murs d'un niveau (une seule passe) ----------
+   renvoie [{ pts, aire, graine }] : le contour collé aux faces des murs, et un point bien à l'intérieur */
+export function espacesFermes(P, nid, ctx = null) {
+  ctx = ctx || contexteMurs(P, nid);
+  if (ctx.Ms.length < 3) return { liste: [], ou: () => -1 };
   const tous = ctx.Ms.flatMap(w => ctx.rects.get(w.id).pts);
   const X0 = Math.min(...tous.map(q => q[0])) - 0.3, X1 = Math.max(...tous.map(q => q[0])) + 0.3, Y0 = Math.min(...tous.map(q => q[1])) - 0.3, Y1 = Math.max(...tous.map(q => q[1])) + 0.3;
-  if (p[0] <= X0 || p[0] >= X1 || p[1] <= Y0 || p[1] >= Y1) return null;
   const h = Math.max(0.02, Math.sqrt(((X1 - X0) * (Y1 - Y0)) / 400000)), nx = Math.ceil((X1 - X0) / h), ny = Math.ceil((Y1 - Y0) / h);
   const bloc = new Uint8Array(nx * ny), id = (i, j) => j * nx + i;
   /* les murs bouchent la grille (un peu élargis pour ne pas laisser filer le remplissage entre deux murs qui se touchent) */
@@ -1405,51 +1405,111 @@ export function pieceAuto(P, nid, p) {
     const j0 = Math.max(0, Math.floor((Math.min(...gr.map(q => q[1])) - Y0) / h)), j1 = Math.min(ny - 1, Math.ceil((Math.max(...gr.map(q => q[1])) - Y0) / h));
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (dedans([X0 + (i + 0.5) * h, Y0 + (j + 0.5) * h], gr)) bloc[id(i, j)] = 1;
   });
-  const si = Math.floor((p[0] - X0) / h), sj = Math.floor((p[1] - Y0) / h);
-  if (bloc[id(si, sj)]) return null;
-  const vu = new Uint8Array(nx * ny), pile = [id(si, sj)];
-  vu[pile[0]] = 1;
-  while (pile.length) {
-    const c = pile.pop(), i = c % nx, j = (c - i) / nx;
-    if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) return null; // le remplissage sort de la maison : l'espace n'est pas fermé
-    for (const d of [c - 1, c + 1, c - nx, c + nx]) if (!vu[d] && !bloc[d]) { vu[d] = 1; pile.push(d); }
+  /* chaque zone libre reçoit un numéro ; celles qui touchent le bord sont dehors (0) */
+  const lab = new Int32Array(nx * ny).fill(-1);
+  let n = 0;
+  const infos = [];
+  for (let s0 = 0; s0 < nx * ny; s0++) {
+    if (bloc[s0] || lab[s0] !== -1) continue;
+    const pile = [s0], cel = []; let bord = false;
+    lab[s0] = -2;
+    while (pile.length) {
+      const c = pile.pop(), i = c % nx, j = (c - i) / nx; cel.push(c);
+      if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) { bord = true; continue; }
+      for (const d of [c - 1, c + 1, c - nx, c + nx]) if (!bloc[d] && lab[d] === -1) { lab[d] = -2; pile.push(d); }
+    }
+    const num = bord ? 0 : ++n;
+    cel.forEach(c => { lab[c] = num; });
+    if (!bord) infos[num] = { cel };
   }
-  const dansZone = q => { const i = Math.floor((q[0] - X0) / h), j = Math.floor((q[1] - Y0) / h); return i >= 0 && j >= 0 && i < nx && j < ny && vu[id(i, j)] === 1; };
-  /* les bords de la pièce : les morceaux de faces visibles tournés vers la zone remplie, et les bouts libres des murs */
+  const ou = q => { const i = Math.floor((q[0] - X0) / h), j = Math.floor((q[1] - Y0) / h); return i >= 0 && j >= 0 && i < nx && j < ny ? lab[id(i, j)] : 0; };
+  /* les bords de chaque espace : morceaux de faces visibles tournés vers lui, et bouts libres des murs */
   const segs = [];
   ctx.Ms.forEach(w => {
     const F = facesVisibles(P, w, ctx), { a, b } = w.geo, L = dist(a, b), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
     ["A", "B"].forEach(f => F[f].forEach(([t0, t1]) => {
-      const s = f === "A" ? 1 : -1, m = pointFace(w, f, (t0 + t1) / 2), out = [-u[1] * s, u[0] * s];
-      if ([0.04, 0.08].some(d => dansZone([m[0] + out[0] * d, m[1] + out[1] * d]))) segs.push([pointFace(w, f, t0), pointFace(w, f, t1)]);
+      const sg = f === "A" ? 1 : -1, m = pointFace(w, f, (t0 + t1) / 2), out = [-u[1] * sg, u[0] * sg];
+      const k = [0.04, 0.08].map(d => ou([m[0] + out[0] * d, m[1] + out[1] * d])).find(x => x > 0);
+      if (k) segs.push({ k, s: [pointFace(w, f, t0), pointFace(w, f, t1)] });
     }));
     const R = ctx.rects.get(w.id);
-    [["a", -R.ea, -1], ["b", L + R.eb, 1]].forEach(([k, t, dir]) => {
-      const A = pointFace(w, "A", t), B = pointFace(w, "B", t), m = [(A[0] + B[0]) / 2 + u[0] * dir * 0.06, (A[1] + B[1]) / 2 + u[1] * dir * 0.06];
-      if (dansZone(m)) segs.push([A, B]);
+    [[-R.ea, -1], [L + R.eb, 1]].forEach(([t, dir]) => {
+      const A = pointFace(w, "A", t), B = pointFace(w, "B", t), k = ou([(A[0] + B[0]) / 2 + u[0] * dir * 0.06, (A[1] + B[1]) / 2 + u[1] * dir * 0.06]);
+      if (k > 0) segs.push({ k, s: [A, B] });
     });
   });
-  if (segs.length < 3) return null;
-  /* les enchaîner en contours (bouts communs à 1 cm près) ; on garde le plus grand */
-  const cle = q => `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)}`, voisins = new Map();
-  segs.forEach((s, i) => [0, 1].forEach(e => { const k = cle(s[e]); if (!voisins.has(k)) voisins.set(k, []); voisins.get(k).push([i, e]); }));
-  const pris = new Set(), contours = [];
-  segs.forEach((s0, i0) => {
-    if (pris.has(i0)) return;
-    const C = [s0[0]]; let i = i0, e = 1;
-    pris.add(i0);
-    for (let garde = 0; garde < 400; garde++) {
-      const q = segs[i][e]; C.push(q);
-      const suiv = (voisins.get(cle(q)) || []).find(([j]) => !pris.has(j));
-      if (!suiv) break;
-      pris.add(suiv[0]); i = suiv[0]; e = 1 - suiv[1];
-    }
-    if (C.length >= 4 && dist(C[0], C[C.length - 1]) < 0.02) contours.push(C.slice(0, -1));
-  });
-  if (!contours.length) return null;
-  let pts = contours.sort((x, y) => aire(y) - aire(x))[0];
-  /* points alignés en trop */
-  pts = pts.filter((q, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; return Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) > 0.0005; });
-  if (pts.length < 3 || !dedans(p, pts)) return null;
-  return pts.map(q => [r2(q[0]), r2(q[1])]);
+  const liste = [];
+  for (let k = 1; k <= n; k++) {
+    const S = segs.filter(x => x.k === k).map(x => x.s);
+    if (S.length < 3) continue;
+    const cle = q => `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)}`, voisins = new Map();
+    S.forEach((sg, i) => [0, 1].forEach(e => { const c = cle(sg[e]); if (!voisins.has(c)) voisins.set(c, []); voisins.get(c).push([i, e]); }));
+    const pris = new Set(), contours = [];
+    S.forEach((s0, i0) => {
+      if (pris.has(i0)) return;
+      const C = [s0[0]]; let i = i0, e = 1;
+      pris.add(i0);
+      for (let garde = 0; garde < 400; garde++) {
+        const q = S[i][e]; C.push(q);
+        const suiv = (voisins.get(cle(q)) || []).find(([j]) => !pris.has(j));
+        if (!suiv) break;
+        pris.add(suiv[0]); i = suiv[0]; e = 1 - suiv[1];
+      }
+      if (C.length >= 4 && dist(C[0], C[C.length - 1]) < 0.02) contours.push(C.slice(0, -1));
+    });
+    if (!contours.length) continue;
+    let pts = contours.sort((x, y) => aire(y) - aire(x))[0];
+    pts = pts.filter((q, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; return Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) > 0.0005; }).map(q => [r2(q[0]), r2(q[1])]);
+    if (pts.length < 3) continue;
+    /* la graine : la case de la zone la plus loin des murs (au centre de la pièce) */
+    const cel = infos[k].cel, c0 = cel[Math.floor(cel.length / 2)], gi = c0 % nx, gj = (c0 - gi) / nx;
+    let graine = [X0 + (gi + 0.5) * h, Y0 + (gj + 0.5) * h];
+    const cc = centre(pts); if (ou(cc) === k) graine = cc;
+    liste.push({ k, pts, aire: aire(pts), graine: [r2(graine[0]), r2(graine[1])] });
+  }
+  return { liste, ou };
 }
+/* pièce automatique : l'espace fermé par des murs autour du point touché */
+export function pieceAuto(P, nid, p) {
+  const E = espacesFermes(P, nid), k = E.ou(p);
+  if (k <= 0) return null;
+  const r = E.liste.find(x => x.k === k);
+  return r && dedans(p, r.pts) ? r.pts : null;
+}
+
+/* ---------- les pièces définies par les murs ----------
+   une pièce « liée » (geo.lie) suit les murs : son contour est l'espace fermé où se trouve sa graine.
+   Après chaque changement de murs : les pièces liées se recalent, deux pièces réunies (cloison enlevée) n'en font plus qu'une,
+   et chaque nouvel espace fermé reçoit sa pièce. Les pièces dessinées à la main dans un grand espace (coin cuisine…) restent libres.
+   Les murs comptés sont ceux de la maison telle qu'elle est (mode Ma maison). Renvoie { recalees, creees, fusionnees: [noms] } */
+export function lierPiecesAuxMurs(P, nid) {
+  const res = { recalees: 0, creees: 0, fusionnees: [] };
+  const Q = vueMaison(P), E = espacesFermes(Q, nid);
+  const pieces = P.elements.filter(e => e.type === "piece" && e.niveau === nid && !e.exterieur && !e.travaux && e.geo && e.geo.pts && e.geo.pts.length >= 3);
+  /* les anciennes pièces deviennent liées quand elles sont seules dans leur espace et de taille proche */
+  const parEspace = new Map();
+  pieces.forEach(pc => { const g = pc.geo.lie ? pc.geo.graine : posNom(P, pc), k = g ? E.ou(g) : 0; pc._k = k > 0 ? k : 0; if (pc._k) { if (!parEspace.has(pc._k)) parEspace.set(pc._k, []); parEspace.get(pc._k).push(pc); } });
+  parEspace.forEach((L, k) => {
+    const r = E.liste.find(x => x.k === k); if (!r) return;
+    const lies = L.filter(pc => pc.geo.lie);
+    if (!lies.length && L.length === 1) { const a = aire(L[0].geo.pts); if (a > r.aire * 0.6 && a < r.aire * 1.5) { L[0].geo.lie = true; lies.push(L[0]); } }
+    if (!lies.length) return;
+    /* une cloison enlevée : deux pièces liées dans le même espace → on garde la plus grande */
+    lies.sort((x, y) => aire(y.geo.pts) - aire(x.geo.pts));
+    lies.slice(1).forEach(pc => { res.fusionnees.push(pc.nom); P.elements = P.elements.filter(e => e.id !== pc.id); });
+    const pc = lies[0];
+    if (JSON.stringify(pc.geo.pts) !== JSON.stringify(r.pts)) { pc.geo.pts = r.pts.map(q => [...q]); res.recalees++; }
+    if (!pc.geo.graine || E.ou(pc.geo.graine) !== k) pc.geo.graine = [...r.graine];
+  });
+  /* un espace fermé sans pièce : elle se crée (sauf les petits vides de moins de 1 m², gaines, entre deux murs) */
+  E.liste.forEach(r => {
+    if (parEspace.has(r.k) || r.aire < 1) return;
+    const el = creer("piece", nid, { pts: r.pts.map(q => [...q]), lie: true, graine: [...r.graine] }, "existant");
+    el.nom = "Pièce " + (P.elements.filter(e => e.type === "piece" && e.niveau === nid).length + 1);
+    P.elements.push(el); res.creees++;
+  });
+  pieces.forEach(pc => delete pc._k);
+  return res;
+}
+/* la signature des murs d'un niveau (pour savoir s'ils ont changé) */
+export const signatureMurs = (P, nid) => JSON.stringify(P.elements.filter(e => e.type === "mur" && e.niveau === nid && !e.travaux && e.statut !== "a_supprimer").map(e => [e.geo.a, e.geo.b, e.geo.ep]));

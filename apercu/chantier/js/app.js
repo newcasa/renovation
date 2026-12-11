@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612121030";
-import { plan2D } from "./plan2d.js?v=202612121030";
-import { vue3D } from "./vue3d.js?v=202612121030";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612121030";
-import { lireMaisons } from "../../js/stockage.js?v=202612121030";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612121030";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612121030";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612121030";
+import * as M from "./modele.js?v=202612121130";
+import { plan2D } from "./plan2d.js?v=202612121130";
+import { vue3D } from "./vue3d.js?v=202612121130";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612121130";
+import { lireMaisons } from "../../js/stockage.js?v=202612121130";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612121130";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612121130";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612121130";
 
-const V = "202612121030";
+const V = "202612121130";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -279,6 +279,7 @@ const app = {
   },
   enregistrer() {
     if (etat.extAvant) { const e = etat.extAvant; etat.extAvant = null; reporterExterieurs(e); }
+    if (etat.P) lierPieces();
     /* enregistré tout de suite : rien ne se perd si on quitte le plan juste après */
     if (etat.P) ecrireProjet(etat.P);
     redessiner();
@@ -419,6 +420,8 @@ function ouvrir(id) {
   fermerEditeur();
   Object.assign(etat, { P, mode: M.modeDe(P), niv: (P.niveaux.find(n => n.e === 0) || P.niveaux[0]).id, sel: null, filtre: null, vue: "plan", feuille: null, aide: null });
   hist.vider();
+  etat.sigMurs = {};
+  lierPieces(true); // à l'ouverture : les pièces se calent sur les murs
   /* un élément « À créer » n'existe pas encore : c'est un travail (plans faits avant les deux modes) */
   P.elements.forEach(e => { if (e.statut === "a_creer" && e.travaux === undefined) e.travaux = true; });
   racine.innerHTML = `
@@ -435,6 +438,21 @@ function ouvrir(id) {
   rendreChrome();
   requestAnimationFrame(() => plan.cadrer());
   if (P.synchro) setTimeout(verifierSync, 300);
+}
+/* les pièces définies par les murs : après chaque changement de murs, elles se recalent, se réunissent ou se créent */
+function lierPieces(silence = false) {
+  const P = etat.P; if (!P) return;
+  etat.sigMurs = etat.sigMurs || {};
+  const msg = [];
+  P.niveaux.forEach(N => {
+    const sig = M.signatureMurs(P, N.id);
+    if (etat.sigMurs[N.id] === sig) return;
+    etat.sigMurs[N.id] = sig;
+    const r = M.lierPiecesAuxMurs(P, N.id);
+    if (r.creees) msg.push(`${r.creees} nouvelle${r.creees > 1 ? "s" : ""} pièce${r.creees > 1 ? "s" : ""} (espace fermé par les murs)`);
+    if (r.fusionnees.length) msg.push(`${r.fusionnees.join(", ")} : réunie${r.fusionnees.length > 1 ? "s" : ""} à la pièce voisine (plus de cloison)`);
+  });
+  if (msg.length && !silence) info(msg.join(" · "));
 }
 function fermerEditeur() {
   toutEnregistrer();
