@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612111830";
-import { plan2D } from "./plan2d.js?v=202612111830";
-import { vue3D } from "./vue3d.js?v=202612111830";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612111830";
-import { lireMaisons } from "../../js/stockage.js?v=202612111830";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612111830";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612111830";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612111830";
+import * as M from "./modele.js?v=202612111930";
+import { plan2D } from "./plan2d.js?v=202612111930";
+import { vue3D } from "./vue3d.js?v=202612111930";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612111930";
+import { lireMaisons } from "../../js/stockage.js?v=202612111930";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612111930";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612111930";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612111930";
 
-const V = "202612111830";
+const V = "202612111930";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -423,7 +423,7 @@ function ouvrir(id) {
   <div class="ed">
     <header class="ed-top" id="ed-top"></header>
     <div class="ed-barre" id="ed-barre"></div>
-    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-op"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
+    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div class="ed-clavier" aria-hidden="true">⌨️ <span>Flèches : se déplacer</span> · <b>+</b> <b>−</b> <span>: zoomer</span> · <span>Maj + flèches : tourner</span></div><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-op"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
     <nav class="ed-outils" id="ed-outils"></nav>
     <section class="ed-panneau" id="ed-panneau" hidden></section>
   </div>`;

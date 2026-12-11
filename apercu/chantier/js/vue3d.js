@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612111830";
+import * as M from "./modele.js?v=202612111930";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -591,17 +591,50 @@ export function vue3D(T, canvas, app) {
     };
     pas();
   }
-  /* clavier : flèches pour avancer / tourner */
+  /* clavier (ordinateur), fluide tant que la touche est tenue :
+     vue 3D : flèches = se déplacer, Maj + flèches = tourner / pencher, + et − = zoomer ;
+     visite : ↑ ↓ = avancer / reculer, ← → = tourner, Maj + ← → = pas de côté, + et − = avancer / reculer */
+  const tenues = new Set(); let maj = false, tPrec = 0, boucle = null;
+  const TOUCHES = { ArrowUp: "h", ArrowDown: "b", ArrowLeft: "g", ArrowRight: "d", "+": "p", "=": "p", Add: "p", "-": "m", "_": "m", Subtract: "m", PageUp: "p", PageDown: "m" };
+  const actif = () => app.clavier !== false && canvas.isConnected && canvas.offsetParent !== null && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName);
   const clavier = e => {
-    if (!canvas.isConnected || canvas.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
-    const k = { ArrowUp: 1, ArrowDown: -1 }[e.key], t = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
-    if (!k && !t) return;
+    if (e.key === "Shift") { maj = true; return; }
+    const c = TOUCHES[e.key];
+    if (!c || e.ctrlKey || e.metaKey || e.altKey || !actif()) return;
     e.preventDefault();
-    if (mode === "visite") { if (k) { const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)]; vis.pos = [vis.pos[0] + f[0] * 0.3 * k, 0, vis.pos[2] + f[1] * 0.3 * k]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]); } if (t) vis.yaw += 0.12 * t; }
-    else { if (k) orb.dist = Math.max(2, orb.dist * (1 - 0.1 * k)); if (t) orb.yaw += 0.12 * t; }
-    demander();
+    maj = e.shiftKey;
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    if (finPlongee) finPlongee();
+    tenues.add(c);
+    if (!boucle) { tPrec = performance.now(); boucle = requestAnimationFrame(avancerClavier); }
   };
+  const lacher = e => { if (e.key === "Shift") maj = false; const c = TOUCHES[e.key]; if (c) tenues.delete(c); };
+  const toutLacher = () => { tenues.clear(); maj = false; };
+  function avancerClavier(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - tPrec) / 1000)); tPrec = t;
+    if (!tenues.size || !actif()) { boucle = null; tenues.clear(); return; }
+    const on = c => (tenues.has(c) ? 1 : 0), av = on("h") - on("b"), lat = on("d") - on("g"), zo = on("p") - on("m");
+    if (mode === "orbite") {
+      if (maj) { orb.yaw -= lat * 1.6 * dt; orb.pitch = Math.max(0.08, Math.min(1.52, orb.pitch + av * 1.1 * dt)); }
+      else if (av || lat) {
+        const v = Math.max(3, orb.dist * 0.6) * dt, sy = Math.sin(orb.yaw), cy = Math.cos(orb.yaw);
+        orb.cible = [orb.cible[0] + (-sy * av + cy * lat) * v, orb.cible[1], orb.cible[2] + (-cy * av - sy * lat) * v];
+      }
+      if (zo) orb.dist = Math.max(2, Math.min(120, orb.dist * Math.exp(-zo * 1.6 * dt)));
+    } else {
+      const pas = (av + zo) * 2.2 * dt, cote = maj ? lat * 1.8 * dt : 0;
+      if (!maj) vis.yaw -= lat * 1.8 * dt;
+      if (pas || cote) {
+        const f = [-Math.sin(vis.yaw), -Math.cos(vis.yaw)], d = [Math.cos(vis.yaw), -Math.sin(vis.yaw)];
+        vis.pos = [vis.pos[0] + f[0] * pas + d[0] * cote, 0, vis.pos[2] + f[1] * pas + d[1] * cote]; vis.pos[1] = oeil(vis.pos[0], vis.pos[2]);
+      }
+    }
+    rendre();
+    boucle = requestAnimationFrame(avancerClavier);
+  }
   window.addEventListener("keydown", clavier);
+  window.addEventListener("keyup", lacher);
+  window.addEventListener("blur", toutLacher);
   const ro = new ResizeObserver(() => demander());
   ro.observe(canvas);
 
@@ -628,6 +661,6 @@ export function vue3D(T, canvas, app) {
     entrer,
     plonger,
     remonter,
-    detruire() { window.removeEventListener("keydown", clavier); ro.disconnect(); vider(); renderer.dispose(); },
+    detruire() { window.removeEventListener("keydown", clavier); window.removeEventListener("keyup", lacher); window.removeEventListener("blur", toutLacher); if (boucle) cancelAnimationFrame(boucle); ro.disconnect(); vider(); renderer.dispose(); },
   };
 }

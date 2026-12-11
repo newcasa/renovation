@@ -303,3 +303,8 @@ label.ch-carte { cursor: pointer; }
 .lien-sync { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--bord); border-radius: 10px; font-size: 13px; background: #F6F8FB; margin: 6px 0; }
 .ok-s { color: #1F8A4C; font-weight: 800; margin: 0 0 6px; }
 .alerte-s { background: #FFF2F0; border: 1px solid #F3C4BD; border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; font-size: 13.5px; }
+
+/* aide clavier (ordinateur seulement), sous la 3D */
+.ed-clavier { display: none; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 3; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.85); color: #33415c; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.ed-clavier b { display: inline-block; min-width: 16px; text-align: center; border: 1px solid #c5cddb; border-radius: 4px; background: #fff; padding: 0 3px; }
+@media (hover: hover) and (pointer: fine) { #c3d:not([hidden]) ~ .ed-clavier { display: block; } }
