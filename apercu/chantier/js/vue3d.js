@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612111000";
+import * as M from "./modele.js?v=202612111530";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -398,10 +398,11 @@ export function vue3D(T, canvas, app) {
   }
 
   /* ---------- cadrer ---------- */
-  function cadrer() {
+  /* o.z : hauteur visée ; o.recul : plus loin (aperçu de toute la maison) */
+  function cadrer(o = {}) {
     const [x0, y0, x1, y1] = cadrage || [0, 0, 10, 8];
-    orb.cible = V((x0 + x1) / 2, (y0 + y1) / 2, 0.8);
-    orb.dist = Math.max(6, Math.hypot(x1 - x0, y1 - y0) * 1.15);
+    orb.cible = V((x0 + x1) / 2, (y0 + y1) / 2, o.z ?? 0.8);
+    orb.dist = Math.max(6, Math.hypot(x1 - x0, y1 - y0) * 1.15 * (o.recul || 1));
     demander();
   }
   function entrer(p) {

@@ -1694,3 +1694,17 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .plan3d-entree .p3-t b{font-size:16px;color:#022250}
 .plan3d-entree .p3-t small{color:#5B6676;font-size:13px}
 .plan3d-entree .p3-fl{font-size:26px;color:#EC8224;font-weight:800}
+
+/* Je rénove : la maison en 3D dans la fiche */
+.ap3d{padding-bottom:12px}
+.ap3d-t{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.ap3d-t b{font-size:17px;color:#022250}
+.ap3d-tous{font-size:13px;font-weight:700;color:#022250;text-decoration:none;white-space:nowrap}
+.ap3d-hote{height:240px;border-radius:14px;overflow:hidden;background:linear-gradient(#EEF3FA,#F8FAFD);display:flex;align-items:center;justify-content:center}
+.ap3d-c{flex:1;align-self:stretch;min-width:0;width:100%;height:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ap3d-att{color:#5B6676;font-size:14px;margin:0}
+.ap3d-b{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.ap3d-b .btn{white-space:nowrap}
+.ap3d-libres{display:flex;flex-wrap:wrap;gap:8px}
+.ap3d{text-align:left}
+.ap3d-t b{flex:1;text-align:left;line-height:1.2}
