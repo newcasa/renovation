@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612120930";
+import * as M from "./modele.js?v=202612121000";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -92,6 +92,7 @@ export function vue3D(T, canvas, app) {
     if (mode === "visite" && app.position) app.position(vis.pos[0], -vis.pos[2], -Math.sin(vis.yaw), Math.cos(vis.yaw));
     /* plafonds cachés tant que la caméra est au-dessus (arrivée en visite depuis le ciel) */
     objets.forEach(o => { if (o.userData.plafond != null) o.visible = cam.position.y < o.userData.plafond - 0.02; });
+    icones.forEach(m => { const fn = m.userData.faceN; if (fn) m.visible = (cam.position.x - m.position.x) * fn[0] + (cam.position.z - m.position.z) * fn[1] > 0; });
     icones.forEach(m => { m.quaternion.copy(cam.quaternion); if (m.userData.cote) { const s = Math.max(0.35, Math.min(2.2, cam.position.distanceTo(m.position) * 0.24)); m.scale.set(s, s, 1); } });
     renderer.render(scene, cam);
   }
@@ -387,7 +388,7 @@ export function vue3D(T, canvas, app) {
         etiquette({ t: "L", id: w.id }, `${f2(M.longueur(w))} m`, V(m[0], m[1], zN + 0.22), "#022250");
         /* les m² de chaque face (faces visibles, portes et fenêtres déduites), posés devant la face */
         const L = M.longueur(w) || 1, n = [-(w.geo.b[1] - w.geo.a[1]) / L, (w.geo.b[0] - w.geo.a[0]) / L], hm = Math.min(hA, hB);
-        ["A", "B"].forEach(f => { const sg = f === "A" ? 1 : -1, d = w.geo.ep / 2 + 0.12, sf = M.surfaceFace(Pn, w, f); if (sf > 0.05) { const u = [n[1], -n[0]], k = L * (f === "A" ? -0.18 : 0.18); etiquette({ t: "S" }, `${f2(sf)} m²`, V(m[0] + n[0] * d * sg + u[0] * k, m[1] + n[1] * d * sg + u[1] * k, zN + hm * 0.75), "#1F8A4C"); } });
+        ["A", "B"].forEach(f => { const sg = f === "A" ? 1 : -1, d = w.geo.ep / 2 + 0.12, sf = M.surfaceFace(Pn, w, f); if (sf > 0.05) { etiquette({ t: "S" }, `${f2(sf)} m²`, V(m[0] + n[0] * d * sg, m[1] + n[1] * d * sg, zN + hm * 0.75), "#1F8A4C"); icones[icones.length - 1].userData.faceN = [n[0] * sg, -n[1] * sg]; } }); // seulement la face tournée vers moi (voir rendre)
         [[w.geo.a, hA], [w.geo.b, hB]].forEach(([p, h]) => { if (!coins.some(c => M.dist(c, p) < 0.03)) { coins.push(p); etiquette({ t: "H", p: [...p] }, `↕ ${f2(h)} m`, V(p[0], p[1], zN + h * 0.55), "#7B2FBF"); } });
       });
     }
