@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612112000";
-import { plan2D } from "./plan2d.js?v=202612112000";
-import { vue3D } from "./vue3d.js?v=202612112000";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612112000";
-import { lireMaisons } from "../../js/stockage.js?v=202612112000";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612112000";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612112000";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612112000";
+import * as M from "./modele.js?v=202612112100";
+import { plan2D } from "./plan2d.js?v=202612112100";
+import { vue3D } from "./vue3d.js?v=202612112100";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612112100";
+import { lireMaisons } from "../../js/stockage.js?v=202612112100";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612112100";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612112100";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612112100";
 
-const V = "202612112000";
+const V = "202612112100";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -211,6 +211,8 @@ let plan = null, v3d = null, three = null, minuteur = null;
 
 const app = {
   etat,
+  miniPlan: P => dessinerMiniPlan(P),
+  position: (x, y, dx, dy) => placerMiniPlan(x, y, dx, dy),
   urlFond: niv => { const F = etat.P && etat.P.fonds[niv]; return F && urls.get(F.photo); },
   /* début d'un glisser : on garde l'état des murs extérieurs pour reporter le changement sur les autres niveaux à la fin */
   noter: () => { hist.noter(etat.P); etat.extAvant = M.photoExterieurs(etat.P); },
@@ -423,7 +425,7 @@ function ouvrir(id) {
   <div class="ed">
     <header class="ed-top" id="ed-top"></header>
     <div class="ed-barre" id="ed-barre"></div>
-    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div class="ed-clavier" aria-hidden="true">⌨️ <span>Flèches : se déplacer</span> · <b>Z</b> <span>zoomer</span> · <b>S</b> <span>dézoomer</span> · <span>Maj + flèches : tourner</span></div><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-op"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
+    <div class="ed-scene" id="ed-scene"><div id="hote-plan" class="hote"></div><canvas id="c3d" class="hote" hidden></canvas><div class="ed-clavier" aria-hidden="true">⌨️ <span>Flèches : se déplacer</span> · <b>Z</b> <span>zoomer</span> · <b>S</b> <span>dézoomer</span> · <span>Maj + flèches : tourner</span></div><div id="ed-aide"></div><div id="ed-visite"></div><div id="ed-mini" hidden></div><div id="ed-op"></div><div id="ed-titre"></div><div id="ed-cote"></div></div>
     <nav class="ed-outils" id="ed-outils"></nav>
     <section class="ed-panneau" id="ed-panneau" hidden></section>
   </div>`;
@@ -534,6 +536,7 @@ function rendreChrome() {
       + (tr ? "" : bouton("feuille", "🖼️", "Photo", etat.feuille === "fond", 'data-f="fond"')) + liste
     : bouton("recentrer", "🎯", "Recentrer", false) + (vue === "3d" ? bouton("tous", "🏢", "Tous les niveaux", v3d && v3d.tous) : bouton("entrer", "🚶", "Au centre", false) + bouton("cloison-v", "🧱", tr ? "Mur à créer" : "Cloison", !!etat.traceV)) + (tr ? neuf : "") + liste;
   $("#ed-visite").innerHTML = vue === "visite" ? `<div class="joy" aria-label="Joystick : avancer, reculer, aller sur le côté"><div class="joy-b"></div></div><p class="pad-t">${etat.traceV ? "Joystick : bouger · glisser l'écran : regarder" : "Joystick : bouger · glisser l'écran : regarder · toucher le sol : y aller"}</p>` : "";
+  if (vue !== "visite") { const mp = $("#ed-mini"); if (mp) { mp.hidden = true; mp.innerHTML = ""; } }
   rendreOpacite();
   rendreAide();
   rendrePanneau();
@@ -864,6 +867,35 @@ function demanderOk(titre, texte) {
   document.body.appendChild(d);
   d.querySelector("button").onclick = () => d.remove();
 }
+
+/* ---------- mini-plan de la visite : l'étage vu de dessus, avec ma position et où je regarde ---------- */
+let miniGrand = false;
+function dessinerMiniPlan(P) {
+  const d = $("#ed-mini"); if (!d) return;
+  if (!P) { d.hidden = true; d.innerHTML = ""; return; }
+  const E = P.elements.filter(e => e.niveau === etat.niv);
+  const pcs = E.filter(e => e.type === "piece" && e.geo && e.geo.pts && e.geo.pts.length >= 3), murs = E.filter(e => e.type === "mur" && e.geo && e.geo.a && e.geo.b);
+  const X = [], Y = [];
+  pcs.forEach(e => e.geo.pts.forEach(p => { X.push(p[0]); Y.push(p[1]); }));
+  murs.forEach(e => { X.push(e.geo.a[0], e.geo.b[0]); Y.push(e.geo.a[1], e.geo.b[1]); });
+  if (!X.length) { d.hidden = true; d.innerHTML = ""; return; }
+  const m = 0.6, x0 = Math.min(...X) - m, x1 = Math.max(...X) + m, y0 = Math.min(...Y) - m, y1 = Math.max(...Y) + m;
+  const f = v => (Math.round(v * 100) / 100);
+  /* y du plan vers le haut (façade à rue en bas), comme sur le plan */
+  d.innerHTML = `<svg viewBox="${f(x0)} ${f(-y1)} ${f(x1 - x0)} ${f(y1 - y0)}" aria-label="Mini-plan de l'étage : ta position"><g transform="scale(1,-1)">
+    ${pcs.map(e => `<polygon points="${e.geo.pts.map(p => `${f(p[0])},${f(p[1])}`).join(" ")}" class="${e.exterieur ? "mp-ext" : "mp-pc"}"/>`).join("")}
+    ${murs.map(e => `<line x1="${f(e.geo.a[0])}" y1="${f(e.geo.a[1])}" x2="${f(e.geo.b[0])}" y2="${f(e.geo.b[1])}" stroke-width="${Math.max(0.08, e.geo.ep || 0.15)}" class="mp-mur"/>`).join("")}
+    <g id="mp-moi"><path d="M0,0 L-1.3,2.6 A2.9,2.9 0 0 1 1.3,2.6 Z" class="mp-cone"/><circle r="0.32" class="mp-pt"/></g></g></svg>`;
+  d.classList.toggle("grand", miniGrand);
+  d.hidden = false;
+}
+function placerMiniPlan(x, y, dx, dy) {
+  const g = document.getElementById("mp-moi"); if (!g) return;
+  /* le cône est dessiné vers +y : on le tourne vers la direction du regard */
+  const a = Math.atan2(-dx, dy) * 180 / Math.PI;
+  g.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${a.toFixed(1)})`);
+}
+document.addEventListener("click", e => { const d = e.target.closest("#ed-mini"); if (!d) return; miniGrand = !miniGrand; d.classList.toggle("grand", miniGrand); });
 
 /* ---------- joystick de la visite : haut = avancer, bas = reculer, côtés = pas de côté ---------- */
 let joy = null;

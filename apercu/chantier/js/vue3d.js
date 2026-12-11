@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612112000";
+import * as M from "./modele.js?v=202612112100";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -88,6 +88,8 @@ export function vue3D(T, canvas, app) {
     sale = false;
     if (mode === "orbite" && facades.size && calcCleCoupe() !== cleCoupe) { construire(); return; }
     taille(); placerCamera();
+    /* mini-plan de la visite : où je suis (x, y du plan) et où je regarde */
+    if (mode === "visite" && app.position) app.position(vis.pos[0], -vis.pos[2], -Math.sin(vis.yaw), Math.cos(vis.yaw));
     /* plafonds cachés tant que la caméra est au-dessus (arrivée en visite depuis le ciel) */
     objets.forEach(o => { if (o.userData.plafond != null) o.visible = cam.position.y < o.userData.plafond - 0.02; });
     icones.forEach(m => { m.quaternion.copy(cam.quaternion); if (m.userData.cote) { const s = Math.max(0.35, Math.min(2.2, cam.position.distanceTo(m.position) * 0.24)); m.scale.set(s, s, 1); } });
@@ -171,6 +173,7 @@ export function vue3D(T, canvas, app) {
     const { niv, sel, filtre } = app.etat, P = app.etat.mode === "maison" ? M.vueMaison(app.etat.P) : M.vueAvantApres(app.etat.P, app.etat.avantApres);
     opEl = app.etat.mode === "maison" ? new Map() : M.opAvantApres(app.etat.P, app.etat.avantApres);
     Pvue = P;
+    if (app.miniPlan) app.miniPlan(mode === "visite" ? P : null);
     facades.clear();
     const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
     const mini = [Infinity, Infinity, -Infinity, -Infinity];

@@ -308,3 +308,14 @@ label.ch-carte { cursor: pointer; }
 .ed-clavier { display: none; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 3; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.85); color: #33415c; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 .ed-clavier b { display: inline-block; min-width: 16px; text-align: center; border: 1px solid #c5cddb; border-radius: 4px; background: #fff; padding: 0 3px; }
 @media (hover: hover) and (pointer: fine) { #c3d:not([hidden]) ~ .ed-clavier { display: block; } }
+
+/* mini-plan de la visite (en haut à droite) ; le toucher l'agrandit */
+#ed-mini { position: absolute; right: 10px; top: 66px; z-index: 3; width: 120px; height: 120px; padding: 6px; box-sizing: border-box; border-radius: 14px; background: rgba(255,255,255,.88); box-shadow: 0 2px 10px rgba(2,34,80,.18); cursor: pointer; transition: width .15s, height .15s; }
+#ed-mini.grand { width: min(260px, 60vw); height: min(260px, 60vw); }
+#ed-mini[hidden] { display: none; }
+#ed-mini svg { width: 100%; height: 100%; display: block; }
+#ed-mini .mp-pc { fill: #F6E7D2; stroke: none; }
+#ed-mini .mp-ext { fill: #DDEFD6; stroke: none; }
+#ed-mini .mp-mur { stroke: #4A5568; stroke-linecap: square; }
+#ed-mini .mp-cone { fill: rgba(237,125,32,.35); }
+#ed-mini .mp-pt { fill: #ED7D20; stroke: #fff; stroke-width: .12; }
