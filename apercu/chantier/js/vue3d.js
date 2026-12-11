@@ -4,7 +4,7 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612121000";
+import * as M from "./modele.js?v=202612121030";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -176,7 +176,7 @@ export function vue3D(T, canvas, app) {
     Pvue = P;
     if (app.miniPlan) app.miniPlan(mode === "visite" ? P : null);
     facades.clear();
-    const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : M.niveauxTries(P).findIndex(x => x.id === n.id) <= M.niveauxTries(P).findIndex(x => x.id === niv)));
+    const niveaux = M.niveauxTries(P).filter(n => (mode === "visite" || !tous ? n.id === niv : true)); // « Tous les niveaux » : toute la maison, du bas jusqu'au grenier
     const mini = [Infinity, Infinity, -Infinity, -Infinity];
     niveaux.forEach(N => {
       const z0 = mode === "visite" || !tous ? 0 : M.altitude(P, N.id), H = N.h;
