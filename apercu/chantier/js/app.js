@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612121240";
-import { plan2D } from "./plan2d.js?v=202612121240";
-import { vue3D } from "./vue3d.js?v=202612121240";
-import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612121240";
-import { lireMaisons } from "../../js/stockage.js?v=202612121240";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612121240";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612121240";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612121240";
+import * as M from "./modele.js?v=202612121330";
+import { plan2D } from "./plan2d.js?v=202612121330";
+import { vue3D } from "./vue3d.js?v=202612121330";
+import { cle, DEMO_DIR } from "../../js/chemins.js?v=202612121330";
+import { lireMaisons, ecrireMaisons } from "../../js/stockage.js?v=202612121330";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612121330";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612121330";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612121330";
 
-const V = "202612121240";
+const V = "202612121330";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -32,13 +32,47 @@ function ecrireProjet(P) {
   L.unshift(P);
   try { localStorage.setItem(CLE, JSON.stringify(L)); } catch (e) { info("Mémoire du téléphone pleine : le plan n'a pas pu être enregistré."); return false; }
   if (P.synchro) planifierEnvoi(P.id);
+  if (P.maisonId) { clearTimeout(ecrireProjet.t); ecrireProjet.t = setTimeout(() => synchroMaison(P), 1500); }
   return true;
+}
+/* ---------- les pièces de l'adresse dans Valou suivent le plan ----------
+   nom, m² au sol nets, m² de murs (faces visibles), fenêtres : repris du plan (maison après travaux).
+   Les choix de travaux de chaque pièce dans Valou sont gardés ; une pièce disparue du plan quitte la fiche. */
+const sansAccent = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const typeDe = nom => { const n = sansAccent(nom); return /terrasse|jardin|allee|pavage|passage|exterieur|cour\b/.test(n) ? "exterieur" : /cuisine/.test(n) && !/arri/.test(n) ? "cuisine" : /bain|douche/.test(n) ? "sdb" : /^wc|toilette/.test(n) ? "wc" : /garage/.test(n) ? "garage" : "standard"; };
+function synchroMaison(P) {
+  if (!P || !P.maisonId) return;
+  const L = lireMaisons(), m = L.find(x => x.id === P.maisonId);
+  if (!m) return;
+  const meilleur = planDeMaison(m.id);
+  if (meilleur && meilleur.id !== P.id) return; // seul le plan choisi pour l'adresse la commande
+  let R;
+  try { R = M.piecesPourMaison(P); } catch (e) { return; }
+  m.pieces = m.pieces || [];
+  const vus = new Set();
+  R.forEach(r => {
+    let pc = m.pieces.find(x => x.planId === r.planId);
+    if (!pc) { pc = m.pieces.find(x => !x.planId && !vus.has(x.id) && sansAccent(x.nom) === sansAccent(r.nom)); if (pc) pc.planId = r.planId; }
+    if (!pc) { pc = { id: M.nouvelId(), nom: r.nom, type: r.exterieur ? "exterieur" : typeDe(r.nom), sol: 0, murs: null, wi: [], c: m.pieces.length % 5, planId: r.planId }; m.pieces.push(pc); }
+    vus.add(pc.id);
+    if (pc.nom !== r.nom) { pc.nom = r.nom; if (!pc.typeMain) pc.type = r.exterieur ? "exterieur" : typeDe(r.nom); }
+    pc.sol = r.sol; pc.solDuPlan = true;
+    if (r.murs != null) { pc.murs = r.murs; pc.mursDuPlan = true; }
+    if (Object.keys(r.chq).length || pc.chqDuPlan) { pc.chq = r.chq; pc.chqDuPlan = true; }
+    pc.niveauPlan = r.niveau;
+  });
+  m.pieces = m.pieces.filter(pc => !pc.planId || vus.has(pc.id));
+  const ordre = new Map(R.map((r, i) => [r.planId, i]));
+  m.pieces.sort((a, b) => (ordre.get(a.planId) ?? 999) - (ordre.get(b.planId) ?? 999));
+  m.etages = Math.max(0, P.niveaux.filter(n => n.e > 0 && n.type !== "combles").length);
+  m.planSynchro = Date.now();
+  ecrireMaisons(L);
 }
 /* avant de quitter le plan (retour, autre appli, écran éteint, onglet fermé) : le champ en cours de saisie est validé, puis tout est enregistré */
 function toutEnregistrer() {
   const a = document.activeElement;
   if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest("#ed-panneau, .ed")) a.blur();
-  if (etat.P) ecrireProjet(etat.P);
+  if (etat.P) { ecrireProjet(etat.P); clearTimeout(ecrireProjet.t); synchroMaison(etat.P); }
 }
 window.addEventListener("pagehide", toutEnregistrer);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") toutEnregistrer(); });

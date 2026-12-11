@@ -1525,3 +1525,36 @@ export function lierPiecesAuxMurs(P, nid) {
 }
 /* la signature des murs d'un niveau (pour savoir s'ils ont changé) */
 export const signatureMurs = (P, nid) => JSON.stringify(P.elements.filter(e => e.type === "mur" && e.niveau === nid).map(e => [e.geo.a, e.geo.b, e.geo.ep, e.statut, !!e.travaux]));
+
+/* ---------- les pièces du plan, résumées pour la fiche de la maison dans Valou ----------
+   la maison après travaux (nouvelles cloisons comprises, murs abattus ôtés) ; pour chaque pièce :
+   nom (après travaux), m² au sol nets, m² de murs (faces visibles tournées vers elle, portes et fenêtres déduites), fenêtres par largeur */
+const tailleChassis = l => (l < 0.6 ? "petite" : l < 0.95 ? "v1" : l < 1.35 ? "v2" : l < 1.9 ? "v3" : "pano");
+export function piecesPourMaison(P) {
+  const Q = vueAvantApres(P, 1), out = [];
+  niveauxTries(Q).forEach(N => {
+    const ctx = contexteMurs(Q, N.id);
+    const pcs = Q.elements.filter(e => e.type === "piece" && e.niveau === N.id && e.statut !== "a_supprimer" && e.geo && e.geo.pts && e.geo.pts.length >= 3);
+    const dans = (pc, q) => dedans(q, pc.geo.pts);
+    const H = N.h || 2.5;
+    pcs.forEach(pc => {
+      let murs = 0;
+      ctx.Ms.forEach(w => {
+        const F = facesVisibles(Q, w, ctx), { a, b } = w.geo, L = dist(a, b), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], trous = trousDuMur(Q, w);
+        let hw = H; try { hw = hauteurMur(Q, w) || H; } catch (e) {}
+        ["A", "B"].forEach(f => F[f].forEach(([t0, t1]) => {
+          const sg = f === "A" ? 1 : -1, m = pointFace(w, f, (t0 + t1) / 2), q = [m[0] - u[1] * sg * 0.15, m[1] + u[0] * sg * 0.15];
+          if (dans(pc, q)) murs += rectsSansOuvertures(t0, t1, 0, hw, trous).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
+        }));
+      });
+      const chq = {};
+      Q.elements.filter(o => (o.type === "fenetre" || o.type === "porte_fenetre") && o.niveau === N.id).forEach(o => {
+        const p = posOuverture(Q, o); if (!p) return;
+        const d = (p.mur.geo.ep || 0.1) / 2 + 0.2, n = [-p.uy, p.ux];
+        if ([1, -1].some(k => dans(pc, [p.x + n[0] * d * k, p.y + n[1] * d * k]))) { const t = tailleChassis(o.geo.l || 1); chq[t] = (chq[t] || 0) + 1; }
+      });
+      out.push({ planId: pc.id, nom: (pc.travaux || !pc.nomApres ? pc.nom : pc.nomApres) || "Pièce", e: N.e, niveau: N.nom, exterieur: !!pc.exterieur, sol: r2(surfaceSol(Q, pc, ctx)), murs: pc.exterieur ? null : Math.round(murs * 10) / 10, chq });
+    });
+  });
+  return out;
+}
