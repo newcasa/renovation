@@ -1708,3 +1708,10 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .ap3d-libres{display:flex;flex-wrap:wrap;gap:8px}
 .ap3d{text-align:left}
 .ap3d-t b{flex:1;text-align:left;line-height:1.2}
+
+/* Je rénove : plans 3D sans adresse */
+.plans-libres h2{font-size:18px}
+.pl-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #E3E8F0}
+.pl-ligne span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pl-ligne small{color:#5B6676}
+.pl-ligne .btn{white-space:nowrap}
