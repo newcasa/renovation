@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612121640";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121640";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121640";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121640";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612121640";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121640";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121640";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121640";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121640";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121640";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121640";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612121700";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121700";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121700";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121700";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612121700";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121700";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121700";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121700";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121700";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121700";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121700";
 
 let R = null;
 let maisons = lireMaisons();
@@ -789,7 +789,7 @@ function carteEnergie(m, b) {
 
 /* ---------- écran : le vrai coût d'une maison (en 5 onglets) ---------- */
 const ONGLETS_M = [["travaux", "La visite"], ["apres", "Après la visite"], ["projet", "Projet"]]; // J'achète : les artisans se contactent depuis « Contacter »
-const ONGLETS_R = [["travaux", "La visite"], ["artisans", "Les artisans"], ["projet", "Projet"]];
+const ONGLETS_R = [["travaux", "Les travaux"], ["artisans", "Les artisans"], ["projet", "Projet"]];
 const ongletsDe = m => (projetDe(m) === "renovation" ? ONGLETS_R : ONGLETS_M);
 const ongletsM = {}; // onglet ouvert, par maison
 const techP = {}; // partie de la technique ouverte, par maison
@@ -1027,7 +1027,7 @@ function ecranMaison(m) {
         </div>
         ${lignesG || `<p class="mu">Aucun travail encodé.</p>`}
         ${lignesG ? `<details class="legende-d"><summary>Que veulent dire les étiquettes ?</summary><p class="legende-f">${Object.keys(FIABILITE).map(f => `${badge(f)} <small class="mu">${esc(FIABILITE[f].d)}</small>`).join("<br>")}</p></details>` : ""}
-      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés : remplissez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">La visite</button>).</p></section>`}
+      </section>` : `<section class="carte vide-trav"><h2>Budget travaux</h2><p>Pas encore de travaux encodés : remplissez les pièces et la technique (onglet <button class="lien-o" data-action="onglet-m" data-o="travaux">${reno ? "Les travaux" : "La visite"}</button>).</p></section>`}
     </details>
     <details class="pj-plus" data-ouvert="pje-${m.id}" ${ouverts.has(`pje-${m.id}`) ? "open" : ""}><summary><span>⚡ Énergie (PEB)</span><b>${m.peb ? `PEB ${esc(m.peb)}` : "à compléter"}</b></summary>
     ${carteEnergie(m, b)}
@@ -1523,7 +1523,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   return { k, E };
 }
 /* ---------- la maison en 3D : le module Plan & travaux (apercu/chantier/) ---------- */
-const VERSION_CHANTIER = "202612121640";
+const VERSION_CHANTIER = "202612121700";
 function lienPlan3D(id) { return `chantier/?v=${VERSION_CHANTIER}#/maison/${id}`; }
 /* les plans du module (même appareil) : chaque maison a le sien (maisonId) */
 const CLE_PLANS = cle("valou_chantier_projets");
@@ -3039,7 +3039,7 @@ const TUTOS = {
   ],
   maison: [
     [".vc-mini", "Le chiffre clé : ce que la maison va vraiment vous coûter."],
-    [".onglets-m", "3 onglets, dans l'ordre : La visite, Les artisans, Projet."],
+    [".onglets-m", "3 onglets, dans l'ordre : Les travaux, Les artisans, Projet."],
     [".parcours-v", "Suivez les étapes : l'étape en cours est en orange, elle passe en vert une fois faite."],
     [".aide-btn", "Ce bouton relance ces explications quand vous voulez."],
   ],
