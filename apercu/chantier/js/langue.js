@@ -1,7 +1,7 @@
 /* Valou — Chantier : français / italien, avec le même dictionnaire que l'aperçu (../i18n-it.json).
    Même principe que l'aperçu : un MutationObserver traduit les textes et les attributs affichés ;
    les nombres sont remplacés par {n} dans les clés. */
-import { cle } from "../../js/chemins.js?v=202612121700";
+import { cle } from "../../js/chemins.js?v=202612121730";
 
 let langue = "fr", DICO = null, obs = null, base = "", rappel = null;
 try { langue = localStorage.getItem(cle("valou_langue")) === "it" ? "it" : "fr"; } catch (e) {}

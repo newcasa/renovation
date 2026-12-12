@@ -1737,3 +1737,6 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .ic3d:active{background:#EEF2F8}
 .offre3d{position:relative}
 .o3-x{position:absolute;top:10px;right:10px}
+/* la pastille du nombre de pièces se pose dans le coin de l'onglet : « Les travaux » reste sur une ligne */
+.onglets-m .om-i{position:relative;overflow:visible}
+.onglets-m .om-i small{position:absolute;top:-7px;right:-3px;z-index:1;font-size:10px;padding:0 5px;line-height:1.5}
