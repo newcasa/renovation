@@ -1,6 +1,6 @@
 /* Synchronisation d'un plan entre appareils (téléphone ↔ PC) : le plan est rangé sur le serveur Supabase
    sous un code secret ; seul qui connaît le code (le lien « 🔄 Synchroniser ») peut le lire ou l'écrire. */
-import { configServeur } from "../../js/donnees.js?v=202612121730";
+import { configServeur } from "../../js/donnees.js?v=202612121800";
 
 export function nouveauCode() {
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", o = new Uint8Array(32);
