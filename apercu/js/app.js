@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612121530";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121530";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121530";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121530";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612121530";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121530";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121530";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121530";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121530";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121530";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121530";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612121600";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121600";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121600";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121600";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612121600";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121600";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121600";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121600";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121600";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121600";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121600";
 
 let R = null;
 let maisons = lireMaisons();
@@ -394,8 +394,8 @@ function ecranAccueil() {
     ${essai ? `<section class="carte essai-info"><b>Version d'essai</b>
       <p>Vos maisons restent <b>sur ce téléphone</b> : pas de compte, rien n'est envoyé. L'envoi aux artisans et à la banque est simulé, et les artisans et négociants affichés sont fictifs.</p>
       <a class="btn sec petit-btn" href="#/avis">💬 Donner mon avis</a></section>` : ""}
-    ${parcours === "achat" ? blocFavoris(L) : parcours === "vente" ? venteCorps() : (L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>${parcours === "renovation" ? blocPlansSansAdresse() : ""}`
-      : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>${parcours === "renovation" ? blocPlansSansAdresse() : ""}`)}
+    ${parcours === "achat" ? blocFavoris(L) : parcours === "vente" ? venteCorps() : (L.length ? `<h2>${parcours === "achat" ? "Les maisons que je visite" : "Ma maison à rénover"}</h2><div class="grille">${L.map(carteMaison).join("")}</div>`
+      : `<div class="vide carte"><p>${parcours === "achat" ? "Ajoutez la maison que vous visitez : son vrai coût s'affiche tout de suite." : "Ajoutez votre maison : vous verrez le budget de vos travaux, pièce par pièce."}</p><a class="btn" href="#/ajouter">${P.ajout}</a></div>`)}
   </main>`;
 }
 
@@ -852,7 +852,7 @@ function ecranMaison(m) {
         <small class="mu">${pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "surface à remplir"}</small>
         <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché"}</small>${(m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id) && e.pieces.length >= 2) ? `<small class="pc-eo">🛋️ espace ouvert</small>` : ""}${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
         <span class="pc-bud">${t ? euros(t, 10) : "–"}</span>${(n => (n ? `<small class="pc-photos">📷 ${n}</small>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</a>
-      ${reno && pc.planId && option3D(m) ? "" : `<button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button>`}</div>`;
+      <button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button></div>`;
   }).join("");
 
   /* toute la maison : liste fixe des postes (on remplit seulement les quantités) */
@@ -930,13 +930,12 @@ function ecranMaison(m) {
     <a href="#/" class="retour">← Mes maisons</a>
     <div class="titre-maison">
       <h1>${esc(m.nom || "Maison")}</h1>
-      ${pebBadge(m.peb, true)}${icone3D(m)}
+      ${pebBadge(m.peb, true)}
       ${m.exemple ? `<span class="badge b-exemple">Fictive</span>` : ""}
       ${m.description ? `<p class="desc">${esc(m.description)}</p>` : ""}
       <p class="mu">${[m.commune, m.annee && `construite en ${m.annee}`, txtFacades(m), txtEtages(m), m.toiture && nomToit(m.toiture).toLowerCase().replace(/^/, "toit : "), m.surface && `${nombre(m.surface)} m² habitables`].filter(Boolean).map(esc).join(" · ")}</p>
     </div>
 
-    ${offre3DOuverte.has(m.id) && !option3D(m) ? offre3D(m) : ""}
     ${ongletMaison(m) === "projet" ? "" : `<button class="vc-mini" data-action="onglet-m" data-o="projet"><span>${nonChiffres(m).length ? "Au moins" : reno ? "Budget de la rénovation" : "Vrai coût de cette maison"}</span><b>${euros(c.total[1], 100)}</b><small>${!c.travaux[1] ? `<i class="vc-alerte">⚠️ sans les travaux</i> ` : nonChiffres(m).length ? `<i class="vc-alerte">⚠️ ${nonChiffres(m).length} travaux non chiffrés</i> ` : ""}voir Projet ›</small></button>`}
 
     <nav class="onglets-m" aria-label="Parties de la fiche">${ongletsDe(m).map(([id, t]) => `<button class="om-i ${ongletMaison(m) === id ? "on" : ""}" data-action="onglet-m" data-o="${id}"${ongletMaison(m) === id ? ' aria-current="true"' : ""}>${t}${id === "travaux" && (m.pieces || []).length ? ` <small>${m.pieces.length}</small>` : ""}</button>`).join("")}</nav>
@@ -947,7 +946,7 @@ function ecranMaison(m) {
     ${blocModeRemplir(m)}
     ${blocANePasOublier(m)}
     ${remplissageCommence(m) ? `<section class="carte">
-      <div class="esp-tete"><h2>Les espaces</h2>${option3D(m) ? `<a class="btn sec v3d-lien" href="${lienPlan3D(m.id)}">🧊 Plan &amp; 3D</a>` : ""}</div>
+      <div class="esp-tete"><h2>Les espaces</h2></div>
       ${zoneEspacesOuverts(m)}
       ${grillePiecesVisite(m)}
     </section>
@@ -979,7 +978,7 @@ function ecranMaison(m) {
       ${!m.questLu && !(m.pieces || []).length ? `` : ""}${m.mode === "papier" ? `<div class="ajout-piece ap-papier">
         <select id="np-choix" aria-label="Pièce du questionnaire">${nomsPieces(m).types.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
         <button class="btn" data-action="ouvrir-piece-q">Ouvrir la pièce →</button>
-      </div>` : option3D(m) ? `<p class="consigne">🧊 <span>Les pièces viennent du plan 3D : pour en ajouter une, dessine-la dans le plan.</span></p><p><a class="btn sec" href="${lienPlan3D(m.id)}">🧊 <span>Ouvrir le plan</span></a></p>` : false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
+      </div>` : false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
         <select id="np-type" aria-label="Type de pièce">${TYPES_PIECE.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
         <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce</button>
@@ -1531,7 +1530,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   return { k, E };
 }
 /* ---------- la maison en 3D : le module Plan & travaux (apercu/chantier/) ---------- */
-const VERSION_CHANTIER = "202612121530";
+const VERSION_CHANTIER = "202612121600";
 function lienPlan3D(id) { return `chantier/?v=${VERSION_CHANTIER}#/maison/${id}`; }
 /* les plans du module (même appareil) : chaque maison a le sien (maisonId) */
 const CLE_PLANS = cle("valou_chantier_projets");
@@ -3242,11 +3241,11 @@ function afficher() {
   if (!VIS) VIS = lire("valou_visites", {});
   if (!PI) PI = lire("valou_pasinteresse", {});
   /* l'ancienne 3D est remplacée par le module Plan & travaux */
-  if (m3 && trouver(m3[1])) { location.replace(lienPlan3D(m3[1])); return; }
+  /* Valou reste simple : plus de plan ni de 3D (la 3D vit à part, sur hoono.be/3d/) */
+  if (m3 && trouver(m3[1])) { location.replace(`#/maison/${m3[1]}`); return; }
   /* retour du module Plan & travaux : chaque plan a son adresse dans Je rénove (créée au besoin) */
-  const mpl = h.match(/^\/plan\/(\w+)/);
-  if (mpl) { const Pp = lirePlans3D().find(x => x.id === mpl[1]); choisirParcours("renovation"); if (Pp && Pp.maisonId && trouver(Pp.maisonId)) location.replace(`#/maison/${Pp.maisonId}`); else if (Pp) adresseDepuisPlan(Pp.id, true); else location.replace("#/"); return; }
-  if (h === "/renover") { choisirParcours("renovation"); plansLibres().filter(x => aDesMurs(x) && !/^Exemple/.test(x.nom || "")).forEach(x => adresseDepuisPlan(x.id, true, false)); location.replace("#/"); return; }
+  if (/^\/plan\//.test(h)) { location.replace("#/"); return; }
+  if (h === "/renover") { choisirParcours("renovation"); location.replace("#/"); return; }
   if (an) html = ecranAnnonce(an);
   else if (h === "/bienvenue") html = ecranIntro();
   else if (h === "/essai") html = ecranEssai();
@@ -3270,7 +3269,6 @@ function afficher() {
   else html = ecranAccueil();
   if (!mph && camera.flux && !rafale.cible) fermerCamera(); // on quitte l'écran photos : la caméra s'éteint
   $app.innerHTML = html + fenetreSuppression();
-  monterApercu3D();
   if (document.getElementById("viseur")) ouvrirCamera();
   afficher.dernier = h;
   window.scrollTo(0, meme ? y : 0);
@@ -3291,8 +3289,6 @@ document.addEventListener("click", e => {
   if (!el) return;
   const a = el.dataset.action, m = maisonCourante();
   if (a === "choix-plans" && m) { choixPlansOuverts.add(m.id); afficher(); return; }
-  if (a === "offre-3d") { const id = location.hash.match(/maison\/(\w+)/)?.[1]; if (!id) return; offre3DOuverte.has(id) ? offre3DOuverte.delete(id) : offre3DOuverte.add(id); afficher(); return; }
-  if (a === "activer-3d") { const m = trouver(location.hash.match(/maison\/(\w+)/)?.[1]); if (!m) return; m.option3D = true; sauver(); location.href = lienPlan3D(m.id); return; }
   if (a === "adresse-depuis-plan") { adresseDepuisPlan(el.dataset.p); return; }
   if (a === "relier-plan" && m) {
     const L = lirePlans3D(), P = L.find(x => x.id === el.dataset.p);
