@@ -1720,3 +1720,15 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .ap3d-choix{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .pl-choix{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #D9E1EC;background:#fff;border-radius:12px;padding:9px 12px;font:inherit;color:#022250;cursor:pointer}
 .pl-choix small{color:#5B6676;font-size:12.5px}
+
+/* Je rénove : l'option payante Plan & 3D (rénovation complète avec permis) */
+.offre3d{border:2px solid #EC8224;background:linear-gradient(180deg,#FFF7EF,#fff)}
+.o3-t{display:flex;gap:12px;align-items:center}
+.o3-ic{font-size:34px}
+.o3-t b{display:block;font-size:19px;color:#0B2552}
+.o3-t small{color:#A85A12;font-weight:600}
+.o3-l{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:7px}
+.o3-l li{display:flex;gap:8px;font-size:15px}
+.o3-prix{font-size:20px;font-weight:800;color:#0B2552;margin:6px 0}
+.o3-prix.mu{font-size:15px;font-weight:600}
+.o3-demo{font-style:italic}

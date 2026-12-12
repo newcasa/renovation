@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612121330";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121330";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121330";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121330";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612121330";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121330";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121330";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121330";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121330";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121330";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121330";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612121420";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612121420";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612121420";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612121420";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612121420";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612121420";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612121420";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612121420";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612121420";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612121420";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612121420";
 
 let R = null;
 let maisons = lireMaisons();
@@ -852,7 +852,7 @@ function ecranMaison(m) {
         <small class="mu">${pc.sol ? `${String(pc.sol).replace(".", ",")} m²` : "surface à remplir"}</small>
         <small class="pc-res">${esc(resumePiece(pc)) || "Rien de coché"}</small>${(m.espacesOuverts || []).some(e => (e.pieces || []).includes(pc.id) && e.pieces.length >= 2) ? `<small class="pc-eo">🛋️ espace ouvert</small>` : ""}${pc.note ? `<small class="pc-note">« ${esc(pc.note)} »</small>` : ""}
         <span class="pc-bud">${t ? euros(t, 10) : "–"}</span>${(n => (n ? `<small class="pc-photos">📷 ${n}</small>` : ""))(photosDe(m).filter(p => memeNom(p.nomPiece, pc.nom)).length)}</a>
-      <button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button></div>`;
+      ${reno && pc.planId && option3D(m) ? "" : `<button class="x" data-action="suppr-piece" data-id="${pc.id}" aria-label="Supprimer ${esc(pc.nom)}">✕</button>`}</div>`;
   }).join("");
 
   /* toute la maison : liste fixe des postes (on remplit seulement les quantités) */
@@ -936,7 +936,7 @@ function ecranMaison(m) {
       <p class="mu">${[m.commune, m.annee && `construite en ${m.annee}`, txtFacades(m), txtEtages(m), m.toiture && nomToit(m.toiture).toLowerCase().replace(/^/, "toit : "), m.surface && `${nombre(m.surface)} m² habitables`].filter(Boolean).map(esc).join(" · ")}</p>
     </div>
 
-    ${reno || aDesMurs(planDuProjet(m.id)) ? blocApercu3D(m) : ""}
+    ${reno ? (option3D(m) ? blocApercu3D(m) : offre3D(m)) : aDesMurs(planDuProjet(m.id)) ? blocApercu3D(m) : ""}
     ${ongletMaison(m) === "projet" ? "" : `<button class="vc-mini" data-action="onglet-m" data-o="projet"><span>${nonChiffres(m).length ? "Au moins" : reno ? "Budget de la rénovation" : "Vrai coût de cette maison"}</span><b>${euros(c.total[1], 100)}</b><small>${!c.travaux[1] ? `<i class="vc-alerte">⚠️ sans les travaux</i> ` : nonChiffres(m).length ? `<i class="vc-alerte">⚠️ ${nonChiffres(m).length} travaux non chiffrés</i> ` : ""}voir Projet ›</small></button>`}
 
     <nav class="onglets-m" aria-label="Parties de la fiche">${ongletsDe(m).map(([id, t]) => `<button class="om-i ${ongletMaison(m) === id ? "on" : ""}" data-action="onglet-m" data-o="${id}"${ongletMaison(m) === id ? ' aria-current="true"' : ""}>${t}${id === "travaux" && (m.pieces || []).length ? ` <small>${m.pieces.length}</small>` : ""}</button>`).join("")}</nav>
@@ -979,7 +979,7 @@ function ecranMaison(m) {
       ${!m.questLu && !(m.pieces || []).length ? `` : ""}${m.mode === "papier" ? `<div class="ajout-piece ap-papier">
         <select id="np-choix" aria-label="Pièce du questionnaire">${nomsPieces(m).types.map(n => `<option>${esc(n)}</option>`).join("")}<option value="__autre">Autre nom…</option></select>
         <button class="btn" data-action="ouvrir-piece-q">Ouvrir la pièce →</button>
-      </div>` : false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
+      </div>` : option3D(m) ? `<p class="consigne">🧊 <span>Les pièces viennent du plan 3D : pour en ajouter une, dessine-la dans le plan.</span></p><p><a class="btn sec" href="${lienPlan3D(m.id)}">🧊 <span>Ouvrir le plan</span></a></p>` : false ? `<p class="consigne">Les pièces viennent du questionnaire de visite : imprimez-le, remplissez-le pendant la visite, puis photographiez-le (onglet Pendant la visite, étape 2).</p><p><a class="btn" href="#/maison/${m.id}/questionnaire">📝 Photo du questionnaire</a></p>` : `<div class="ajout-piece">
         <input id="np-nom" placeholder="Nom de la pièce (ex. Chambre 3)" aria-label="Nom de la nouvelle pièce">
         <select id="np-type" aria-label="Type de pièce">${TYPES_PIECE.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
         <button class="btn sec" data-action="ajout-piece">＋ Ajouter une pièce</button>
@@ -1531,7 +1531,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   return { k, E };
 }
 /* ---------- la maison en 3D : le module Plan & travaux (apercu/chantier/) ---------- */
-const VERSION_CHANTIER = "202612121330";
+const VERSION_CHANTIER = "202612121420";
 function lienPlan3D(id) { return `chantier/?v=${VERSION_CHANTIER}#/maison/${id}`; }
 /* les plans du module (même appareil) : chaque maison a le sien (maisonId) */
 const CLE_PLANS = cle("valou_chantier_projets");
@@ -1543,6 +1543,19 @@ const resumePlan = P => { const E = P.elements || [], n = E.filter(e => e.type =
 const choixPlansOuverts = new Set();
 const aDesMurs = P => P && (P.elements || []).some(e => e.type === "mur");
 function plansLibres() { const ids = new Set(maisons.map(x => x.id)); return lirePlans3D().filter(P => !P.maisonId || !ids.has(P.maisonId)); }
+/* deux formules dans Je rénove : la liste des pièces remplie à la main (gratuite),
+   ou l'option payante « Plan & 3D » pour une rénovation complète avec permis d'urbanisme.
+   Une adresse qui a déjà un plan avec des murs garde l'option. */
+const PRIX_OPTION_3D = null; // à remplir avec le prix donné par Thomas (jamais inventé)
+const option3D = m => !!(m && (m.option3D || aDesMurs(planDuProjet(m.id))));
+function offre3D(m) {
+  return `<section class="carte offre3d"><div class="o3-t"><span class="o3-ic">🧊</span><span><b>Option Plan &amp; 3D</b><small>Rénovation complète avec permis d'urbanisme</small></span></div>
+    <ul class="o3-l"><li>📐 <span>Le plan de ta maison lu depuis une photo, ou dessiné au doigt</span></li><li>🧱 <span>Les murs à abattre et les nouvelles cloisons</span></li><li>🔄 <span>L'avant et l'après en 3D, et la visite à l'intérieur</span></li><li>📏 <span>Les pièces, les m² au sol et les m² de murs calculés tout seuls</span></li></ul>
+    ${PRIX_OPTION_3D ? `<p class="o3-prix">${esc(PRIX_OPTION_3D)}</p>` : `<p class="o3-prix mu">Option payante</p>`}
+    <p><button class="btn" data-action="activer-3d">🧊 <span>Activer l'option 3D</span></button></p>
+    <p class="mu petit-t"><span>Petits travaux ? Pas besoin de l'option : remplis tes pièces à la main, plus bas.</span></p>
+    <p class="mu petit-t o3-demo"><span>Aperçu : pas de paiement, l'option s'active tout de suite.</span></p></section>`;
+}
 function blocApercu3D(m) {
   const P = planDuProjet(m.id), libres = plansLibres().filter(x => aDesMurs(x));
   const tous = "";
@@ -1604,6 +1617,7 @@ function adresseDepuisPlan(id, remplacer = false, aller = true) {
   m.pieces = (P.elements || []).filter(e => e.type === "piece" && e.geo && e.geo.pts && e.geo.pts.length >= 3)
     .sort((a, b) => (ordre.get(a.niveau) ?? 0) - (ordre.get(b.niveau) ?? 0))
     .map((e, i) => ({ id: nouvelId(), nom: e.nom || `Pièce ${i + 1}`, type: e.exterieur ? "exterieur" : typeDeNom(e.nom || ""), sol: Math.round(aireP(e.geo.pts) * 100) / 100, murs: null, wi: [], c: i % COULEURS.length }));
+  m.option3D = true;
   appliquerChauffage(m);
   /* le plan venu d'un autre appareil garde son lien : l'adresse reprend le même numéro (pas de va-et-vient en synchro) */
   if (P.maisonId && !trouver(P.maisonId)) m.id = P.maisonId;
@@ -3272,6 +3286,7 @@ document.addEventListener("click", e => {
   if (!el) return;
   const a = el.dataset.action, m = maisonCourante();
   if (a === "choix-plans" && m) { choixPlansOuverts.add(m.id); afficher(); return; }
+  if (a === "activer-3d") { const m = trouver(location.hash.match(/maison\/(\w+)/)?.[1]); if (!m) return; m.option3D = true; sauver(); location.href = lienPlan3D(m.id); return; }
   if (a === "adresse-depuis-plan") { adresseDepuisPlan(el.dataset.p); return; }
   if (a === "relier-plan" && m) {
     const L = lirePlans3D(), P = L.find(x => x.id === el.dataset.p);
