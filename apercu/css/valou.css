@@ -1732,3 +1732,8 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .o3-prix{font-size:20px;font-weight:800;color:#0B2552;margin:6px 0}
 .o3-prix.mu{font-size:15px;font-weight:600}
 .o3-demo{font-style:italic}
+/* la 3D : petite icône discrète à côté du nom de la maison */
+.ic3d{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border:1px solid #D9E1EC;border-radius:999px;background:#fff;color:#0B2552;font-family:inherit;font-weight:600;font-size:13px;line-height:1.4;text-decoration:none;cursor:pointer;align-self:center}
+.ic3d:active{background:#EEF2F8}
+.offre3d{position:relative}
+.o3-x{position:absolute;top:10px;right:10px}
