@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612150700";
-import { plan2D } from "./plan2d.js?v=202612150700";
-import { vue3D } from "./vue3d.js?v=202612150700";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612150700";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612150700";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612150700";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612150700";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612150700";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612150700";
+import * as M from "./modele.js?v=202612151000";
+import { plan2D } from "./plan2d.js?v=202612151000";
+import { vue3D } from "./vue3d.js?v=202612151000";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151000";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151000";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151000";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151000";
 
-const V = "202612150700";
+const V = "202612151000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -693,6 +693,7 @@ function nomObjet(el) {
 function idsDuGroupe(gk) {
   const P = etat.P, GR = groupesVivants(P);
   if (gk === "*") return null;
+  if (gk.startsWith("o:")) return new Set([gk.slice(2)]);
   if (gk === "hors") { const d = new Set(GR.flatMap(g => g.ids)); return new Set(P.elements.filter(e => !d.has(e.id)).map(e => e.id)); }
   const g = GR.find(x => x.id === gk); return g ? new Set(g.ids) : new Set();
 }
@@ -734,7 +735,7 @@ function rendreBoite() {
       ${A ? `<span class="bx-actif"><img src="${imgMatiere(A)}" alt=""><b>${esc(A.nom)}</b><button data-action="mat-actif" data-v="" aria-label="Ne plus poser ce matériau">✕</button></span>` : ""}
       <div class="bx-favs">${favs.length ? favs.map(m => `<button class="${etat.matActif === m.id ? "on" : ""}" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span>${esc(m.nom)}</span></button>`).join("") : `<small class="mu">⭐ <span>Tes favoris s'afficheront ici.</span></small>`}</div>
     </div>
-    ${etat.boite ? `<div class="bx-boite">${cibles().length ? `${etat.grpEdit ? `<div class="grp-nom"><b>📁</b><input id="grp-nom" placeholder="Nom du groupe : ex. Dalle du rez" value="${esc(etat.grpNom || "")}" autocomplete="off" aria-label="Nom du groupe"><button class="btn-1 petit" data-action="grp-valider">✓ <span>Terminé</span></button></div>` : ""}<p class="bx-sel">☑️ <span>Pour ta sélection</span> : ${resumeSelection().r.join(" · ")}${(() => { const pcs = resumeSelection().pcs; if (!pcs.length) return "<br>";
+    ${etat.boite ? `<div class="bx-boite">${cibles().length ? `${etat.grpEdit ? `<div class="grp-nom"><b>📁</b><input id="grp-nom" placeholder="Nom du groupe : ex. Dalle du rez" value="${esc(etat.grpNom || "")}" autocomplete="off" aria-label="Nom du groupe"><button class="btn-1 petit" data-action="grp-valider">✓ <span>Terminé</span></button><small class="mu grp-ajout">👆 <span>Touche un objet sur le plan pour l'ajouter au groupe ou l'en retirer.</span></small></div>` : ""}<p class="bx-sel">☑️ <span>Pour ta sélection</span> : ${resumeSelection().r.join(" · ")}${(() => { const pcs = resumeSelection().pcs; if (!pcs.length) return "<br>";
       const sols = [...new Set(pcs.map(e => M.matSol(e.mat)).filter(Boolean))], sd = pcs.filter(e => e.sousSol), epS = e => (+e.matEp > 0 ? +e.matEp : M.matSol(e.mat).ep);
       return `<label class="bx-murs"><input type="checkbox" data-action="sol-murs" ${pcs.every(e => e.solMurs) ? "checked" : ""}> <span>Compter le sol jusqu'au milieu des murs</span></label>`
         + sols.map(ms => { const L = pcs.filter(e => e.mat === ms.id); return `<span class="bx-ep"><b>${esc(ms.nom)}</b> ${M.EPS_SOLS[ms.id].map(v => `<button data-action="ep-sel" data-m="${ms.id}" data-v="${v}" class="${L.every(e => epS(e) === v) ? "on" : ""}">${v} cm</button>`).join("")}</span>`; }).join("")
@@ -746,6 +747,10 @@ function rendreSelGroupe() {
   const h = $("#ed-grp");
   if (!h) return;
   const N = etat.multi ? etat.multi.length : 0;
+  if (etat.P && etat.P.pro && etat.grpEdit && !etat.boite && etat.vue !== "visite") {
+    h.innerHTML = `<div class="grp-pop"><div class="grp-ligne"><span class="grp-n">${N}</span><b>📁 ${esc(etat.grpNom || "")}</b></div><small>👆 <span>Touche un objet sur le plan pour l'ajouter au groupe ou l'en retirer.</span></small><div class="grp-pop-b"><button class="btn-2" data-action="boite-sel">🧰 <span>Matériaux</span></button><button class="btn-1" data-action="grp-valider">✓ <span>Terminé</span></button></div></div>`;
+    return;
+  }
   if (!(etat.P && etat.P.pro && N && !etat.grpEdit && etat.vue !== "visite")) { h.innerHTML = ""; return; }
   if (etat.nommer) {
     h.innerHTML = `<div class="grp-pop"><b>📁 <span>Nom du groupe</span></b><small class="mu">${N} objet${N > 1 ? "s" : ""}</small><input id="grp-nom" placeholder="ex. Dalle du rez" value="${esc(etat.grpNom || "")}" autocomplete="off" aria-label="Nom du groupe"><div class="grp-pop-b"><button class="btn-2" data-action="grp-retour">↩</button><button class="btn-1" data-action="grp-creer">✓ <span>OK, choisir les matériaux</span></button></div></div>`;
@@ -1039,13 +1044,14 @@ function feuille(k) {
     const tot = tout.reduce((s, l) => s + (F[l.id] > 0 ? F[l.id] * l.q : 0), 0);
     const tables = (lignes, gk) => [["fondations", "🪨 <span>Fondations</span>"], ["murs", "🧱 <span>Murs</span>"], ["linteaux", "▬ <span>Linteaux</span>"], ["sols", "🟫 <span>Sols</span>"]].map(([g, t]) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td><td class="x">${l.retirer ? `<button class="mat-x" data-action="mat-retirer" data-g="${gk}" data-i="${lignes.indexOf(l)}" aria-label="Retirer de la liste">✕</button>` : ""}</td></tr>`).join("")}</table>` : ""; }).join("");
     const envois = gk => `<div class="actions grp-env"><button class="btn-1" data-action="envoyer" data-g="${gk}" data-a="client">📤 <span>Au client</span></button><button class="btn-2" data-action="envoyer" data-g="${gk}" data-a="negociant">🛒 <span>Commander au négociant</span></button></div>`;
-    const blocGroupe = g => { const L = M.listeMateriaux(P, H, new Set(g.ids)).lignes; return `<section class="grp"><div class="grp-t"><b>📁 ${esc(g.nom)}</b><button data-action="grp-modif" data-g="${g.id}" aria-label="Modifier le groupe">✏️</button><button data-action="grp-suppr" data-g="${g.id}" aria-label="Supprimer le groupe">🗑️</button></div><p class="mu petit grp-obj">${g.ids.map(id => esc(nomObjet(M.parId(P, id)))).join(" · ")}</p>${L.length ? tables(L, g.id) + envois(g.id) : `<p class="mu petit"><span>Pas encore de matériau : touche ✏️ pour en choisir.</span></p>`}</section>`; };
-    const dans = new Set(GR.flatMap(g => g.ids)), hors = M.listeMateriaux(P, H, new Set(P.elements.filter(e => !dans.has(e.id)).map(e => e.id))).lignes;
+    const blocGroupe = g => { const L = M.listeMateriaux(P, H, new Set(g.ids)).lignes; return `<section class="grp"><div class="grp-t"><b>📁</b><input class="grp-nom-l" data-g="${g.id}" value="${esc(g.nom)}" autocomplete="off" aria-label="Nom du groupe"><button data-action="grp-suppr" data-g="${g.id}" aria-label="Supprimer le groupe">🗑️</button></div><p class="grp-obj">${g.ids.map(id => `<span class="grp-o">${esc(nomObjet(M.parId(P, id)))}<button data-action="grp-oter" data-g="${g.id}" data-id="${id}" aria-label="Retirer du groupe">✕</button></span>`).join("")}<button class="grp-plus" data-action="grp-modif" data-g="${g.id}">➕ <span>Ajouter un objet</span></button></p>${L.length ? tables(L, g.id) + envois(g.id) : `<p class="mu petit"><span>Pas encore de matériau : touche ➕ pour en choisir.</span></p>`}</section>`; };
+    const dans = new Set(GR.flatMap(g => g.ids)), seuls = P.elements.filter(e => !dans.has(e.id)).map(e => ({ e, L: M.listeMateriaux(P, H, new Set([e.id])).lignes })).filter(o => o.L.length);
+    const blocSeul = ({ e, L }) => `<section class="grp grp-seul"><div class="grp-t"><b>📄</b><input class="grp-nom-l" data-obj="${e.id}" value="" placeholder="${esc(nomObjet(e))}" autocomplete="off" aria-label="Nom de l'objet"></div><p class="mu petit"><span>Donne-lui un nom</span>${GR.length ? ` <span>ou mets-le dans un groupe</span> : <select class="obj-vers" data-obj="${e.id}" aria-label="Mettre dans un groupe"><option value="">📁 …</option>${GR.map(g => `<option value="${g.id}">${esc(g.nom)}</option>`).join("")}</select>` : ""}</p>${tables(L, "o:" + e.id)}${envois("o:" + e.id)}</section>`;
     return `<div class="pn-t"><b>🧾 Liste des matériaux</b><small class="mu">${esc(P.nom)}</small>${ferme}</div><div class="pn-c">
-      <p class="mu petit grp-aide">☑️ <span>Choisis des objets, donne un nom au groupe, choisis les matériaux, puis valide : le groupe s'ajoute ici.</span></p>
+      <p class="mu petit grp-aide">☑️ <span>Choisis des objets, donne un nom au groupe, choisis les matériaux, puis valide : le groupe s'ajoute ici.</span> ✏️ <span>Touche un nom pour le changer.</span></p>
       ${GR.map(blocGroupe).join("")}
-      ${GR.length && hors.length ? `<section class="grp"><div class="grp-t"><b>📄 <span>Sans groupe</span></b></div>${tables(hors, "hors")}${envois("hors")}</section>` : ""}
-      ${tout.length ? `${GR.length ? `<details class="grp-tout"><summary>🧾 <span>Tout le chantier</span></summary>${tables(tout, "*")}${envois("*")}</details>` : tables(tout, "*") + envois("*")}
+      ${seuls.map(blocSeul).join("")}
+      ${tout.length ? `${GR.length + seuls.length > 1 ? `<details class="grp-tout"><summary>🧾 <span>Tout le chantier</span></summary>${tables(tout, "*")}${envois("*")}</details>` : ""}
         <p class="mu petit">✕ <span>retire un matériau choisi par erreur (↶ pour annuler).</span></p>
         <p class="mu petit">📐 <span>Estimation à vérifier</span> : <span>blocs comptés d'après leur format</span>, +${Math.round(H.casse * 100)} % <span>de casse</span>, <span>joints de 1 cm (3 mm pour le béton cellulaire)</span>, +${Math.round(H.perteMortier * 100)} % <span>de mortier</span>, <span>linteaux</span> + 2 × ${Math.round(H.appuiLinteau * 100)} cm <span>d'appui</span>, <span>treillis en panneaux de</span> ${String(H.panneauTreillis[0]).replace(".", ",")} × ${String(H.panneauTreillis[1]).replace(".", ",")} m +${Math.round(H.recouvrement * 100)} % <span>de recouvrement</span>. <span>* = format changé à la main.</span></p>
         <p class="mu petit"><span>Le client et le négociant reçoivent les quantités, sans aucun prix.</span></p>
@@ -1371,7 +1377,7 @@ document.addEventListener("click", e => {
 
   if (a === "envoyer") {
     const gk = b.dataset.g, g = groupesVivants(etat.P).find(x => x.id === gk), L = M.listeMateriaux(etat.P, M.HYPOTHESES, idsDuGroupe(gk)).lignes;
-    const titre = `${etat.P.nom}${g ? ` — ${g.nom}` : gk === "hors" ? " — sans groupe" : ""}`, lignes = L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n"), objets = g ? `\n(${g.ids.map(id => nomObjet(M.parId(etat.P, id))).join(", ")})` : "";
+    const titre = `${etat.P.nom}${g ? ` — ${g.nom}` : gk.startsWith("o:") ? ` — ${nomObjet(M.parId(etat.P, gk.slice(2)))}` : ""}`, lignes = L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n"), objets = g ? `\n(${g.ids.map(id => nomObjet(M.parId(etat.P, id))).join(", ")})` : "";
     const t = b.dataset.a === "negociant"
       ? `Bonjour,\nJe voudrais commander pour le chantier ${titre} :\n${lignes}\nMerci de me confirmer la disponibilité et le délai de livraison.`
       : `Liste des matériaux — ${titre}${objets}\n${lignes}\n(Estimation du maçon, à vérifier.)`;
@@ -1389,10 +1395,11 @@ document.addEventListener("click", e => {
   }
   if (a === "grp-modif") {
     const g = groupesVivants(etat.P).find(x => x.id === b.dataset.g); if (!g) return;
-    etat.feuille = null; etat.sel = null; etat.matActif = null; etat.multi = [...g.ids]; etat.multiMaj = true; etat.grpEdit = g.id; etat.grpNom = g.nom; etat.boite = true;
+    etat.feuille = null; etat.sel = null; etat.matActif = null; etat.multi = [...g.ids]; etat.multiMaj = true; etat.grpEdit = g.id; etat.grpNom = g.nom; etat.boite = false;
     const e0 = M.parId(etat.P, g.ids[0]); if (e0 && e0.niveau) etat.niv = e0.niveau;
     redessiner(); rendreChrome(); return;
   }
+  if (a === "grp-oter") { const { g: gid, id } = b.dataset; app.modifier(Q => { const g = (Q.groupes || []).find(x => x.id === gid); if (g) g.ids = g.ids.filter(x => x !== id); }); rendrePanneau(); return; }
   if (a === "grp-suppr") { const id = b.dataset.g; app.modifier(Q => { Q.groupes = (Q.groupes || []).filter(x => x.id !== id); }); info("Groupe supprimé (les matériaux restent posés)."); rendrePanneau(); return; }
   if (a === "liste-client") {
     const L = M.listeMateriaux(etat.P).lignes, t = `Liste des matériaux — ${etat.P.nom}\n` + L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n") + "\n(Estimation du maçon, à vérifier.)";
@@ -1662,7 +1669,19 @@ document.addEventListener("input", e => {
   }
   if (e.target.dataset && e.target.dataset.champ === "fond-op") { const i = document.getElementById("fond-img"); if (i) i.setAttribute("opacity", e.target.value); document.querySelectorAll('[data-champ="fond-op"]').forEach(r => { if (r !== e.target) r.value = e.target.value; }); }
 });
-document.addEventListener("change", e => { if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; if (e.target.id === "ep-mur-v" && etat.traceV) etat.traceV.ep = +e.target.value; });
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.classList && t.classList.contains("grp-nom-l")) {
+    const nom = t.value.trim(); if (!nom && t.dataset.obj) return;
+    if (t.dataset.g) app.modifier(Q => { const g = (Q.groupes || []).find(x => x.id === t.dataset.g); if (g) g.nom = nom || g.nom; });
+    else app.modifier(Q => { Q.groupes = Q.groupes || []; Q.groupes.push({ id: "g" + Date.now().toString(36), nom, ids: [t.dataset.obj] }); });
+    info(["Nom enregistré :", nom, "✓"]); rendrePanneau(); return;
+  }
+  if (t.classList && t.classList.contains("obj-vers") && t.value) {
+    app.modifier(Q => { const g = (Q.groupes || []).find(x => x.id === t.value); if (g && !g.ids.includes(t.dataset.obj)) g.ids.push(t.dataset.obj); });
+    info("Objet ajouté au groupe ✓"); rendrePanneau(); return;
+  }
+  if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value; if (e.target.id === "ep-mur-v" && etat.traceV) etat.traceV.ep = +e.target.value; });
 /* appui long : pas de menu ni de recherche sur le téléphone */
 document.addEventListener("contextmenu", e => { if (e.target.closest(".ed-scene")) e.preventDefault(); });
 

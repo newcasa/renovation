@@ -433,3 +433,14 @@ label.ch-carte { cursor: pointer; }
 .grp-pop-b { display: flex; gap: 8px; justify-content: flex-end; }
 .grp-pop-b .btn-1 { flex: 1; }
 .grp-nom b { align-self: center; font-size: 18px; }
+/* noms des groupes et des objets, modifiables dans la liste */
+.grp-nom-l { flex: 1; min-width: 0; font: inherit; font-size: 15px; font-weight: 800; border: 1px solid transparent; border-bottom: 1.5px dashed #B9C6D8; background: transparent; padding: 4px 6px; border-radius: 6px; color: inherit; }
+.grp-nom-l:focus { border-color: #E8822A; background: #fff; outline: none; }
+.grp-obj { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.grp-o { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: #EEF2F8; border-radius: 999px; padding: 3px 4px 3px 10px; }
+.grp-o button { border: 0; background: #fff; border-radius: 50%; width: 20px; height: 20px; font-size: 10px; cursor: pointer; padding: 0; }
+.grp-plus { border: 1.5px dashed #E8822A; background: #FFF6EE; color: #B85F14; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.grp-seul { border-style: dashed; }
+.obj-vers { font: inherit; font-size: 12px; padding: 2px 4px; border-radius: 6px; }
+.grp-ajout { display: block; width: 100%; margin-top: 4px; }
+.grp-nom { flex-wrap: wrap; }
