@@ -298,6 +298,8 @@ export const hauteursMur = (P, el) => {
 /* le haut d'un mur le long de sa longueur : [t, hauteur]… (un pignon de grenier monte en pointe sous le faîte) */
 export function profilMur(P, el) {
   const [hA, hB] = hauteursMur(P, el), L = dist(el.geo.a, el.geo.b), pr = [[0, hA], [L, hB]];
+  /* pignon choisi à la main : la pointe au milieu du mur */
+  if (el.geo.hp > 0 && L > 0.01) { pr.splice(1, 0, [L / 2, el.geo.hp]); return pr; }
   const toit = !(el.geo.h > 0) && !(el.geo.ha > 0) && !(el.geo.hb > 0) && toitNiveau(P, el.niveau);
   if (toit && L > 0.01) {
     const k = toit.parX ? 1 : 0, va = el.geo.a[k], vb = el.geo.b[k];
@@ -1645,9 +1647,31 @@ export function matMurDevine(el) {
   return L.reduce((b, m) => (Math.abs(m.ep - ep) < Math.abs(b.ep - ep) ? m : b), L[0]);
 }
 /* m² de maçonnerie d'un mur : longueur × hauteur, portes et fenêtres déduites */
-export function surfaceMaconnerie(P, mur) {
-  const L = longueur(mur), H = hauteurMur(P, mur);
-  return rectsSansOuvertures(0, L, 0, H, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
+/* la longueur du mur où le haut (profil en pente ou en pignon) dépasse la hauteur z */
+function longueurAuDessus(prof, z) {
+  let s = 0;
+  for (let i = 0; i + 1 < prof.length; i++) {
+    const [ta, ha] = prof[i], [tb, hb] = prof[i + 1];
+    if (ha > z && hb > z) s += tb - ta;
+    else if (ha > z || hb > z) s += (tb - ta) * (Math.max(ha, hb) - z) / Math.abs(hb - ha);
+  }
+  return s;
+}
+/* la partie basse du mur qui existe déjà (gardée, pas recomptée), en m */
+export const hautExistant = mur => (+mur.existH > 0 ? +mur.existH : 0);
+/* la maçonnerie neuve du mur, en m² : rang par rang (en escalier sous une pente ou un pignon : chaque rang commencé compte en entier),
+   au-dessus de la partie existante, portes et fenêtres déduites */
+export function surfaceMaconnerie(P, mur, m = matMur(mur.mat, mur)) {
+  const L = longueur(mur), prof = profilMur(P, mur), Hm = Math.max(...prof.map(q => q[1])), z0 = Math.min(hautExistant(mur), Hm), trous = trousDuMur(P, mur);
+  const c = m ? (m.H + m.joint) / 100 : 0.01;
+  let s = 0;
+  for (let z = z0; z < Hm - 1e-6; z += c) {
+    const zh = Math.min(z + c, Hm), zm = (z + zh) / 2, haut = m ? c : zh - z;
+    let lg = longueurAuDessus(prof, z);
+    trous.forEach(o => { if (o.z0 <= zm && o.z1 >= zm) lg -= Math.max(0, Math.min(L, o.t1) - Math.max(0, o.t0)); });
+    s += Math.max(0, lg) * haut;
+  }
+  return r2(s);
 }
 /* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
 export function listeMateriaux(P, H = HYPOTHESES, seuls = null) {

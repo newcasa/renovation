@@ -4,8 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612151300";
-import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151300";
+import * as M from "./modele.js?v=202612151500";
+import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151500";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -353,7 +353,26 @@ export function vue3D(T, canvas, app) {
           [[1, 1], [-1, 0.86]].forEach(([s, ombre]) => {
             const e = (ep / 2 + 0.003) * s, cc = ton.map(v => v * ombre);
             const p = (t, zz) => { const q = V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + zz); return [...q, t / tw, zz / th, cc]; };
-            M.rectsSansOuvertures(0, L, 0, hMin, trous).forEach(r => { const A = p(r.t0, r.z0), B = p(r.t1, r.z0), C = p(r.t1, r.z1), D = p(r.t0, r.z1); tris.push(A, B, C, A, C, D); });
+            const q4 = (t0, t1, za, zb) => { const A = p(t0, za), B = p(t1, za), C = p(t1, zb), D = p(t0, zb); tris.push(A, B, C, A, C, D); };
+            const zEx = Math.min(M.hautExistant(el), hMin);
+            if (!zEx && prof.every(q => Math.abs(q[1] - hMin) < 0.005)) M.rectsSansOuvertures(0, L, 0, hMin, trous).forEach(r => q4(r.t0, r.t1, r.z0, r.z1));
+            else {
+              /* sous une pente ou un pignon, et au-dessus d'une partie existante : les blocs neufs rang par rang, comme on les compte */
+              const c = (mm.H + mm.joint) / 100, hP = t => { for (let i = 0; i + 1 < prof.length; i++) { const [ta, ha] = prof[i], [tb, hb] = prof[i + 1]; if (t <= tb + 1e-9) return ha + (hb - ha) * (tb - ta > 1e-9 ? (t - ta) / (tb - ta) : 0); } return prof[prof.length - 1][1]; };
+              const Hx = Math.max(...prof.map(q => q[1])), dt = Math.max(0.05, L / 120);
+              for (let z = zEx; z < Hx - 1e-6; z += c) {
+                const zt = z + c, zm = z + c / 2, ouv = trous.filter(o => o.z0 <= zm && o.z1 >= zm);
+                let run = null;
+                const fin = t => { if (run !== null && t > run + 1e-6) q4(run, t, z, zt); run = null; };
+                for (let t = 0; t < L - 1e-6; t += dt) {
+                  const t1 = Math.min(L, t + dt), hm = Math.min(hP(t), hP(t1)), hx = Math.max(hP(t), hP(t1)), dans = ouv.some(o => o.t0 < t1 - 1e-6 && o.t1 > t + 1e-6);
+                  if (!dans && hm >= zt) { if (run === null) run = t; continue; }
+                  fin(t);
+                  if (!dans && hx > z) q4(t, t1, z, Math.min(zt, hx));
+                }
+                fin(L);
+              }
+            }
           });
           ajouterPeau(el.id, N.id, tris, texMatiere(`m|${mm.type}|${mm.L}|${mm.H}`, canvasMur(mm)), null);
         }

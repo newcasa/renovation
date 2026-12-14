@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612151300";
-import { plan2D } from "./plan2d.js?v=202612151300";
-import { vue3D } from "./vue3d.js?v=202612151300";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151300";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151300";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151300";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151300";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151300";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151300";
+import * as M from "./modele.js?v=202612151500";
+import { plan2D } from "./plan2d.js?v=202612151500";
+import { vue3D } from "./vue3d.js?v=202612151500";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151500";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151500";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151500";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151500";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151500";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151500";
 
-const V = "202612151300";
+const V = "202612151500";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -907,7 +907,11 @@ function miniCarte(el, k) {
       + `<div class="actions"><button class="btn-2" data-action="boite">🧰 <span>Boîte à outils</span></button></div>`
       + (mm ? `<p class="mat-h"><span>Format du bloc</span> <small class="mu">(${esc(M.typeBloc(mm.type).nom)} : ${String(M.typeBloc(mm.type).L).replace(".", ",")} × ${String(M.typeBloc(mm.type).H).replace(".", ",")} cm)</small></p><div class="champs">${champ("Longueur", "matL", String(mm.L).replace(".", ","), "cm")}${champ("Hauteur", "matH", String(mm.H).replace(".", ","), "cm")}</div>`
         + (Math.abs(mm.ep - el.geo.ep) > 0.005 ? `<div class="actions"><button class="btn-2" data-action="mat-ep">📏 <span>Mettre le mur à l'épaisseur du bloc</span> (${Math.round(el.geo.ep * 100)} → ${String(Math.round(mm.ep * 1000) / 10).replace(".", ",")} cm)</button></div>` : "") : "")
-      + (f === "mur" ? `<p class="mu petit">${nb(M.surfaceMaconnerie(P, el))} m² <span>de mur, portes et fenêtres déduites</span>${mm ? ` · <b>${nb(Math.ceil(M.surfaceMaconnerie(P, el) * M.blocsParM2(mm) * (1 + M.HYPOTHESES.casse)))}</b> ${mm.type === "brique" ? "briques" : "blocs"}` : ""}</p>` : `<p class="mu petit">${nb(M.surfaceSol(P, el))} m² <span>au sol</span>${M.surfaceAvecMurs(el) - M.surfaceSol(P, el) > 0.05 ? ` · ${nb(M.surfaceAvecMurs(el))} m² <span>jusqu'au milieu des murs</span>` : ""}</p><label class="bx-murs"><input type="checkbox" data-action="sol-murs-1" ${el.solMurs ? "checked" : ""}> <span>Compter le sol jusqu'au milieu des murs</span></label>`)
+      + (f === "mur" ? (() => { const [hA, hB] = M.hauteursMur(P, el), cmv = v => Math.round(v * 100), forme = el.geo.hp > 0 ? "pignon" : Math.abs(hA - hB) > 0.005 ? "pente" : "droit";
+        return `<p class="mat-h">📐 <span>Hauteur du mur fini</span> <small class="mu">(<span>existant compris</span>)</small></p><div class="ep-ch">${[["droit", "▭ Droit"], ["pente", "◺ En pente"], ["pignon", "△ Pignon"]].map(([v, t]) => `<button data-action="forme-mur" data-v="${v}" class="${forme === v ? "on" : ""}">${esc(t)}</button>`).join("")}</div>`
+          + `<div class="champs">${forme === "droit" ? champ("Hauteur", "hDroit", cmv(hA), "cm") : champ(forme === "pignon" ? "Aux bouts" : "Au début", forme === "pignon" ? "hBouts" : "hDeb", cmv(hA), "cm") + (forme === "pente" ? champ("À la fin", "hFin", cmv(hB), "cm") : champ("À la pointe", "hPointe", cmv(el.geo.hp), "cm"))}</div>`
+          + `<p class="mat-h">🧱 <span>Mur existant en bas</span> <small class="mu">(<span>gardé, pas compté</span>)</small></p><div class="champs">${champ("Hauteur", "existH", el.existH > 0 ? cmv(el.existH) : "", "cm", `placeholder="0"`)}</div>`; })() : "")
+      + (f === "mur" ? `<p class="mu petit">${nb(M.surfaceMaconnerie(P, el))} m² <span>de mur neuf, compté rang par rang, portes et fenêtres déduites</span>${mm ? ` · <b>${nb(Math.ceil(M.surfaceMaconnerie(P, el) * M.blocsParM2(mm) * (1 + M.HYPOTHESES.casse)))}</b> ${mm.type === "brique" ? "briques" : "blocs"}` : ""}</p>` : `<p class="mu petit">${nb(M.surfaceSol(P, el))} m² <span>au sol</span>${M.surfaceAvecMurs(el) - M.surfaceSol(P, el) > 0.05 ? ` · ${nb(M.surfaceAvecMurs(el))} m² <span>jusqu'au milieu des murs</span>` : ""}</p><label class="bx-murs"><input type="checkbox" data-action="sol-murs-1" ${el.solMurs ? "checked" : ""}> <span>Compter le sol jusqu'au milieu des murs</span></label>`)
       + (ms ? `<p class="mat-h"><span>Épaisseur</span> <small class="mu">(<span>${esc(ms.aide)}</span>)</small></p><div class="ep-ch">${(M.EPS_SOLS[ms.id] || []).map(v => `<button data-action="mat-epx" data-v="${v}" class="${(+el.matEp > 0 ? +el.matEp : ms.ep) === v ? "on" : ""}">${v} cm</button>`).join("")}</div><div class="champs">${champ("Autre épaisseur", "matEp", +el.matEp > 0 ? el.matEp : ms.ep, "cm")}</div>` : "")
       + (ms && ms.id === "hourdis" ? (() => { const c = M.calepinageHourdis(el); return `<p class="mat-h">🧭 <span>Sens des hourdis</span></p><div class="ep-ch">${M.SENS_HOURDIS.map(([v, t]) => `<button data-action="sens-h" data-v="${v}" class="${(el.sensHourdis || "auto") === v ? "on" : ""}">${esc(t)}</button>`).join("")}</div>${c ? `<p class="mu petit"><span>Portée</span> ${nb(c.portee)} m → <b>${c.n} <span>hourdis de</span> ${nb(c.lg)} m</b> (${Math.round(M.HYPOTHESES.largeurHourdis * 100)} cm <span>de large</span>, + 2 × ${Math.round(M.HYPOTHESES.appuiHourdis * 100)} cm <span>d'appui</span>)</p>` : ""}`; })() : "")
       + (el.mat ? `<div class="actions"><button data-action="mat" data-v="">✕ <span>Retirer le matériau</span></button></div>` : "")
@@ -1508,6 +1512,14 @@ document.addEventListener("click", e => {
   if (a === "fusion-tous") { let n = 0; app.modifier(Q => { n = M.fusionnerMursDoubles(Q, etat.niv, { seul: "*" }); }); info(`${n} cloison${n > 1 ? "s" : ""} refaite${n > 1 ? "s" : ""} : un seul mur, avec toute l'épaisseur.`); return; }
   if (a === "multi") { etat.matActif = null; etat.grpEdit = null; etat.grpNom = ""; etat.multi = el ? [el.id] : []; etat.multiCopie = false; etat.sel = null; etat.feuille = null; if (plan && plan.outil.nom !== "choisir") plan.choisirOutil("choisir"); redessiner(); rendreChrome(); const ab = $("#ed-aide"); if (etat.vue === "plan" && ab) plan.cadrer({ haut: ab.offsetHeight + 12 }); return; }
   if (a === "sol-murs-1" && el) { const on = b.checked; app.modifier(() => { if (on) el.solMurs = true; else delete el.solMurs; }); rendrePanneau(); return; }
+  if (a === "forme-mur" && el) {
+    const v = b.dataset.v, [hA, hB] = M.hauteursMur(etat.P, el), hx = M.hauteurMur(etat.P, el);
+    app.modifier(() => { const g = el.geo; delete g.h;
+      if (v === "droit") { g.h = hx; delete g.ha; delete g.hb; delete g.hp; }
+      else if (v === "pente") { delete g.hp; g.ha = Math.min(hA, hB) < hx - 0.005 ? Math.min(hA, hB) : M.r2(hx / 4); g.hb = hx; }
+      else { const bout = Math.min(hA, hB) < hx - 0.005 ? Math.min(hA, hB) : M.r2(hx / 4); g.ha = bout; g.hb = bout; g.hp = hx; } });
+    rendrePanneau(); return;
+  }
   if (a === "plaf-h" && el) { const on = !!b.dataset.v; app.modifier(() => { if (on) el.plafondH = plafondNeuf(); else delete el.plafondH; }); info(on ? "Plafond fermé en hourdis ✓" : "Plafond laissé ouvert."); rendrePanneau(); return; }
   if (a === "plaf-ep" && el && el.plafondH) { app.modifier(() => { el.plafondH = { ...el.plafondH, ep: +b.dataset.v }; }); rendrePanneau(); return; }
   if (a === "plaf-sens" && el && el.plafondH) { app.modifier(() => { el.plafondH = { ...el.plafondH, sens: b.dataset.v }; }); rendrePanneau(); return; }
@@ -1646,7 +1658,13 @@ document.addEventListener("change", async e => {
     else if (k === "type") { el.type = t.value; const T = M.TYPES[t.value]; g.l = T.l; g.h = T.h; g.b = T.b; }
     else if (k === "longueur" && num > 0.05) { if (el.type === "escalier") { const L = M.dist(g.a, g.b) || 1; g.b = [M.r2(g.a[0] + ((g.b[0] - g.a[0]) * num) / L), M.r2(g.a[1] + ((g.b[1] - g.a[1]) * num) / L)]; } else M.changerLongueur(el, num, etat.P); }
     else if (k === "ep" && num > 0) g.ep = cm(num);
-    else if (k === "h") { g.h = num > 0 ? num : undefined; delete g.ha; delete g.hb; }
+    else if (k === "h") { g.h = num > 0 ? num : undefined; delete g.ha; delete g.hb; delete g.hp; }
+    else if (k === "hDroit" && num > 0) { g.h = num / 100; delete g.ha; delete g.hb; delete g.hp; }
+    else if (k === "hBouts" && num > 0) { g.ha = num / 100; g.hb = num / 100; }
+    else if (k === "hDeb") { if (num > 0) g.ha = num / 100; else delete g.ha; }
+    else if (k === "hFin") { if (num > 0) g.hb = num / 100; else delete g.hb; }
+    else if (k === "hPointe") { if (num > 0) g.hp = num / 100; else delete g.hp; }
+    else if (k === "existH") { if (num > 0) el.existH = num / 100; else delete el.existH; }
     else if (k === "l" && num > 0) g.l = cm(num);
     else if (k === "oh" && num > 0) g.h = cm(num);
     else if (k === "b" && num >= 0) g.b = num / 100;
