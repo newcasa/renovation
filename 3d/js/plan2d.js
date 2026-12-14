@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612151500";
+import * as M from "./modele.js?v=202612151600";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -216,7 +216,7 @@ export function plan2D(hote, app) {
       /* bloc choisi par le maçon : la couleur du bloc et les joints, à la vraie longueur des blocs */
       const mm = !t && el.statut !== "a_supprimer" && M.matMur(el.mat, el);
       if (mm) {
-        h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="${mm.coul}" stroke="${el.statut === "existant" ? "#3C4552" : st.c}" stroke-width="${el.statut === "existant" ? 0.6 : 1.6}"/>`);
+        h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="#7DC86A" stroke="${el.statut === "existant" ? "#3C4552" : st.c}" stroke-width="${el.statut === "existant" ? 0.6 : 1.6}"/>`);
         const pas = (mm.L + mm.joint) / 100;
         if (pas * k >= 4) for (let x = pas; x < L - 0.01; x += pas) { const c = [a[0] + ux * x, a[1] + uy * x]; h.push(`<line x1="${sx(c[0] + nx).toFixed(1)}" y1="${sy(c[1] + ny).toFixed(1)}" x2="${sx(c[0] - nx).toFixed(1)}" y2="${sy(c[1] - ny).toFixed(1)}" stroke="rgba(255,255,255,.7)" stroke-width="1" pointer-events="none"/>`); }
       }

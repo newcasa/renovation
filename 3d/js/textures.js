@@ -18,7 +18,7 @@ function grain(g, w, h, coul, n, r, graine, fort = 0.12) {
 
 /* deux rangs de blocs : la texture couvre (L + joint) de large et 2 × (H + joint) de haut */
 export function canvasMur(m) {
-  const cle = `mur|${m.type}|${m.L}|${m.H}|${m.joint}`;
+  const cle = `mur|${m.type}|${m.L}|${m.H}|${m.joint}|${m.coul}`;
   if (cache.has(cle)) return cache.get(cle);
   const lc = m.L + m.joint, hc = m.H + m.joint, k = 256 / Math.max(lc, 2 * hc);
   const W = Math.max(32, Math.round(lc * k)), H = Math.max(32, Math.round(2 * hc * k));

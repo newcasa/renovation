@@ -4,8 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612151500";
-import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151500";
+import * as M from "./modele.js?v=202612151600";
+import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151600";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -155,7 +155,7 @@ export function vue3D(T, canvas, app) {
     }
   }
   /* les matériaux du maçon posés sur l'objet : une peau texturée (blocs sur les murs, hourdis ou béton au sol) */
-  const texMat = new Map();
+  const texMat = new Map(), VERT_NEUF = "#6DBE5B";
   function texMatiere(cle, canvas) {
     if (!texMat.has(cle)) { const t = new T.Texture(canvas); t.wrapS = t.wrapT = T.RepeatWrapping ?? 1000; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; texMat.set(cle, t); }
     return texMat.get(cle);
@@ -374,7 +374,7 @@ export function vue3D(T, canvas, app) {
               }
             }
           });
-          ajouterPeau(el.id, N.id, tris, texMatiere(`m|${mm.type}|${mm.L}|${mm.H}`, canvasMur(mm)), null);
+          ajouterPeau(el.id, N.id, tris, texMatiere(`m|${mm.type}|${mm.L}|${mm.H}|vert`, canvasMur({ ...mm, coul: VERT_NEUF })), null); // les blocs neufs en vert
         }
         ajouterSac(S, el.id, { transp: sup ? (mode === "visite" ? 0.16 : 0.45) : 0, niveau: N.id, opLigne: sup ? 0.7 : 0.55, coulLigne: sup ? 0xd93a3a : undefined });
       });
