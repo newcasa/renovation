@@ -445,3 +445,6 @@ label.ch-carte { cursor: pointer; }
 .grp-ajout { display: block; width: 100%; margin-top: 4px; }
 .grp-nom { flex-wrap: wrap; }
 .grp-t > b:first-child { flex: 0 0 auto; }
+/* l'étoile des favoris à gauche du matériau */
+.bx-l .mat-fav { position: static; transform: none; flex: 0 0 34px; width: 34px; height: 34px; margin-right: 4px; }
+.bx-l .bx-c { padding-right: 4px; min-width: 0; }

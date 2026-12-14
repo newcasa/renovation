@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612151600";
-import { plan2D } from "./plan2d.js?v=202612151600";
-import { vue3D } from "./vue3d.js?v=202612151600";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151600";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151600";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151600";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151600";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151600";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151600";
+import * as M from "./modele.js?v=202612151700";
+import { plan2D } from "./plan2d.js?v=202612151700";
+import { vue3D } from "./vue3d.js?v=202612151700";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151700";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151700";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151700";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151700";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151700";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151700";
 
-const V = "202612151600";
+const V = "202612151700";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -713,7 +713,7 @@ function resumeSelection() {
 function listeBoite() {
   const q = sansAccent(etat.cherche).trim(), F = favoris();
   const C = cibles(), pose = m => { const L = C.map(el => [el, recoit(m, el)]).filter(([, c]) => c); return L.length && L.every(([el, c]) => aDeja(m, el, c)); };
-  const ligne = m => `<div class="bx-l ${etat.matActif === m.id || (C.length && pose(m)) ? "on" : ""}"><button class="bx-c" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span><b>${esc(m.nom)}</b><small>${m.type ? `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm` : m.groupe === "treillis" ? "<span>dans un sol</span>" : m.groupe === "linteau" ? "<span>sur une porte ou une fenêtre</span>" : m.groupe === "fondation" ? "<span>sous un mur</span>" : m.groupe === "sousdalle" ? `<span>sous la dalle d'une pièce</span> · ${m.ep} cm` : m.groupe === "plafond" ? "<span>ferme le dessus d'une pièce</span>" : `${m.ep} cm`}</small></span></button><button class="mat-fav ${F.includes(m.id) ? "on" : ""}" data-action="mat-fav" data-v="${m.id}" aria-label="Favori">${F.includes(m.id) ? "★" : "☆"}</button></div>`;
+  const ligne = m => `<div class="bx-l ${etat.matActif === m.id || (C.length && pose(m)) ? "on" : ""}"><button class="mat-fav ${F.includes(m.id) ? "on" : ""}" data-action="mat-fav" data-v="${m.id}" aria-label="Favori">${F.includes(m.id) ? "★" : "☆"}</button><button class="bx-c" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span><b>${esc(m.nom)}</b><small>${m.type ? `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm` : m.groupe === "treillis" ? "<span>dans un sol</span>" : m.groupe === "linteau" ? "<span>sur une porte ou une fenêtre</span>" : m.groupe === "fondation" ? "<span>sous un mur</span>" : m.groupe === "sousdalle" ? `<span>sous la dalle d'une pièce</span> · ${m.ep} cm` : m.groupe === "plafond" ? "<span>ferme le dessus d'une pièce</span>" : `${m.ep} cm`}</small></span></button></div>`;
   const tous = [...M.MAT_MURS, ...M.MAT_SOLS, M.PLAFOND_HOURDIS, ...M.SOUS_DALLE, ...M.TREILLIS, M.FONDATION, ...M.LINTEAUX];
   if (q) { const mots = q.split(/\s+/), L = tous.filter(m => { const t = sansAccent(`${m.nom} ${m.type ? M.typeBloc(m.type).nom + " " + Math.round(m.ep * 100) + " " + m.liant : m.groupe === "treillis" ? "armature fer sol dalle" : m.groupe === "linteau" ? "porte fenetre ouverture" : m.groupe === "fondation" ? "semelle gravier beton" : m.groupe === "sousdalle" ? "sous dalle couche sol empierrement" : m.groupe === "plafond" ? "plafond fermer dessus plancher etage hourdis" : "sol dalle"} ${m.id}`); return mots.every(w => t.includes(w)); }); return L.length ? L.map(ligne).join("") : `<p class="mu petit"><span>Aucun matériau ne correspond.</span></p>`; }
   const groupe = (cle, t, L) => `<details class="bx-g" ${etat.boiteOuvert === cle ? "open" : ""} data-bx="${cle}"><summary>${t} <small>${L.length}</small></summary>${L.map(ligne).join("")}</details>`;
