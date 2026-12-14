@@ -4,7 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612141200";
+import * as M from "./modele.js?v=202612141500";
+import { canvasMur, canvasSol, TAILLE_SOL } from "./textures.js?v=202612141500";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -153,6 +154,26 @@ export function vue3D(T, canvas, app) {
       scene.add(l); objets.push(l);
     }
   }
+  /* les matériaux du maçon posés sur l'objet : une peau texturée (blocs sur les murs, hourdis ou béton au sol) */
+  const texMat = new Map();
+  function texMatiere(cle, canvas) {
+    if (!texMat.has(cle)) { const t = new T.Texture(canvas); t.wrapS = t.wrapT = T.RepeatWrapping ?? 1000; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; texMat.set(cle, t); }
+    return texMat.get(cle);
+  }
+  /* tris : [[x,y,z, u,v] × 3] en repère three ; c : teinte (ombre, choix) */
+  function ajouterPeau(id, niveau, tris, tex, sol) {
+    if (!tris.length) return;
+    const pos = [], uv = [], col = [];
+    tris.forEach(p => { pos.push(p[0], p[1], p[2]); uv.push(p[3], p[4]); col.push(...p[5]); });
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+    const k = id != null && opEl.has(id) ? opEl.get(id) : 1;
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, vertexColors: true, side: T.DoubleSide, transparent: k < 1, opacity: k, depthWrite: k >= 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    m.userData = { id, niveau, sol: !!sol };
+    scene.add(m); objets.push(m);
+  }
   function plan(id, centre, larg, haut, tex, couche, opts = {}) {
     /* un rectangle avec une image : debout face à la caméra (icône) ou à plat (nom de pièce) */
     const g = new T.BufferGeometry(), w = larg / 2, h = haut / 2;
@@ -198,6 +219,13 @@ export function vue3D(T, canvas, app) {
         if (zs > z0 + 0.05) { const cb = c.map(v => v * 0.8); el.geo.pts.forEach((p, i) => { const q = el.geo.pts[(i + 1) % el.geo.pts.length]; S.quad(V(p[0], p[1], z0), V(q[0], q[1], z0), V(q[0], q[1], zs), V(p[0], p[1], zs), cb, true); }); }
         el.geo.pts.forEach(p => etendre(...p));
         ajouterSac(S, el.id, { sol: true, niveau: N.id });
+        /* le sol choisi par le maçon (hourdis, dalle, paillasse, chape) */
+        const ms = M.matSol(el.mat);
+        if (ms) {
+          const tt = TAILLE_SOL[ms.id] || 1, cc = el.id === sel ? melange([1, 1, 1], ORANGE, 0.45) : terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [];
+          T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.004), pts[i].x / tt, pts[i].y / tt, cc])));
+          ajouterPeau(el.id, N.id, tris, texMatiere(`s|${ms.id}`, canvasSol(ms.id, ms.coul)), true);
+        }
         /* plafond : en visite, ou coloré quand il est à refaire */
         const pl = el.faces && el.faces.plafond;
         if (!el.exterieur && (mode === "visite" || (pl && pl.statut !== "existant" && !terne(el)))) {
@@ -293,6 +321,18 @@ export function vue3D(T, canvas, app) {
           });
         });
         const sup = el.statut === "a_supprimer";
+        /* le bloc choisi par le maçon : l'appareillage dessiné sur les deux faces, à la vraie taille des blocs */
+        const mm = !sup && !coupe && M.matMur(el.mat, el);
+        if (mm) {
+          const tw = (mm.L + mm.joint) / 100, th = 2 * (mm.H + mm.joint) / 100, tris = [], n = [-u[1], u[0]];
+          const ton = el.id === sel ? melange([1, 1, 1], ORANGE, 0.45) : terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1];
+          [[1, 1], [-1, 0.86]].forEach(([s, ombre]) => {
+            const e = (ep / 2 + 0.003) * s, cc = ton.map(v => v * ombre);
+            const p = (t, zz) => { const q = V(a[0] + u[0] * t + n[0] * e, a[1] + u[1] * t + n[1] * e, z0 + zz); return [...q, t / tw, zz / th, cc]; };
+            M.rectsSansOuvertures(0, L, 0, hMin, trous).forEach(r => { const A = p(r.t0, r.z0), B = p(r.t1, r.z0), C = p(r.t1, r.z1), D = p(r.t0, r.z1); tris.push(A, B, C, A, C, D); });
+          });
+          ajouterPeau(el.id, N.id, tris, texMatiere(`m|${mm.type}|${mm.L}|${mm.H}`, canvasMur(mm)), null);
+        }
         ajouterSac(S, el.id, { transp: sup ? (mode === "visite" ? 0.16 : 0.45) : 0, niveau: N.id, opLigne: sup ? 0.7 : 0.55, coulLigne: sup ? 0xd93a3a : undefined });
       });
       /* portes et fenêtres */

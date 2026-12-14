@@ -1561,32 +1561,44 @@ export function piecesPourMaison(P) {
 
 /* ---------- le maçon : matériaux des murs et des sols, et la liste des quantités ----------
    Quantités seulement (aucun prix) : ce sont des estimations à vérifier par le maçon.
-   Blocs de béton au format 39 × 19 cm : 12,5 blocs par m² avec les joints de 1 cm. */
-export const MAT_MURS = [
-  { id: "bloc9", nom: "Blocs béton 9 cm", ep: 0.09 },
-  { id: "bloc14", nom: "Blocs béton 14 cm", ep: 0.14 },
-  { id: "bloc19", nom: "Blocs béton 19 cm", ep: 0.19 },
-  { id: "bloc29", nom: "Blocs béton 29 cm (blocs de 30)", ep: 0.29 },
+   Un bloc = un type (béton, béton cellulaire, terre cuite…) + une épaisseur ; le format (longueur × hauteur) se change mur par mur.
+   Blocs par m² = 1 ÷ ((longueur + joint) × (hauteur + joint)) : 12,5 pour des blocs de 39 × 19 cm et des joints de 1 cm. */
+export const TYPES_BLOCS = [
+  { id: "beton", nom: "Bloc béton", L: 39, H: 19, joint: 1, eps: [9, 14, 19, 29], coul: "#9EA3A8", liant: "Mortier de maçonnerie" },
+  { id: "cellulaire", nom: "Béton cellulaire", L: 60, H: 20, joint: 0.3, eps: [7, 10, 15, 20, 24, 30], coul: "#ECE8DF", liant: "Mortier-colle (joint mince)" },
+  { id: "terrecuite", nom: "Bloc terre cuite", L: 29, H: 19, joint: 1, eps: [9, 14, 19, 29], coul: "#C8693F", liant: "Mortier de maçonnerie" },
+  { id: "argile", nom: "Bloc d'argile expansée", L: 39, H: 19, joint: 1, eps: [9, 14, 19, 29], coul: "#74777B", liant: "Mortier de maçonnerie" },
+  { id: "brique", nom: "Brique pleine", L: 19, H: 6.5, joint: 1, eps: [9, 19], coul: "#A9462F", liant: "Mortier de maçonnerie" },
 ];
+const ANCIENS = { bloc9: "beton-9", bloc14: "beton-14", bloc19: "beton-19", bloc29: "beton-29" }; // premiers noms (décembre 2026)
+export const typeBloc = id => TYPES_BLOCS.find(t => t.id === id) || null;
+/* le matériau d'un mur : « type-épaisseur » (ex. beton-14) ; el donne le format s'il a été changé */
+export function matMur(id, el) {
+  if (!id) return null;
+  const [t, e] = String(ANCIENS[id] || id).split("-"), T = typeBloc(t), ep = +e;
+  if (!T || !(ep > 0)) return null;
+  const L = el && +el.matL > 0 ? +el.matL : T.L, H = el && +el.matH > 0 ? +el.matH : T.H;
+  return { id: `${T.id}-${ep}`, type: T.id, nom: `${T.nom} ${String(ep).replace(".", ",")} cm`, ep: ep / 100, L, H, joint: T.joint, coul: T.coul, liant: T.liant };
+}
+export const MAT_MURS = TYPES_BLOCS.flatMap(T => T.eps.map(e => matMur(`${T.id}-${e}`)));
 export const MAT_SOLS = [
-  { id: "hourdis", nom: "Hourdis + dalle de compression", ep: 5, aide: "épaisseur de la dalle de compression" },
-  { id: "dalle", nom: "Dalle béton", ep: 12, aide: "épaisseur de la dalle" },
-  { id: "paillasse", nom: "Paillasse", ep: 8, aide: "épaisseur de la paillasse" },
-  { id: "chape", nom: "Chape", ep: 6, aide: "épaisseur de la chape" },
+  { id: "hourdis", nom: "Hourdis + dalle de compression", ep: 5, aide: "épaisseur de la dalle de compression", coul: "#B9BCBF" },
+  { id: "dalle", nom: "Dalle béton", ep: 12, aide: "épaisseur de la dalle", coul: "#A7ABAE" },
+  { id: "paillasse", nom: "Paillasse", ep: 8, aide: "épaisseur de la paillasse", coul: "#9A9C98" },
+  { id: "chape", nom: "Chape", ep: 6, aide: "épaisseur de la chape", coul: "#CFCBC2" },
 ];
 export const HYPOTHESES = {
-  blocsM2: 12.5,       // blocs 39 × 19 cm, joints de 1 cm
   casse: 0.05,         // 5 % de blocs en plus (coupes et casse)
-  jointM: 7.4,         // mètres de joint par m² de mur (5 lits + les joints verticaux)
-  joint: 0.01,         // joint de 1 cm
   perteMortier: 0.10,  // 10 % de mortier en plus
 };
-export const matMur = id => MAT_MURS.find(m => m.id === id) || null;
 export const matSol = id => MAT_SOLS.find(m => m.id === id) || null;
-/* le matériau proposé d'office pour un mur : le bloc le plus proche de son épaisseur */
+/* blocs par m² de mur, et litres de mortier par m² (lits horizontaux + joints verticaux, sur toute l'épaisseur) */
+export const blocsParM2 = m => 10000 / ((m.L + m.joint) * (m.H + m.joint));
+export const mortierParM2 = m => m.ep * (m.joint / 100) * (100 / (m.H + m.joint) + 100 / (m.L + m.joint)) * 1000;
+/* le matériau proposé d'office pour un mur : le bloc béton le plus proche de son épaisseur */
 export function matMurDevine(el) {
-  const ep = (el.geo && el.geo.ep) || 0.14;
-  return MAT_MURS.reduce((b, m) => (Math.abs(m.ep - ep) < Math.abs(b.ep - ep) ? m : b), MAT_MURS[0]);
+  const ep = (el.geo && el.geo.ep) || 0.14, L = MAT_MURS.filter(m => m.type === "beton");
+  return L.reduce((b, m) => (Math.abs(m.ep - ep) < Math.abs(b.ep - ep) ? m : b), L[0]);
 }
 /* m² de maçonnerie d'un mur : longueur × hauteur, portes et fenêtres déduites */
 export function surfaceMaconnerie(P, mur) {
@@ -1595,31 +1607,32 @@ export function surfaceMaconnerie(P, mur) {
 }
 /* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
 export function listeMateriaux(P, H = HYPOTHESES) {
-  const murs = new Map(), sols = new Map(), detail = [];
+  const murs = new Map(), sols = new Map(), liants = new Map(), detail = [];
   const nomNiv = id => niveauDe(P, id).nom;
   P.elements.forEach(el => {
-    if (el.type === "mur" && el.mat && matMur(el.mat)) {
-      const m = matMur(el.mat), s = surfaceMaconnerie(P, el);
-      const g = murs.get(m.id) || { mat: m, m2: 0, n: 0 };
-      g.m2 += s; g.n++; murs.set(m.id, g);
+    if (el.statut === "a_supprimer") return;
+    const m = el.type === "mur" ? matMur(el.mat, el) : null;
+    if (m) {
+      const s = surfaceMaconnerie(P, el), cle = `${m.id}|${m.L}x${m.H}`;
+      const g = murs.get(cle) || { mat: m, m2: 0, n: 0 };
+      g.m2 += s; g.n++; murs.set(cle, g);
+      liants.set(m.liant, (liants.get(m.liant) || 0) + s * mortierParM2(m) * (1 + H.perteMortier));
       detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: "Mur", mat: m.nom, m2: r2(s) });
     }
     if (el.type === "piece" && el.mat && matSol(el.mat)) {
-      const m = matSol(el.mat), s = surfaceSol(P, el), ep = +el.matEp > 0 ? +el.matEp : m.ep;
-      const cle = `${m.id}|${ep}`, g = sols.get(cle) || { mat: m, ep, m2: 0, n: 0 };
+      const ms = matSol(el.mat), s = surfaceSol(P, el), ep = +el.matEp > 0 ? +el.matEp : ms.ep;
+      const cle = `${ms.id}|${ep}`, g = sols.get(cle) || { mat: ms, ep, m2: 0, n: 0 };
       g.m2 += s; g.n++; sols.set(cle, g);
-      detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: el.nom || "Pièce", mat: `${m.nom} (${ep} cm)`, m2: r2(s) });
+      detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: el.nom || "Pièce", mat: `${ms.nom} (${ep} cm)`, m2: r2(s) });
     }
   });
   const lignes = [];
-  let mortier = 0;
-  murs.forEach(g => {
-    const blocs = Math.ceil(g.m2 * H.blocsM2 * (1 + H.casse));
-    const L = g.m2 * H.jointM * H.joint * g.mat.ep * (1 + H.perteMortier) * 1000; // litres
-    mortier += L;
-    lignes.push({ id: g.mat.id, groupe: "murs", nom: g.mat.nom, q: blocs, u: "blocs", sous: `${nb1(g.m2)} m² de mur · ${g.n} mur${g.n > 1 ? "s" : ""}` });
+  murs.forEach((g, cle) => {
+    const m = g.mat, blocs = Math.ceil(g.m2 * blocsParM2(m) * (1 + H.casse)), T = typeBloc(m.type);
+    const format = `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm`;
+    lignes.push({ id: cle, mat: m.id, groupe: "murs", nom: m.nom, q: blocs, u: m.type === "brique" ? "briques" : "blocs", sous: `${nb1(g.m2)} m² de mur · ${g.n} mur${g.n > 1 ? "s" : ""} · ${format}${m.L !== T.L || m.H !== T.H ? " *" : ""}` });
   });
-  if (mortier > 0) lignes.push({ id: "mortier", groupe: "murs", nom: "Mortier de maçonnerie", q: Math.ceil(mortier), u: "litres", sous: `${nb1(mortier / 1000)} m³` });
+  liants.forEach((l, nom) => lignes.push({ id: nom === "Mortier de maçonnerie" ? "mortier" : "colle", groupe: "murs", nom, q: Math.ceil(l), u: "litres", sous: `${nb1(l / 1000)} m³` }));
   sols.forEach(g => {
     if (g.mat.id === "hourdis") lignes.push({ id: "hourdis", groupe: "sols", nom: "Hourdis", q: r2(g.m2), u: "m²", sous: `${g.n} pièce${g.n > 1 ? "s" : ""}` });
     const v = g.m2 * g.ep / 100;

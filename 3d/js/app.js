@@ -1,16 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612141200";
-import { plan2D } from "./plan2d.js?v=202612141200";
-import { vue3D } from "./vue3d.js?v=202612141200";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141200";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141200";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141200";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141200";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141200";
+import * as M from "./modele.js?v=202612141500";
+import { plan2D } from "./plan2d.js?v=202612141500";
+import { vue3D } from "./vue3d.js?v=202612141500";
+import { vignetteBloc, vignetteSol } from "./textures.js?v=202612141500";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141500";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141500";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141500";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141500";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141500";
 
-const V = "202612141200";
+const V = "202612141500";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -26,6 +27,28 @@ function reporterExterieurs(avant) {
 const CLE = cle("valou_chantier_projets");
 /* prix du fournisseur du maçon : sur cet appareil seulement, jamais dans le plan ni chez le client */
 const CLE_FOURN = cle("valou_macon_fournisseur");
+/* les matériaux favoris du maçon (murs et sols), en tête du catalogue */
+const CLE_FAV = cle("valou_macon_favoris");
+const favoris = () => { try { return JSON.parse(localStorage.getItem(CLE_FAV) || "[]"); } catch (e) { return []; } };
+const basculerFavori = id => { const F = favoris(), i = F.indexOf(id); if (i >= 0) F.splice(i, 1); else F.push(id); try { localStorage.setItem(CLE_FAV, JSON.stringify(F)); } catch (e) {} return i < 0; };
+/* le catalogue en images : favoris, puis le type de bloc, puis ses épaisseurs (ou les sols) ; action : ce que fait le choix */
+function catalogue(sorte, courant, action) {
+  const F = favoris();
+  const tuile = (id, img, nom, sous) => `<div class="mat-t ${courant === id ? "on" : ""}"><button class="mat-tb" data-action="${action}" data-v="${id}"><img src="${img}" alt=""><b>${esc(nom)}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</button><button class="mat-fav ${F.includes(id) ? "on" : ""}" data-action="mat-fav" data-v="${id}" aria-label="Favori">${F.includes(id) ? "★" : "☆"}</button></div>`;
+  if (sorte === "sol") {
+    const favs = M.MAT_SOLS.filter(m => F.includes(m.id));
+    return `${favs.length ? `<p class="mat-h">⭐ <span>Mes favoris</span></p><div class="mat-grille">${favs.map(m => tuile(m.id, vignetteSol(m), m.nom)).join("")}</div>` : ""}
+      <p class="mat-h"><span>Tous les sols</span></p><div class="mat-grille">${M.MAT_SOLS.map(m => tuile(m.id, vignetteSol(m), m.nom, `${m.ep} cm`)).join("")}</div>`;
+  }
+  const cur = M.matMur(courant), type = etat.typeBloc || (cur && cur.type) || "beton", T = M.typeBloc(type);
+  const favs = F.map(id => M.matMur(id)).filter(Boolean);
+  return `${favs.length ? `<p class="mat-h">⭐ <span>Mes favoris</span></p><div class="mat-grille">${favs.map(m => tuile(m.id, vignetteBloc(m), m.nom, `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm`)).join("")}</div>` : ""}
+    <p class="mat-h"><span>Type de bloc</span></p>
+    <div class="mat-types">${M.TYPES_BLOCS.map(x => `<button class="${x.id === type ? "on" : ""}" data-action="bloc-type" data-v="${x.id}"><img src="${vignetteBloc(M.matMur(`${x.id}-${x.eps[Math.min(1, x.eps.length - 1)]}`))}" alt=""><span>${esc(x.nom)}</span></button>`).join("")}</div>
+    <p class="mat-h"><span>Épaisseur</span> · <small>${esc(T.nom)} ${String(T.L).replace(".", ",")} × ${String(T.H).replace(".", ",")} cm</small></p>
+    <div class="mat-grille">${T.eps.map(e => { const m = M.matMur(`${T.id}-${e}`); return tuile(m.id, vignetteBloc(m), `${String(e).replace(".", ",")} cm`, ""); }).join("")}</div>
+    <p class="mu petit">☆ <span>Touche l'étoile pour mettre un bloc dans tes favoris.</span></p>`;
+}
 const prixFournisseur = () => { try { return JSON.parse(localStorage.getItem(CLE_FOURN) || "{}"); } catch (e) { return {}; } };
 const lireProjets = () => { try { return JSON.parse(localStorage.getItem(CLE) || "[]"); } catch (e) { return []; } };
 function ecrireProjet(P) {
@@ -270,7 +293,7 @@ const app = {
     const prec = T.pts[T.pts.length - 1], q = aimanterVisite(p, prec);
     if (prec && M.dist(prec, q) < 0.1) { info("Point trop près du précédent."); return; }
     T.pts.push(q);
-    if (prec) app.modifier(P => { const w = M.creer("mur", etat.niv, { a: prec, b: q, ep: T.ep }, etat.mode === "travaux" ? "a_creer" : "existant"); P.elements.push(w); T.murs = T.murs || []; T.murs[T.pts.length - 2] = w.id; });
+    if (prec) app.modifier(P => { const w = M.creer("mur", etat.niv, { a: prec, b: q, ep: T.ep }, etat.mode === "travaux" ? "a_creer" : "existant"); if (T.mat) w.mat = T.mat; P.elements.push(w); T.murs = T.murs || []; T.murs[T.pts.length - 2] = w.id; });
     else v3d && v3d.construire();
     rendreAide();
     if (prec) info(`Mur de ${nb(M.dist(prec, q))} m`);
@@ -603,6 +626,11 @@ function rendreChrome() {
   rendreAide();
   rendrePanneau();
 }
+/* maçon : le bloc de la cloison en cours (image + nom), qui ouvre le catalogue */
+function boutonBloc(id) {
+  const m = M.matMur(id);
+  return `<button class="btn-2 petit bloc-c ${etat.choixCloison ? "on" : ""}" data-action="cloison-bloc">${m ? `<img src="${vignetteBloc(m)}" alt=""><span>${esc(m.nom)}</span>` : `🧱 <span>Choisir le bloc</span>`} ▾</button>`;
+}
 /* la bande d'aide de l'outil en cours */
 function rendreAide() {
   const h = $("#ed-aide");
@@ -613,7 +641,7 @@ function rendreAide() {
   if (etat.vue === "visite" && etat.traceV) {
     const L = etat.traceV.pts;
     t = `<p><b>${etat.mode === "travaux" ? "Mur à créer" : "Cloison"}</b> — ${L.length ? "touche le sol au coin suivant : le mur se trace depuis le dernier point (piquet orange)." : "touche le sol là où la cloison commence."} <span class="mu">Joystick pour bouger, glisse l'écran pour regarder.</span></p>
-      <div class="aide-l">${L.length ? `<button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}<select id="ep-mur-v" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3].map(v => `<option value="${v}" ${Math.abs(etat.traceV.ep - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select><button class="btn-1 petit" data-action="cloison-v">Terminer</button></div>`;
+      <div class="aide-l">${L.length ? `<button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}${etat.P.pro ? boutonBloc(etat.traceV.mat) : `<select id="ep-mur-v" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3].map(v => `<option value="${v}" ${Math.abs(etat.traceV.ep - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>`}<button class="btn-1 petit" data-action="cloison-v">Terminer</button></div>${etat.P.pro && etat.choixCloison ? `<div class="aide-cat">${catalogue("mur", etat.traceV.mat, "cloison-mat")}</div>` : ""}`;
     h.innerHTML = `<div class="aide">${t}</div>`;
     return;
   }
@@ -629,7 +657,7 @@ function rendreAide() {
     const dp = plan.dernierPoint;
     t = `<p>${o.statut === "a_creer" ? "<b>Mur à créer</b> — " : ""}${dp ? "Touche et glisse jusqu'au coin suivant. Le mur part du dernier point." : "Touche et glisse d'un coin à l'autre pour tracer un mur."} <span id="aide-lg" class="lg"></span></p>
       <div class="aide-l">${dp ? `<label class="champ-m"><input id="lg-suiv" inputmode="decimal" placeholder="Longueur"><span>m</span></label><span class="dirs">${[["0", "→"], ["90", "↑"], ["180", "←"], ["270", "↓"]].map(([d, f]) => `<button data-action="lg-dir" data-d="${d}" aria-label="Mur dans cette direction">${f}</button>`).join("")}</span><button class="btn-2 petit" data-action="annuler-point">↶ Point</button>` : ""}
-      <select id="ep-mur" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3, 0.4].map(v => `<option value="${v}" ${Math.abs((o.ep || 0.1) - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>${fin}</div>`;
+      ${etat.P.pro ? boutonBloc(o.mat) : `<select id="ep-mur" aria-label="Épaisseur du mur">${[0.07, 0.1, 0.15, 0.2, 0.3, 0.4].map(v => `<option value="${v}" ${Math.abs((o.ep || 0.1) - v) < 0.001 ? "selected" : ""}>${Math.round(v * 100)} cm</option>`).join("")}</select>`}${fin}</div>${etat.P.pro && etat.choixCloison ? `<div class="aide-cat">${catalogue("mur", o.mat, "cloison-mat")}</div>` : ""}`;
   } else if (n === "piece") {
     const C = plan.coinsPiece, ok = C.length >= 3;
     t = `<p>${C.length ? `<b>${C.length} coin${C.length > 1 ? "s" : ""}</b>${ok ? ` · <b>${nb(Math.round(M.aire(C) * 100) / 100)} m²</b>` : ""}. ` : ""}${ok ? "Touche <b>✓ Valider</b> pour fermer la pièce, ou continue à poser des coins." : "Touche l'intérieur d'un espace fermé par des murs : la pièce se crée toute seule. Ou touche chaque coin."}</p><div class="aide-l">${plan.dernierPoint ? `<button class="btn-2 petit" data-action="annuler-point">↶ Coin</button>` : ""}${ok ? `<button class="btn-1 petit valider" data-action="valider-piece">✓ Valider la pièce</button>` : ""}<button class="btn-2 petit" data-action="terminer">Fermer l'outil</button></div><div class="aide-l"><button class="petit ${plan.outil.exterieur ? "" : "on"}" data-action="piece-sorte" data-x="0">🏠 Intérieur</button><button class="petit ${plan.outil.exterieur ? "on" : ""}" data-action="piece-sorte" data-x="1">🌳 Extérieur</button></div>`;
@@ -722,10 +750,12 @@ function miniCarte(el, k) {
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
   else if (k === "mat" && (f === "mur" || f === "piece")) {
-    const L = f === "mur" ? M.MAT_MURS : M.MAT_SOLS, ms = f === "piece" && M.matSol(el.mat);
+    const ms = f === "piece" && M.matSol(el.mat), mm = f === "mur" && M.matMur(el.mat, el);
     t = f === "mur" ? "Matériau du mur" : "Sol de la pièce";
-    c = `<div class="mat-choix">${L.map(m => `<button data-action="mat" data-v="${m.id}" class="${el.mat === m.id ? "on" : ""}">${esc(m.nom)}</button>`).join("")}</div>`
-      + (f === "mur" ? `<p class="mu petit">${nb(M.surfaceMaconnerie(P, el))} m² <span>de mur, portes et fenêtres déduites</span></p>` : `<p class="mu petit">${nb(M.surfaceSol(P, el))} m² <span>au sol</span></p>`)
+    c = catalogue(f === "mur" ? "mur" : "sol", mm ? mm.id : el.mat, "mat")
+      + (mm ? `<p class="mat-h"><span>Format du bloc</span> <small class="mu">(${esc(M.typeBloc(mm.type).nom)} : ${String(M.typeBloc(mm.type).L).replace(".", ",")} × ${String(M.typeBloc(mm.type).H).replace(".", ",")} cm)</small></p><div class="champs">${champ("Longueur", "matL", String(mm.L).replace(".", ","), "cm")}${champ("Hauteur", "matH", String(mm.H).replace(".", ","), "cm")}</div>`
+        + (Math.abs(mm.ep - el.geo.ep) > 0.005 ? `<div class="actions"><button class="btn-2" data-action="mat-ep">📏 <span>Mettre le mur à l'épaisseur du bloc</span> (${Math.round(el.geo.ep * 100)} → ${String(Math.round(mm.ep * 1000) / 10).replace(".", ",")} cm)</button></div>` : "") : "")
+      + (f === "mur" ? `<p class="mu petit">${nb(M.surfaceMaconnerie(P, el))} m² <span>de mur, portes et fenêtres déduites</span>${mm ? ` · <b>${nb(Math.ceil(M.surfaceMaconnerie(P, el) * M.blocsParM2(mm) * (1 + M.HYPOTHESES.casse)))}</b> ${mm.type === "brique" ? "briques" : "blocs"}` : ""}</p>` : `<p class="mu petit">${nb(M.surfaceSol(P, el))} m² <span>au sol</span></p>`)
       + (ms ? `<div class="champs">${champ("Épaisseur", "matEp", +el.matEp > 0 ? el.matEp : ms.ep, "cm")}</div><p class="mu petit"><span>${esc(ms.aide)}</span></p>` : "")
       + (el.mat ? `<div class="actions"><button data-action="mat" data-v="">✕ <span>Retirer le matériau</span></button></div>` : "");
   }
@@ -869,12 +899,12 @@ function feuille(k) {
     const grp = (g, t) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td></tr>`).join("")}</table>` : ""; };
     return `<div class="pn-t"><b>🧾 Liste des matériaux</b><small class="mu">${esc(P.nom)}</small>${ferme}</div><div class="pn-c">
       ${lignes.length ? `${grp("murs", "🧱 Murs")}${grp("sols", "🟫 Sols")}
-        <p class="mu petit">📐 <span>Estimation à vérifier</span> : <span>blocs 39 × 19 cm</span> (${nb(H.blocsM2)} <span>par m²</span>, +${Math.round(H.casse * 100)} % <span>de casse</span>), <span>joints de 1 cm</span>, +${Math.round(H.perteMortier * 100)} % <span>de mortier</span>.</p>
+        <p class="mu petit">📐 <span>Estimation à vérifier</span> : <span>blocs comptés d'après leur format</span>, +${Math.round(H.casse * 100)} % <span>de casse</span>, <span>joints de 1 cm (3 mm pour le béton cellulaire)</span>, +${Math.round(H.perteMortier * 100)} % <span>de mortier</span>. <span>* = format changé à la main.</span></p>
         <div class="actions"><button class="btn-1" data-action="liste-client">📤 <span>Envoyer la liste au client</span></button></div>
         <p class="mu petit"><span>Le client reçoit les quantités, sans aucun prix.</span></p>
         <details class="fourn" ${Object.keys(F).length ? "open" : ""}><summary>🔒 <span>Prix de mon fournisseur</span></summary>
           <p class="mu petit"><span>Visible seulement par toi : jamais montré au client. Tape le prix unitaire hors TVA de ton fournisseur.</span></p>
-          <table class="liste mat-l">${lignes.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${nb(l.q)} ${esc(l.u)}</small></td><td class="r"><label class="fp"><input type="number" min="0" step="any" inputmode="decimal" data-fprix="${esc(l.id)}" value="${F[l.id] ?? ""}" aria-label="Prix unitaire : ${esc(l.nom)}"><i>€/${esc(l.u === "blocs" ? "bloc" : l.u === "litres" ? "litre" : l.u)}</i></label>${F[l.id] > 0 ? `<small>${nb(F[l.id] * l.q)} €</small>` : ""}</td></tr>`).join("")}</table>
+          <table class="liste mat-l">${lignes.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${nb(l.q)} ${esc(l.u)}</small></td><td class="r"><label class="fp"><input type="number" min="0" step="any" inputmode="decimal" data-fprix="${esc(l.id)}" value="${F[l.id] ?? ""}" aria-label="Prix unitaire : ${esc(l.nom)}"><i>€/${esc(l.u === "blocs" ? "bloc" : l.u === "briques" ? "brique" : l.u === "litres" ? "litre" : l.u)}</i></label>${F[l.id] > 0 ? `<small>${nb(F[l.id] * l.q)} €</small>` : ""}</td></tr>`).join("")}</table>
           ${tot > 0 ? `<p class="fp-tot"><span>Total chez mon fournisseur</span> : <b>${nb(tot)} €</b> <small class="mu">HTVA</small></p>` : ""}
         </details>`
       : `<p class="mu"><span>Aucun matériau choisi pour l'instant. Touche un mur ou une pièce, puis « 🧱 Matériau ».</span></p>`}
@@ -1078,6 +1108,10 @@ function outil(nom, o = {}) {
   compte = 0;
   etat.feuille = null; etat.sel = null;
   plan.choisirOutil(nom, o);
+  /* maçon : le mur tracé est fait du dernier bloc choisi */
+  const bc = nom === "mur" && etat.P && etat.P.pro && M.matMur(etat.blocCloison);
+  if (bc) { plan.outil.mat = bc.id; plan.outil.ep = bc.ep; }
+  etat.choixCloison = false;
   rendreChrome();
   /* le plan se recadre sous la bande d'aide, pour qu'elle ne cache rien */
   const a = $("#ed-aide");
@@ -1142,7 +1176,7 @@ document.addEventListener("click", e => {
   if (a === "valider-piece") { plan.terminer(); return; }
   if (a === "cloison-v") {
     if (etat.traceV) { const n = Math.max(0, etat.traceV.pts.length - 1); etat.traceV = null; if (n) info(`${n} mur${n > 1 ? "s" : ""} tracé${n > 1 ? "s" : ""}.`); }
-    else { etat.traceV = { pts: [], ep: 0.1 }; etat.sel = null; }
+    else { const bc = etat.P.pro && M.matMur(etat.blocCloison); etat.traceV = { pts: [], ep: bc ? bc.ep : 0.1, ...(bc ? { mat: bc.id } : {}) }; etat.sel = null; etat.choixCloison = false; }
     v3d && v3d.construire(); rendreChrome(); return;
   }
   if (a === "annuler-point") { annuler(); rendreAide(); return; }
@@ -1157,7 +1191,20 @@ document.addEventListener("click", e => {
   if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
   if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
   if (a === "mini") { etat.mini = etat.mini === b.dataset.m ? null : b.dataset.m; rendrePanneau(); if (etat.mini) setTimeout(() => { const i = $("#ed-panneau input, #ed-panneau textarea"); if (i && etat.mini !== "mesures") i.focus(); }, 50); return; }
-  if (a === "mat") { app.modifier(() => { if (b.dataset.v) el.mat = b.dataset.v; else { delete el.mat; delete el.matEp; } }); rendrePanneau(); return; }
+  if (a === "mat") {
+    app.modifier(() => { if (b.dataset.v) { if (el.mat !== b.dataset.v) { delete el.matL; delete el.matH; } el.mat = b.dataset.v; } else { delete el.mat; delete el.matEp; delete el.matL; delete el.matH; } });
+    rendrePanneau(); if (v3d && etat.vue !== "plan") v3d.construire(); return;
+  }
+  if (a === "mat-fav") { const on = basculerFavori(b.dataset.v); info(on ? "Ajouté à tes favoris ⭐" : "Retiré de tes favoris."); rendrePanneau(); rendreAide(); return; }
+  if (a === "bloc-type") { etat.typeBloc = b.dataset.v; rendrePanneau(); rendreAide(); return; }
+  if (a === "mat-ep" && el) { const mm = M.matMur(el.mat, el); if (mm) { app.modifier(() => { el.geo.ep = mm.ep; }); rendrePanneau(); } return; }
+  /* la cloison en blocs : le bloc choisi donne l'épaisseur du mur tracé, et le mur garde ce bloc */
+  if (a === "cloison-bloc") { etat.choixCloison = !etat.choixCloison; rendreAide(); return; }
+  if (a === "cloison-mat") {
+    const mm = M.matMur(b.dataset.v);
+    if (mm) { if (plan && plan.outil.nom === "mur") { plan.outil.mat = mm.id; plan.outil.ep = mm.ep; } if (etat.traceV) { etat.traceV.mat = mm.id; etat.traceV.ep = mm.ep; } etat.blocCloison = mm.id; }
+    etat.choixCloison = false; rendreAide(); info(mm ? `Cloison en ${mm.nom.toLowerCase()} : trace le mur.` : ""); return;
+  }
   if (a === "mat-tout") {
     let n = 0;
     app.modifier(Q => { Q.elements.forEach(w => { if (w.type === "mur" && !w.mat && w.statut !== "a_supprimer") { w.mat = M.matMurDevine(w).id; n++; } }); });
@@ -1345,6 +1392,11 @@ document.addEventListener("change", async e => {
   if (k === "niv-faite") { app.modifier(Q => { M.niveauDe(Q, etat.niv).faite = t.value; }); return; }
   if (k === "niv-h") { if (!(num >= 1.5 && num < 8)) { info("Hauteur entre 1,50 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
   if (k === "fond-op") { app.modifier(Q => { Q.fonds[etat.niv].op = +t.value; }); return; }
+  if ((k === "matL" || k === "matH") && el) {
+    if (t.value.trim() && !(num >= 2 && num <= 200)) { info("Format du bloc entre 2 et 200 cm."); return; }
+    const T = M.typeBloc((M.matMur(el.mat) || {}).type), d = T && (k === "matL" ? T.L : T.H);
+    app.modifier(() => { if (!t.value.trim() || num === d) delete el[k]; else el[k] = num; }); rendrePanneau(); return;
+  }
   if (k === "matEp" && el) { if (!(num > 0 && num < 100)) { info("Épaisseur entre 1 et 99 cm."); return; } app.modifier(() => { el.matEp = num; }); return; }
   if (!el) return;
   app.modifier(() => {

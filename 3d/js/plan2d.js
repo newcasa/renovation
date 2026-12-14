@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612141200";
+import * as M from "./modele.js?v=202612141500";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -199,6 +199,13 @@ export function plan2D(hote, app) {
       const t = terne(el), st = M.statut(el.statut);
       const fill = t ? "#C9D0D9" : el.statut === "a_supprimer" ? "url(#hachure)" : el.statut === "existant" ? COUL_MUR : st.c;
       h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="${fill}" stroke="${t ? "#C9D0D9" : el.statut === "a_supprimer" ? st.c : "#3C4552"}" stroke-width="${el.statut === "a_supprimer" ? 1.5 : 0.6}"/>`);
+      /* bloc choisi par le maçon : la couleur du bloc et les joints, à la vraie longueur des blocs */
+      const mm = !t && el.statut !== "a_supprimer" && M.matMur(el.mat, el);
+      if (mm) {
+        h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="${mm.coul}" stroke="${el.statut === "existant" ? "#3C4552" : st.c}" stroke-width="${el.statut === "existant" ? 0.6 : 1.6}"/>`);
+        const pas = (mm.L + mm.joint) / 100;
+        if (pas * k >= 4) for (let x = pas; x < L - 0.01; x += pas) { const c = [a[0] + ux * x, a[1] + uy * x]; h.push(`<line x1="${sx(c[0] + nx).toFixed(1)}" y1="${sy(c[1] + ny).toFixed(1)}" x2="${sx(c[0] - nx).toFixed(1)}" y2="${sy(c[1] - ny).toFixed(1)}" stroke="rgba(255,255,255,.7)" stroke-width="1" pointer-events="none"/>`); }
+      }
       /* faces à replafonner : une bande de couleur du côté concerné */
       ["A", "B"].forEach(f => {
         const Fc = (el.faces || {})[f];
@@ -399,7 +406,7 @@ export function plan2D(hote, app) {
       const prec = trace.pts[trace.pts.length - 1];
       trace.pts.push(p);
       if (prec && M.dist(prec, p) > 0.05) app.modifier(P => {
-        const w = M.creer("mur", niv, { a: prec, b: p, ep: outil.ep || 0.1 }, outil.statut || "existant"); P.elements.push(w); trace.murs = trace.murs || []; trace.murs[trace.pts.length - 2] = w.id;
+        const w = M.creer("mur", niv, { a: prec, b: p, ep: outil.ep || 0.1 }, outil.statut || "existant"); if (outil.mat) w.mat = outil.mat; P.elements.push(w); trace.murs = trace.murs || []; trace.murs[trace.pts.length - 2] = w.id;
         /* outil intelligent : le mur se raccorde tout seul aux murs voisins (coin refermé, bout qui dépasse coupé) */
         if (S().aimant !== false && M.corrigerMurs(P, niv, [w.id])) { trace.pts[trace.pts.length - 2] = [...w.geo.a]; trace.pts[trace.pts.length - 1] = [...w.geo.b]; }
       });
