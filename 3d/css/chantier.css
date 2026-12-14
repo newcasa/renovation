@@ -388,3 +388,14 @@ label.ch-carte { cursor: pointer; }
 .mat-cur { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
 .mat-cur img { width: 80px; height: 55px; object-fit: contain; }
 @media (max-width: 520px) { .bx-actif b { display: none; } .bx-actif { max-width: none; } }
+/* épaisseurs, treillis et linteaux : des pastilles d'un coup de doigt */
+.ep-ch { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.ep-ch button { padding: 7px 10px; border: 1.5px solid #D9E1EC; border-radius: 10px; background: #fff; font-family: inherit; font-size: 12.5px; font-weight: 700; color: #022250; cursor: pointer; }
+.ep-ch button.on { border-color: #EC8224; background: #FFF4EA; }
+.li-ch button { display: flex; align-items: center; gap: 6px; }
+.li-ch img { width: 46px; height: 32px; object-fit: contain; }
+.mat-l td.x { width: 30px; text-align: right; padding-left: 4px; }
+.mat-x { width: 28px; height: 28px; border: 1px solid #F0C9C9; border-radius: 8px; background: #FFF5F5; color: #C0392B; font-size: 13px; cursor: pointer; }
+.ed-scene.avec-boite #ed-titre { top: 66px; }
+.ed-scene.avec-boite #ed-cote { top: 112px; }
+.ed-scene.avec-boite #ed-mini { top: 120px; }

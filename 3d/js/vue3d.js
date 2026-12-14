@@ -4,8 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612141900";
-import { canvasMur, canvasSol, TAILLE_SOL } from "./textures.js?v=202612141900";
+import * as M from "./modele.js?v=202612142100";
+import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612142100";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -161,7 +161,7 @@ export function vue3D(T, canvas, app) {
     return texMat.get(cle);
   }
   /* tris : [[x,y,z, u,v] × 3] en repère three ; c : teinte (ombre, choix) */
-  function ajouterPeau(id, niveau, tris, tex, sol) {
+  function ajouterPeau(id, niveau, tris, tex, sol, ajour) {
     if (!tris.length) return;
     const pos = [], uv = [], col = [];
     tris.forEach(p => { pos.push(p[0], p[1], p[2]); uv.push(p[3], p[4]); col.push(...p[5]); });
@@ -170,7 +170,7 @@ export function vue3D(T, canvas, app) {
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     const k = id != null && opEl.has(id) ? opEl.get(id) : 1;
-    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, vertexColors: true, side: T.DoubleSide, transparent: k < 1, opacity: k, depthWrite: k >= 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, vertexColors: true, side: T.DoubleSide, transparent: k < 1 || !!ajour, alphaTest: ajour ? 0.3 : 0, opacity: k, depthWrite: k >= 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     m.userData = { id, niveau, sol: !!sol };
     scene.add(m); objets.push(m);
   }
@@ -225,6 +225,13 @@ export function vue3D(T, canvas, app) {
           const tt = TAILLE_SOL[ms.id] || 1, cc = el.id === sel ? melange([1, 1, 1], ORANGE, 0.45) : terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [];
           T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.004), pts[i].x / tt, pts[i].y / tt, cc])));
           ajouterPeau(el.id, N.id, tris, texMatiere(`s|${ms.id}`, canvasSol(ms.id, ms.coul)), true);
+        }
+        /* le treillis posé dans le sol, par-dessus (il ne remplace pas le sol) */
+        const tr = M.matAutre(el.treillis);
+        if (tr && tr.groupe === "treillis") {
+          const tt = tr.maille / 1000, cc = terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [];
+          T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.012), pts[i].x / tt, pts[i].y / tt, cc])));
+          ajouterPeau(el.id, N.id, tris, texMatiere(`t|${tr.id}`, canvasTreillis(tr)), true, true);
         }
         /* plafond : en visite, ou coloré quand il est à refaire */
         const pl = el.faces && el.faces.plafond;
@@ -320,6 +327,15 @@ export function vue3D(T, canvas, app) {
             S.quad(p(r.t0, r.z0), p(r.t1, r.z0), p(r.t1, r.z1), p(r.t0, r.z1), c, true);
           });
         });
+        /* la fondation sous le mur : la semelle en béton et sa couche de gravier (ou autre), sous le sol */
+        const fo = M.fondationDe(el);
+        if (fo) {
+          const Sf = sac(), cf = coulEl(el, fo.coul), cs = coulEl(el, M.COUL_SOUS[fo.sous] || "#B5AA97"), l2 = fo.l / 200, hf = fo.h / 100, he = fo.sous !== "aucun" ? (fo.sousEp || 0) / 100 : 0;
+          const d = Math.max(0, l2 - ep / 2);
+          boite(Sf, a, u, -d, L + d, -l2, l2, z0 - hf, z0 - 0.002, cf, cf, cf.map(v => v * 0.9));
+          if (he > 0) boite(Sf, a, u, -d - 0.05, L + d + 0.05, -l2 - 0.05, l2 + 0.05, z0 - hf - he, z0 - hf, cs, cs, cs.map(v => v * 0.9));
+          ajouterSac(Sf, el.id, { niveau: N.id, opLigne: 0.4 });
+        }
         const sup = el.statut === "a_supprimer";
         /* le bloc choisi par le maçon : l'appareillage dessiné sur les deux faces, à la vraie taille des blocs */
         const mm = !sup && !coupe && M.matMur(el.mat, el);
@@ -363,6 +379,12 @@ export function vue3D(T, canvas, app) {
           const p = (t, z) => V(a[0] + u[0] * t, a[1] + u[1] * t, z);
           Sv.quad(p(t0 + f, zb + f), p(t1 - f, zb + f), p(t1 - f, zh - f), p(t0 + f, zh - f), cv, true);
           ajouterSac(Sv, el.id, { transp: 0.45, niveau: N.id });
+        }
+        /* le linteau au-dessus de l'ouverture, qui dépasse de chaque côté */
+        const li = M.matAutre(el.linteau);
+        if (li && li.groupe === "linteau" && el.statut !== "a_supprimer") {
+          const ap = M.HYPOTHESES.appuiLinteau, cl = coulEl(el, li.coul), Lm = M.longueur(o.mur);
+          boite(S, a, u, Math.max(0, t0 - ap), Math.min(Lm, t1 + ap), -ep / 2 - 0.006, ep / 2 + 0.006, zh, zh + li.h / 100, cl, cl, cl.map(v => v * 0.85));
         }
         ajouterSac(S, el.id, { transp: el.statut === "a_supprimer" ? 0.5 : 0, niveau: N.id, opLigne: 0.2 });
         if (el.statut !== "existant" && !terne(el)) icone(el, V(o.x, o.y, zh + 0.25), 0.34);

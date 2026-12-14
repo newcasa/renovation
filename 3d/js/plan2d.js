@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612141900";
+import * as M from "./modele.js?v=202612142100";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -73,7 +73,9 @@ export function plan2D(hote, app) {
   /* ---------- ce qui est sous le doigt ---------- */
   function sousLeDoigt(p) {
     const P = S().P, niv = S().niv, tol = 16 / vue.k, sel = S().sel && M.parId(P, S().sel), filtre = S().filtre;
-    if (sel && sel.niveau === niv) {
+    /* un matériau du maçon est en main : le doigt attrape d'abord ce qui le reçoit (mur, porte ou fenêtre, pièce) */
+    const ma = P && P.pro && S().matActif, au = ma && M.matAutre(ma), voulu = !ma ? null : M.matMur(ma) || (au && au.groupe === "fondation") ? "mur" : au && au.groupe === "linteau" ? "ouverture" : "piece";
+    if (sel && sel.niveau === niv && (!voulu || M.TYPES[sel.type].forme === voulu)) {
       const poignees = sel.geo.a ? [["a", sel.geo.a], ["b", sel.geo.b], ...(sel.geo.via || []).map((q, i) => ["v" + i, q])] : (sel.geo.pts || []).map((q, i) => [i, q]);
       for (const [k, q] of poignees) if (M.dist(p, q) < tol * 1.2) return { el: sel, poignee: k };
       /* l'élément déjà choisi passe avant ce qui est dessous (sauf une pièce, qui couvre tout) : on peut le faire glisser */
@@ -84,7 +86,7 @@ export function plan2D(hote, app) {
     let best = null;
     const prio = { point: 5, ouverture: 4, velux: 3, escalier: 3, mur: 2, piece: 1 };
     els.forEach(el => {
-      const d = touche(el, p, tol), pr = el.remplace ? 4.5 : el.verrou && M.TYPES[el.type].forme !== "piece" ? 1.5 : prio[M.TYPES[el.type].forme] || 0; // verrouillé : passe après tout le reste, sauf la pièce dessous
+      const d = touche(el, p, voulu && M.TYPES[el.type].forme === voulu && voulu !== "piece" ? tol * 1.4 : tol), pr = voulu && M.TYPES[el.type].forme === voulu ? 10 : el.remplace ? 4.5 : el.verrou && M.TYPES[el.type].forme !== "piece" ? 1.5 : prio[M.TYPES[el.type].forme] || 0; // verrouillé : passe après tout le reste, sauf la pièce dessous
       if (d != null && (!best || pr > best.prio || (pr === best.prio && d < best.d))) best = { el, d, prio: pr };
     });
     return best ? { el: best.el } : null;
@@ -198,6 +200,9 @@ export function plan2D(hote, app) {
       const coins = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
       const t = terne(el), st = M.statut(el.statut);
       const fill = t ? "#C9D0D9" : el.statut === "a_supprimer" ? "url(#hachure)" : el.statut === "existant" ? COUL_MUR : st.c;
+      /* fondation sous le mur : le contour de la semelle, en pointillés */
+      const fo = !t && M.fondationDe(el);
+      if (fo) { const l2 = fo.l / 200, d = Math.max(0, l2 - ep / 2), fx = -uy * l2, fy = ux * l2, a2 = [a[0] - ux * d, a[1] - uy * d], b2 = [b[0] + ux * d, b[1] + uy * d]; h.push(`<polygon points="${[[a2[0] + fx, a2[1] + fy], [b2[0] + fx, b2[1] + fy], [b2[0] - fx, b2[1] - fy], [a2[0] - fx, a2[1] - fy]].map(pt).join(" ")}" fill="rgba(127,132,135,.18)" stroke="#5E6670" stroke-width="1.2" stroke-dasharray="5 3" pointer-events="none"/>`); }
       h.push(`<polygon points="${coins.map(pt).join(" ")}" fill="${fill}" stroke="${t ? "#C9D0D9" : el.statut === "a_supprimer" ? st.c : "#3C4552"}" stroke-width="${el.statut === "a_supprimer" ? 1.5 : 0.6}"/>`);
       /* bloc choisi par le maçon : la couleur du bloc et les joints, à la vraie longueur des blocs */
       const mm = !t && el.statut !== "a_supprimer" && M.matMur(el.mat, el);
@@ -227,6 +232,8 @@ export function plan2D(hote, app) {
       const ep = o.mur.geo.ep, nx = (-o.uy * ep) / 2, ny = (o.ux * ep) / 2, t = terne(el), rp = !!el.remplace && !t;
       const c = t ? "#C9D0D9" : el.statut === "existant" ? "#2D3642" : M.statut(el.statut).c;
       if (rp) h.push(`<g opacity=".8">`);
+      /* linteau : un trait épais au-dessus de l'ouverture, qui dépasse de chaque côté */
+      if (!t && M.matAutre(el.linteau)) { const ap = M.HYPOTHESES.appuiLinteau, q = (d, e) => [o.x + o.ux * d + nx * e, o.y + o.uy * d + ny * e], l2 = el.geo.l / 2 + ap; h.push(`<polygon points="${[q(-l2, 1.25), q(l2, 1.25), q(l2, -1.25), q(-l2, -1.25)].map(pt).join(" ")}" fill="${M.matAutre(el.linteau).coul}" opacity=".85" pointer-events="none"/>`); }
       h.push(`<polygon points="${[[o.a[0] + nx, o.a[1] + ny], [o.b[0] + nx, o.b[1] + ny], [o.b[0] - nx, o.b[1] - ny], [o.a[0] - nx, o.a[1] - ny]].map(pt).join(" ")}" fill="${rp ? c : "#fff"}" fill-opacity="${rp ? 0.3 : 1}" stroke="${c}" stroke-width="${rp ? 2 : 1}"/>`);
       if (el.type === "baie") {
         /* ouverture sans porte : le mur s'arrête, deux traits aux bords */

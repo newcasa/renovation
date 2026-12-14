@@ -107,3 +107,45 @@ export function vignetteSol(ms) {
   cache.set(cle, url);
   return url;
 }
+
+/* treillis soudé : une grille de fers, sur fond transparent (posée par-dessus le sol en 3D) ; le carreau fait une maille */
+export function canvasTreillis(m) {
+  const cle = `treil|${m.id}`;
+  if (cache.has(cle)) return cache.get(cle);
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), e = Math.max(2, Math.round(m.diam / 2.2));
+  g.fillStyle = m.coul; g.fillRect(0, 0, 64, e); g.fillRect(0, 0, e, 64);
+  g.fillStyle = teinte(m.coul, 1.3); g.fillRect(0, 0, e, e);
+  cache.set(cle, c);
+  return c;
+}
+/* vignettes : treillis, linteau, fondation (la semelle sur sa couche de gravier) */
+export function vignetteAutre(m) {
+  const cle = `vigautre|${m.id}`;
+  if (cache.has(cle)) return cache.get(cle);
+  const W = 160, H = 110, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const poly = (P, f) => { g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = f; g.fill(); g.strokeStyle = "rgba(30,40,55,.55)"; g.lineWidth = 1; g.stroke(); };
+  if (m.groupe === "treillis") {
+    /* une grille en perspective */
+    const n = Math.round(1200 / m.maille), P = (u, v) => [22 + u * 112 + v * 26, 92 - v * 64 + u * -6];
+    g.strokeStyle = m.coul; g.lineWidth = m.diam / 3.2; g.lineCap = "round";
+    for (let i = 0; i <= n; i++) { const t = i / n; let a = P(t, 0), b = P(t, 1); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); a = P(0, t); b = P(1, t); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
+  } else if (m.groupe === "linteau") {
+    const l = 120, h = m.h * 1.6, e = 22, dx = e * 0.6, dy = e * 0.42, x0 = (W - l - dx) / 2, y0 = (H - h - dy) / 2 + dy;
+    poly([[x0, y0], [x0 + l, y0], [x0 + l, y0 + h], [x0, y0 + h]], teinte(m.coul, 1));
+    poly([[x0, y0], [x0 + dx, y0 - dy], [x0 + l + dx, y0 - dy], [x0 + l, y0]], teinte(m.coul, 1.18));
+    poly([[x0 + l, y0], [x0 + l + dx, y0 - dy], [x0 + l + dx, y0 + h - dy], [x0 + l, y0 + h]], teinte(m.coul, 0.8));
+    if (m.id === "linteau-beton") { g.fillStyle = "rgba(255,255,255,.18)"; for (let i = 0; i < 40; i++) g.fillRect(x0 + (i * 37) % l, y0 + (i * 13) % h, 2, 2); }
+  } else {
+    /* fondation : gravier dessous, semelle en béton dessus, le mur qui commence */
+    const R = hasard(5);
+    poly([[20, 78], [140, 78], [140, 96], [20, 96]], "#B5AA97");
+    for (let i = 0; i < 90; i++) { g.fillStyle = teinte("#B5AA97", 0.7 + R() * 0.6); g.beginPath(); g.arc(22 + R() * 116, 80 + R() * 14, 1.6 + R() * 1.6, 0, Math.PI * 2); g.fill(); }
+    poly([[28, 50], [132, 50], [132, 78], [28, 78]], m.coul);
+    poly([[62, 14], [98, 14], [98, 50], [62, 50]], "#9EA3A8");
+  }
+  const url = c.toDataURL("image/png");
+  cache.set(cle, url);
+  return url;
+}
