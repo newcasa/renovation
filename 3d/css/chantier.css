@@ -399,3 +399,10 @@ label.ch-carte { cursor: pointer; }
 .ed-scene.avec-boite #ed-titre { top: 66px; }
 .ed-scene.avec-boite #ed-cote { top: 112px; }
 .ed-scene.avec-boite #ed-mini { top: 120px; }
+/* sélection d'abord, puis les matériaux */
+.bx-multi { padding: 8px 9px; background: #fff; color: #022250; border: 1.5px solid #D9E1EC; }
+.bx-multi.on { background: #EC8224; color: #fff; border-color: #EC8224; }
+.bx-sel { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: #FFF4EA; border: 1px solid #F5C9A0; font-size: 12.5px; line-height: 1.45; }
+.bx-murs { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin: 4px 0 6px; pointer-events: auto; }
+.bx-murs input { width: 18px; height: 18px; accent-color: #EC8224; }
+.bx-l.on .bx-c { outline: 2px solid #EC8224; border-radius: 10px; }

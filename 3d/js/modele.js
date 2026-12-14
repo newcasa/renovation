@@ -1389,6 +1389,10 @@ export function surfaceSol(P, el, ctx = null) {
   return v;
 }
 
+/* sol compté jusqu'au milieu des murs (le contour de la pièce passe au milieu des murs) */
+export const surfaceAvecMurs = el => (el.geo && el.geo.pts && el.geo.pts.length >= 3 ? r2(aire(el.geo.pts)) : 0);
+export const surfaceSolMat = (P, el) => (el.solMurs ? Math.max(surfaceAvecMurs(el), surfaceSol(P, el)) : surfaceSol(P, el));
+
 /* ---------- les espaces fermés par les murs d'un niveau (une seule passe) ----------
    renvoie [{ pts, aire, graine }] : le contour collé aux faces des murs, et un point bien à l'intérieur */
 export function espacesFermes(P, nid, ctx = null) {
@@ -1649,14 +1653,15 @@ export function listeMateriaux(P, H = HYPOTHESES) {
       g.n++; g.ids.push(el.id); lint.set(cle, g);
     }
     if (el.type === "piece" && el.treillis && matAutre(el.treillis)) {
-      const tr = matAutre(el.treillis), s = surfaceSol(P, el), g = treil.get(tr.id) || { tr, m2: 0, n: 0, ids: [] };
+      const tr = matAutre(el.treillis), s = surfaceSolMat(P, el), g = treil.get(tr.id) || { tr, m2: 0, n: 0, ids: [] };
       g.m2 += s; g.n++; g.ids.push(el.id); treil.set(tr.id, g);
     }
     if (el.type === "piece" && el.mat && matSol(el.mat)) {
-      const ms = matSol(el.mat), s = surfaceSol(P, el), ep = +el.matEp > 0 ? +el.matEp : ms.ep;
+      const ms = matSol(el.mat), s = surfaceSolMat(P, el), ep = +el.matEp > 0 ? +el.matEp : ms.ep;
       const cle = `${ms.id}|${ep}`, g = sols.get(cle) || { mat: ms, ep, m2: 0, n: 0, ids: [] };
       g.m2 += s; g.n++; g.ids.push(el.id); sols.set(cle, g);
       detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: el.nom || "Pièce", mat: `${ms.nom} (${ep} cm)`, m2: r2(s) });
+      if (el.solMurs) g.murs = true;
     }
   });
   const lignes = [];
