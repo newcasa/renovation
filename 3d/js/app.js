@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612141500";
-import { plan2D } from "./plan2d.js?v=202612141500";
-import { vue3D } from "./vue3d.js?v=202612141500";
-import { vignetteBloc, vignetteSol } from "./textures.js?v=202612141500";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141500";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141500";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141500";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141500";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141500";
+import * as M from "./modele.js?v=202612141700";
+import { plan2D } from "./plan2d.js?v=202612141700";
+import { vue3D } from "./vue3d.js?v=202612141700";
+import { vignetteBloc, vignetteSol } from "./textures.js?v=202612141700";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141700";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141700";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141700";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141700";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141700";
 
-const V = "202612141500";
+const V = "202612141700";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -443,6 +443,13 @@ function route() {
     location.replace("#/"); return;
   }
   /* venu de l'espace maçon de Valou : le plan du chantier, ouvert pour y mettre les matériaux */
+  /* venu de l'espace maçon avec un plan précis (une maison dessinée ou lue depuis ses plans) */
+  const mpp = location.hash.match(/^#\/pro-plan\/(\w+)/);
+  if (mpp) {
+    const P = lireProjets().find(x => x.id === mpp[1]);
+    if (P) { P.pro = "macon"; ecrireProjet(P); location.replace(`#/p/${P.id}`); return; }
+    location.replace("#/"); return;
+  }
   const mp = location.hash.match(/^#\/pro\/(\w+)(?:\/(.*))?/);
   if (mp) {
     let P = planDeMaison(mp[1]);

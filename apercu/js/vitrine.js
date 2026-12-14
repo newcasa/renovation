@@ -1,9 +1,9 @@
 /* Valou — écrans de présentation : Professionnels, Notre moteur, Feuille de route.
    Les écrans « Professionnels » sont des simulations : ils montrent ce que reçoit chaque professionnel,
    à partir des maisons encodées dans le prototype. */
-import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141500";
-import { RACINE, img } from "./chemins.js?v=202612141500";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612141500";
+import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141700";
+import { RACINE, img } from "./chemins.js?v=202612141700";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612141700";
 
 /* ---------- métiers : quels postes reçoit chaque artisan ---------- */
 /* une partie du projet : un poste dans une pièce (ou pour toute la maison) */
@@ -221,7 +221,9 @@ export function ecranPro(ctx, onglet, metier) {
       const r = p.QL ? q / p.QL : 0;
       return { ...p, QL: q, total: p.total.map(v => v * r) };
     };
-    const toutes = L.map(x => ({ ...x, cle: `${x.m.id}:${M.id}`, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length)
+    /* une maison arrive chez l'artisan si elle a des travaux de son métier, ou un plan 3D à travailler ; les plans 3D seuls aussi */
+    const toutes = [...L.map(x => ({ ...x, cle: `${x.m.id}:${M.id}`, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length || (ctx.avecPlan && ctx.avecPlan(x.m))),
+      ...(ctx.plansSeuls ? ctx.plansSeuls() : []).map(P => ({ plan: P, m: { id: `plan-${P.id}`, planId: P.id, nom: P.nom || "Plan sans nom", reponses: [] }, cle: `plan-${P.id}:${M.id}`, lots: [] }))]
       .sort((a, b) => (b.m.envoi ? 1 : 0) - (a.m.envoi ? 1 : 0));
     const nouvelles = toutes.filter(x => !CH[x.cle]), chantiers = toutes.filter(x => CH[x.cle]);
     const sel = toutes.find(x => x.cle === ctx.tdbSel) || nouvelles[0] || chantiers[0];
@@ -241,6 +243,18 @@ export function ecranPro(ctx, onglet, metier) {
     const ico3D = (x, grand) => (lien3D(x) ? `<a class="d-3d ${grand ? "grand" : ""}" href="${lien3D(x)}" title="Travaux avec plan 3D : ouvrir le projet">🧊 3D</a>` : "");
     const dateFr = d => (d ? new Date(d + "T12:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(/^./, c => c.toUpperCase()) : "");
     const detail = x => {
+      if (x.plan) {
+        const ici = !!CH[x.cle], deja = reponse(x), P = x.plan, nMurs = (P.elements || []).filter(e => e.type === "mur").length, nPieces = (P.elements || []).filter(e => e.type === "piece").length;
+        return `<article class="carte demande tdb-detail st-${statut(x)} ${ici ? "en-chantier" : "glissable"}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${x.cle}">
+          ${ici ? "" : `<span class="glisse-fond" aria-hidden="true">➜ Mes chantiers</span>`}
+          <div class="d-resume">${pastille(x)}<b class="d-adresse">📍 ${adresse(x.m)}</b></div>
+          <p class="mu">🧊 <span>Plan 3D de la maison</span> : ${nMurs} <span>murs</span> · ${(P.niveaux || []).length} <span>niveau(x)</span> · ${nPieces} <span>pièce(s)</span>.</p>
+          <p class="mu petit-t">Pas encore de travaux chiffrés dans Valou pour cette maison : ouvrez la 3D pour choisir les matériaux et sortir la liste des quantités.</p>
+          <div class="d-pied tdb-pied">
+            <div class="tdb-boutons">${ico3D(x, true)}</div>
+            <div class="tdb-ch">${ici ? `<button class="btn lien" data-action="chantier-retirer">↩ Remettre dans les demandes</button>` : `<button class="btn sec" data-action="chantier-ajouter">➜ Mes chantiers</button><small class="mu">ou faites glisser cette demande vers la droite</small>`}</div></div>
+        </article>`;
+      }
       const t = x.lots.reduce((s, p) => [s[0] + p.total[0], s[1] + p.total[1], s[2] + p.total[2]], [0, 0, 0]);
       const deja = reponse(x), ici = !!CH[x.cle];
       return `<article class="carte demande tdb-detail st-${statut(x)} ${ici ? "en-chantier" : "glissable"}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${x.cle}">
@@ -249,9 +263,9 @@ export function ecranPro(ctx, onglet, metier) {
             <b class="d-adresse">📍 ${adresse(x.m)}</b></div>
           <div class="d-tete"><div><b>La maison</b>
             <small class="mu">${esc([x.m.annee && `Maison de ${x.m.annee}`, x.m.surface && `${nombre(x.m.surface)} m²`].filter(Boolean).join(" · "))}</small></div>
-            <div class="d-budget"><small>Budget estimé du client pour ces travaux</small><b>${euros(t[0], 100)} – ${euros(t[2], 100)}</b><small class="mu">TVA ${x.b.rate} % comprise</small></div></div>
+            ${x.lots.length ? `<div class="d-budget"><small>Budget estimé du client pour ces travaux</small><b>${euros(t[0], 100)} – ${euros(t[2], 100)}</b><small class="mu">TVA ${x.b.rate} % comprise</small></div>` : ""}</div>
           ${x.m.envoi ? `<p class="envoye">📨 Projet envoyé par le client le ${esc(new Date(x.m.envoi.date).toLocaleDateString("fr-BE"))}</p>` : ""}
-          <table class="d-lots">${x.lots.map(p => `<tr><td>${esc(p.n)}</td><td class="r">${esc(qte(p.QL, p.u))}</td><td>${badge(p.fiab)}</td></tr>`).join("")}</table>
+          ${x.lots.length ? `<table class="d-lots">${x.lots.map(p => `<tr><td>${esc(p.n)}</td><td class="r">${esc(qte(p.QL, p.u))}</td><td>${badge(p.fiab)}</td></tr>`).join("")}</table>` : `<p class="mu petit-t">🧊 Pas encore de travaux de ce métier chiffrés pour cette maison : ouvrez le plan 3D pour choisir les matériaux et sortir la liste des quantités.</p>`}
           ${((mats, note) => (mats.length || note ? `<div class="d-mats"><b>Souhaits du client</b>${mats.length ? `<ul>${mats.map(([o, v]) => `<li><span class="mu">${esc(o)} :</span> ${esc(v)}</li>`).join("")}</ul>` : ""}${note ? `<p>« ${esc(note)} »</p>` : ""}</div>` : ""))(
             Object.entries(x.m.materiaux || {}).filter(([c, v]) => v && x.lots.some(p => c.startsWith(p.k + "|")) && (!(x.m.envoiMetier && x.m.envoiMetier[M.id] && x.m.envoiMetier[M.id].parts) || x.m.envoiMetier[M.id].parts.includes(c)))
               .map(([c, v]) => { const [k, pid] = c.split("|"), pc = (x.m.pieces || []).find(y => y.id === pid); return [`${pc ? pc.nom : "Toute la maison"} – ${(x.lots.find(p => p.k === k) || {}).n || k}`, v]; }),
