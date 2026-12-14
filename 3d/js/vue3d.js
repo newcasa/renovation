@@ -4,8 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612150500";
-import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612150500";
+import * as M from "./modele.js?v=202612150700";
+import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612150700";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -223,7 +223,8 @@ export function vue3D(T, canvas, app) {
         const ms = M.matSol(el.mat);
         if (ms) {
           const tt = TAILLE_SOL[ms.id] || 1, cc = el.id === sel ? melange([1, 1, 1], ORANGE, 0.45) : terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [];
-          T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.004), pts[i].x / tt, pts[i].y / tt, cc])));
+          const tourne = ms.id === "hourdis" && M.sensHourdis(el) === "x"; // la texture montre des hourdis qui vont de l'avant vers l'arrière
+          T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.004), (tourne ? pts[i].y : pts[i].x) / tt, (tourne ? pts[i].x : pts[i].y) / tt, cc])));
           ajouterPeau(el.id, N.id, tris, texMatiere(`s|${ms.id}`, canvasSol(ms.id, ms.coul)), true);
         }
         /* le treillis posé dans le sol, par-dessus (il ne remplace pas le sol) */

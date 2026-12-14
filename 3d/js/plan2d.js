@@ -3,7 +3,7 @@
    Deux doigts (ou la molette) : zoomer et se déplacer.
    Outils : choisir, mur (point par point), pièce (coins), escalier, poser un équipement, échelle (cote connue),
    choisir un mur (à abattre, à replafonner), choisir une pièce (plafond). */
-import * as M from "./modele.js?v=202612150500";
+import * as M from "./modele.js?v=202612150700";
 
 const NS = "http://www.w3.org/2000/svg";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -122,7 +122,7 @@ export function plan2D(hote, app) {
     const { niv, sel, filtre } = S(), P = S().mode === "maison" ? M.vueMaison(S().P) : S().P;
     const W = svg.clientWidth || 360, H = svg.clientHeight || 500, k = vue.k;
     const h = [];
-    h.push(`<defs><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern><pattern id="carreaux" width="${Math.max(4, 0.3 * k)}" height="${Math.max(4, 0.3 * k)}" patternUnits="userSpaceOnUse" x="${vue.ox}" y="${vue.oy}"><rect width="100%" height="100%" fill="#EEEBE4"/><path d="M0 0H${Math.max(4, 0.3 * k)}M0 0V${Math.max(4, 0.3 * k)}" stroke="#B9B2A4" stroke-width="1"/></pattern></defs>`);
+    h.push(`<defs><marker id="fleche-h" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3C4552"/></marker><pattern id="hachure" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="${M.statut("a_supprimer").c}"/></pattern><pattern id="carreaux" width="${Math.max(4, 0.3 * k)}" height="${Math.max(4, 0.3 * k)}" patternUnits="userSpaceOnUse" x="${vue.ox}" y="${vue.oy}"><rect width="100%" height="100%" fill="#EEEBE4"/><path d="M0 0H${Math.max(4, 0.3 * k)}M0 0V${Math.max(4, 0.3 * k)}" stroke="#B9B2A4" stroke-width="1"/></pattern></defs>`);
     /* grille : 1 m (et 0,5 m quand on zoome) */
     const pas = k > 60 ? 0.5 : k > 14 ? 1 : 5, x0 = Math.floor(-vue.ox / k / pas) * pas, x1 = (W - vue.ox) / k, y0 = Math.floor((vue.oy - H) / k / pas) * pas, y1 = vue.oy / k;
     let g = "";
@@ -148,6 +148,15 @@ export function plan2D(hote, app) {
       const fill = so && so.statut !== "existant" && !terne(el) ? M.statut(so.statut).c + "33" : el.exterieur ? "#E3F1DC" : "#FFFFFF";
       h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="${fill}" fill-opacity="${F ? 0.55 : 0.9}" stroke="${el.exterieur ? "#6FA35A" : "none"}" stroke-width="1.5" stroke-dasharray="${el.exterieur ? "6 4" : ""}"/>`);
       if (pl && pl.statut !== "existant" && !terne(el)) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="none" stroke="${M.statut(pl.statut).c}" stroke-width="3" stroke-dasharray="7 5" transform="" class="plafond"/>`);
+      /* hourdis : leurs joints tous les 60 cm, dans le sens choisi, et une flèche de portée */
+      if (el.mat === "hourdis" && !terne(el)) {
+        const c = M.calepinageHourdis(el), xs = el.geo.pts.map(p => p[0]), ys = el.geo.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cid = "hd" + el.id;
+        let d = "";
+        if (c.sens === "x") for (let y = y0 + 0.6; y < y1 - 0.05; y += 0.6) d += `M${pt([x0, y])}L${pt([x1, y])}`;
+        else for (let x = x0 + 0.6; x < x1 - 0.05; x += 0.6) d += `M${pt([x, y0])}L${pt([x, y1])}`;
+        const m = [(x0 + x1) / 2, (y0 + y1) / 2], a = c.sens === "x" ? [x0 + 0.25, m[1] + 0.3] : [m[0] + 0.3, y0 + 0.25], b = c.sens === "x" ? [x1 - 0.25, m[1] + 0.3] : [m[0] + 0.3, y1 - 0.25];
+        h.push(`<clipPath id="${cid}"><polygon points="${el.geo.pts.map(pt).join(" ")}"/></clipPath><g clip-path="url(#${cid})" pointer-events="none"><polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#B9BCBF" fill-opacity=".28"/><path d="${d}" stroke="#7E8489" stroke-width="1" opacity=".8"/><path d="M${pt(a)}L${pt(b)}" stroke="#3C4552" stroke-width="2" marker-start="url(#fleche-h)" marker-end="url(#fleche-h)"/></g>`);
+      }
       if (el.aVerifier) h.push(`<polygon points="${el.geo.pts.map(pt).join(" ")}" fill="#D93A3A" fill-opacity=".1" stroke="#D93A3A" stroke-width="2.5" stroke-dasharray="6 4"/>`);
     });
     /* pas de plan en photo : le niveau du dessous (du dessus pour un sous-sol) sert de guide, en gris */
