@@ -137,6 +137,12 @@ export function vignetteAutre(m) {
     poly([[x0, y0], [x0 + dx, y0 - dy], [x0 + l + dx, y0 - dy], [x0 + l, y0]], teinte(m.coul, 1.18));
     poly([[x0 + l, y0], [x0 + l + dx, y0 - dy], [x0 + l + dx, y0 + h - dy], [x0 + l, y0 + h]], teinte(m.coul, 0.8));
     if (m.id === "linteau-beton") { g.fillStyle = "rgba(255,255,255,.18)"; for (let i = 0; i < 40; i++) g.fillRect(x0 + (i * 37) % l, y0 + (i * 13) % h, 2, 2); }
+  } else if (m.groupe === "sousdalle") {
+    /* la couche sous la dalle : la dalle grise par-dessus, la couche (gravier, sable, béton de propreté) en dessous */
+    const R = hasard(9);
+    poly([[14, 58], [146, 58], [146, 96], [14, 96]], m.coul);
+    if (m.sous !== "propre") for (let i = 0; i < 140; i++) { g.fillStyle = teinte(m.coul, 0.7 + R() * 0.6); g.beginPath(); g.arc(16 + R() * 128, 60 + R() * 34, m.sous === "sable" ? 0.9 : 1.6 + R() * 1.8, 0, Math.PI * 2); g.fill(); }
+    poly([[14, 34], [146, 34], [146, 58], [14, 58]], "#A7ABAE");
   } else {
     /* fondation : gravier dessous, semelle en béton dessus, le mur qui commence */
     const R = hasard(5);

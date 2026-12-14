@@ -1611,7 +1611,10 @@ export const LINTEAUX = [
 export const FONDATION = { id: "fondation", groupe: "fondation", nom: "Fondation (semelle en béton)", coul: "#7F8487", l: 50, h: 30, sous: "gravier", sousEp: 10 };
 export const SOUS_COUCHES = [["gravier", "Gravier"], ["propre", "Béton de propreté"], ["sable", "Sable stabilisé"], ["aucun", "Aucune couche"]];
 export const COUL_SOUS = { gravier: "#B5AA97", propre: "#A4A7A9", sable: "#D8C9A3" };
-export const matAutre = id => TREILLIS.find(m => m.id === id) || LINTEAUX.find(m => m.id === id) || (id === "fondation" ? FONDATION : null);
+/* la couche sous la dalle d'une pièce (gravier ou autre), avec son épaisseur */
+export const SOUS_DALLE = SOUS_COUCHES.filter(c => c[0] !== "aucun").map(([v, t]) => ({ id: `sous-${v}`, groupe: "sousdalle", sous: v, nom: `${t} sous la dalle`, court: t, ep: v === "propre" ? 5 : 15, coul: COUL_SOUS[v] }));
+export const EPS_SOUS = [5, 10, 15, 20, 25];
+export const matAutre = id => TREILLIS.find(m => m.id === id) || LINTEAUX.find(m => m.id === id) || SOUS_DALLE.find(m => m.id === id) || (id === "fondation" ? FONDATION : null);
 export const fondationDe = el => el && el.fond ? { ...FONDATION, ...el.fond } : null;
 export const longueurLinteau = (el, H = HYPOTHESES) => Math.round(((el.geo.l || 0.9) + 2 * H.appuiLinteau) * 100) / 100;
 export const matSol = id => MAT_SOLS.find(m => m.id === id) || null;
@@ -1630,7 +1633,7 @@ export function surfaceMaconnerie(P, mur) {
 }
 /* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
 export function listeMateriaux(P, H = HYPOTHESES) {
-  const murs = new Map(), sols = new Map(), liants = new Map(), lint = new Map(), treil = new Map(), fond = [], detail = [];
+  const murs = new Map(), sols = new Map(), liants = new Map(), lint = new Map(), treil = new Map(), sous = new Map(), fond = [], detail = [];
   const nomNiv = id => niveauDe(P, id).nom;
   P.elements.forEach(el => {
     if (el.statut === "a_supprimer") return;
@@ -1651,6 +1654,10 @@ export function listeMateriaux(P, H = HYPOTHESES) {
       const li = matAutre(el.linteau), mur = parId(P, el.geo.mur), ep = Math.round(((mur && mur.geo.ep) || 0.14) * 100), lg = longueurLinteau(el, H);
       const cle = `${li.id}|${lg}|${ep}`, g = lint.get(cle) || { li, lg, ep, n: 0, ids: [] };
       g.n++; g.ids.push(el.id); lint.set(cle, g);
+    }
+    if (el.type === "piece" && el.sousSol && el.sousSol.sous) {
+      const c = el.sousSol, s = surfaceSolMat(P, el), k = `${c.sous}|${c.ep}`, g = sous.get(k) || { c, m2: 0, n: 0, ids: [] };
+      g.m2 += s; g.n++; g.ids.push(el.id); sous.set(k, g);
     }
     if (el.type === "piece" && el.treillis && matAutre(el.treillis)) {
       const tr = matAutre(el.treillis), s = surfaceSolMat(P, el), g = treil.get(tr.id) || { tr, m2: 0, n: 0, ids: [] };
@@ -1677,6 +1684,7 @@ export function listeMateriaux(P, H = HYPOTHESES) {
     const v = g.m2 * g.ep / 100;
     lignes.push({ id: `${g.mat.id}-${g.ep}`, groupe: "sols", retirer, nom: g.mat.id === "hourdis" ? `Béton de compression (${g.ep} cm)` : `${g.mat.nom} (${g.ep} cm)`, q: r2(v), u: "m³", sous: `${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` });
   });
+  sous.forEach(g => lignes.push({ id: `sousdalle-${g.c.sous}-${g.c.ep}`, groupe: "sols", retirer: { champ: "sousSol", ids: g.ids }, nom: `${(SOUS_COUCHES.find(c => c[0] === g.c.sous) || [, g.c.sous])[1]} (${g.c.ep} cm)`, q: r2(g.m2 * g.c.ep / 100), u: "m³", sous: `sous la dalle · ${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` }));
   treil.forEach(g => {
     const [pl, pw] = H.panneauTreillis, n = Math.ceil(g.m2 * (1 + H.recouvrement) / (pl * pw));
     lignes.push({ id: g.tr.id, groupe: "sols", retirer: { champ: "treillis", ids: g.ids }, nom: g.tr.nom, q: n, u: n > 1 ? "panneaux" : "panneau", sous: `${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""} · ${String(pl).replace(".", ",")} × ${String(pw).replace(".", ",")} m` });

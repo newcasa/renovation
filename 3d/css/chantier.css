@@ -406,3 +406,7 @@ label.ch-carte { cursor: pointer; }
 .bx-murs { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin: 4px 0 6px; pointer-events: auto; }
 .bx-murs input { width: 18px; height: 18px; accent-color: #EC8224; }
 .bx-l.on .bx-c { outline: 2px solid #EC8224; border-radius: 10px; }
+.bx-ep { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
+.bx-ep b { font-size: 12px; margin-right: 2px; }
+.bx-ep button { padding: 4px 7px; border: 1.5px solid #E7D3BF; border-radius: 8px; background: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; color: #022250; cursor: pointer; }
+.bx-ep button.on { border-color: #EC8224; background: #EC8224; color: #fff; }
