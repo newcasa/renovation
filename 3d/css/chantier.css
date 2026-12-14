@@ -422,3 +422,14 @@ label.ch-carte { cursor: pointer; }
 .grp-env { flex-wrap: wrap; }
 .grp-tout { margin: 8px 0; }
 .grp-tout summary { font-weight: 800; cursor: pointer; padding: 6px 0; }
+/* le compteur de sélection, en avant-plan */
+#ed-grp { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.grp-pop { pointer-events: auto; display: grid; gap: 6px; min-width: 240px; max-width: calc(100% - 24px); padding: 12px 14px; border-radius: 18px; background: #fff; border: 2px solid #EC8224; box-shadow: 0 10px 30px rgba(2,34,80,.28); }
+.grp-ligne { display: flex; align-items: center; gap: 10px; }
+.grp-n { min-width: 44px; height: 44px; padding: 0 8px; box-sizing: border-box; display: grid; place-items: center; border-radius: 22px; background: #EC8224; color: #fff; font: 900 24px Outfit, sans-serif; }
+.grp-ligne b { font-size: 16px; }
+.grp-pop small { font-size: 12px; line-height: 1.4; }
+.grp-pop input { padding: 10px; border: 2px solid #EC8224; border-radius: 10px; font: inherit; font-size: 15px; }
+.grp-pop-b { display: flex; gap: 8px; justify-content: flex-end; }
+.grp-pop-b .btn-1 { flex: 1; }
+.grp-nom b { align-self: center; font-size: 18px; }
