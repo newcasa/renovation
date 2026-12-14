@@ -1753,7 +1753,7 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 @media (max-width: 600px) { .onglets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0 4px; } .onglets .onglet { text-align: center; padding-left: 6px; padding-right: 6px; } }
 
 /* tableau de bord de l'artisan : nouvelles demandes | détail | mes chantiers */
-.tdb { display: grid; gap: 16px; align-items: start; }
+.tdb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 900px) { .tdb { grid-template-columns: 250px minmax(0, 1fr) 250px; } }
 .tdb-col h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 800 17px Outfit, Manrope, sans-serif; color: var(--bordeaux); }
 .tdb-col h3 small { min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--bord); color: var(--mu); font-size: 13px; text-align: center; }
@@ -1776,3 +1776,16 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .tdb-boutons .d-act { display: flex; gap: 8px; flex-wrap: wrap; }
 .d-3d.grand { padding: 10px 16px; font-size: 1rem; border: 2px solid #1b4fa0; }
 .tdb-ch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* tableau de bord : une couleur par statut de demande */
+.st-nouveau { --st: #1f6fd1; --st-f: #eaf2fd; }
+.st-visite { --st: #7a4cc2; --st-f: #f2ecfb; }
+.st-devis { --st: #e07a10; --st-f: #fdf1e4; }
+.st-non { --st: #7c8594; --st-f: #f0f1f4; }
+.st-chantier { --st: #2e9b5a; --st-f: #e8f6ee; }
+.st-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--st-f); color: var(--st); border: 1px solid var(--st); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.tdb-carte[class*="st-"] { border-left: 5px solid var(--st); background: linear-gradient(90deg, var(--st-f), #fff 70%); }
+.tdb-carte.on[class*="st-"] { border-color: var(--st); box-shadow: 0 0 0 3px var(--st-f); }
+.tdb-detail[class*="st-"] { border: 2px solid var(--st); border-left-width: 6px; }
+.tdb-carte.st-non b { color: var(--mu); }
+.tdb-legende { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }

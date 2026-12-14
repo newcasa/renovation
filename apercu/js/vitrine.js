@@ -1,9 +1,9 @@
 /* Valou — écrans de présentation : Professionnels, Notre moteur, Feuille de route.
    Les écrans « Professionnels » sont des simulations : ils montrent ce que reçoit chaque professionnel,
    à partir des maisons encodées dans le prototype. */
-import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141100";
-import { RACINE, img } from "./chemins.js?v=202612141100";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612141100";
+import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141200";
+import { RACINE, img } from "./chemins.js?v=202612141200";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612141200";
 
 /* ---------- métiers : quels postes reçoit chaque artisan ---------- */
 /* une partie du projet : un poste dans une pièce (ou pour toute la maison) */
@@ -233,15 +233,19 @@ export function ecranPro(ctx, onglet, metier) {
     };
     const adresse = m => esc([m.nom, m.commune].filter(Boolean).join(" · "));
     const reponse = x => (x.m.reponses || []).find(r => r.metier === M.id);
+    /* une couleur par statut : nouvelle, visite proposée, devis envoyé, pas disponible, mon chantier */
+    const STATUTS = { nouveau: "Nouvelle demande", visite: "Visite proposée", devis: "Devis envoyé", non: "Pas disponible", chantier: "Mon chantier" };
+    const statut = x => (CH[x.cle] ? "chantier" : ((reponse(x) || {}).type || "nouveau"));
+    const pastille = x => `<span class="st-badge">${STATUTS[statut(x)]}</span>`;
     const lien3D = x => (ctx.lien3D ? ctx.lien3D(x.m) : "");
     const ico3D = (x, grand) => (lien3D(x) ? `<a class="d-3d ${grand ? "grand" : ""}" href="${lien3D(x)}" title="Travaux avec plan 3D : ouvrir le projet">🧊 3D</a>` : "");
     const dateFr = d => (d ? new Date(d + "T12:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(/^./, c => c.toUpperCase()) : "");
     const detail = x => {
       const t = x.lots.reduce((s, p) => [s[0] + p.total[0], s[1] + p.total[1], s[2] + p.total[2]], [0, 0, 0]);
       const deja = reponse(x), ici = !!CH[x.cle];
-      return `<article class="carte demande tdb-detail ${ici ? "en-chantier" : "glissable"}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${x.cle}">
+      return `<article class="carte demande tdb-detail st-${statut(x)} ${ici ? "en-chantier" : "glissable"}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${x.cle}">
           ${ici ? "" : `<span class="glisse-fond" aria-hidden="true">➜ Mes chantiers</span>`}
-          <div class="d-resume"><span class="badge ${ici || deja ? "b-estimation" : "b-reference"}">${ici ? "Mon chantier" : deja ? "Répondu" : "Nouvelle demande"}</span>
+          <div class="d-resume">${pastille(x)}
             <b class="d-adresse">📍 ${adresse(x.m)}</b></div>
           <div class="d-tete"><div><b>La maison</b>
             <small class="mu">${esc([x.m.annee && `Maison de ${x.m.annee}`, x.m.surface && `${nombre(x.m.surface)} m²`].filter(Boolean).join(" · "))}</small></div>
@@ -260,14 +264,15 @@ export function ecranPro(ctx, onglet, metier) {
             <small class="mu">${x.m.fin && x.m.fin.apport ? "✓ Dossier de financement préparé" : "Financement en préparation"} · Coordonnées du client transmises quand vous acceptez</small></div>
         </article>`;
     };
-    const carteNouv = x => `<button class="tdb-carte ${sel && sel.cle === x.cle ? "on" : ""}" data-action="tdb-voir" data-cle="${x.cle}">
-        <b>📍 ${adresse(x.m)}</b><span class="tdb-l">${reponse(x) ? `<span class="badge b-estimation">Répondu</span>` : `<span class="badge b-reference">Nouveau</span>`}${lien3D(x) ? `<span class="d-3d">🧊 3D</span>` : ""}</span></button>`;
-    const carteCh = x => `<div class="tdb-carte ch ${sel && sel.cle === x.cle ? "on" : ""}">
+    const carteNouv = x => `<button class="tdb-carte st-${statut(x)} ${sel && sel.cle === x.cle ? "on" : ""}" data-action="tdb-voir" data-cle="${x.cle}">
+        <b>📍 ${adresse(x.m)}</b><span class="tdb-l">${pastille(x)}${lien3D(x) ? `<span class="d-3d">🧊 3D</span>` : ""}</span></button>`;
+    const carteCh = x => `<div class="tdb-carte ch st-chantier ${sel && sel.cle === x.cle ? "on" : ""}">
         <button class="tdb-ouvrir" data-action="tdb-voir" data-cle="${x.cle}"><b>📍 ${adresse(x.m)}</b></button>
         <span class="tdb-l">${ico3D(x)}<label class="tdb-date"><small>Date du chantier</small><input type="date" data-chdate="${x.cle}" value="${esc(CH[x.cle].date || "")}"></label></span>
         ${CH[x.cle].date ? `<small class="tdb-quand">📅 ${esc(dateFr(CH[x.cle].date))}</small>` : ""}</div>`;
     chantiers.sort((a, b) => String(CH[a.cle].date || "9").localeCompare(String(CH[b.cle].date || "9")));
     corps = `<label class="metier">Votre métier<select data-metier>${METIERS.map(x => `<option value="${x.id}" ${x.id === M.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
+      <p class="tdb-legende">${Object.entries(STATUTS).map(([k, t]) => `<span class="st-${k}"><span class="st-badge">${t}</span></span>`).join("")}</p>
       <div class="tdb">
         <section class="tdb-col tdb-nouv"><h3>Nouvelles demandes <small>${nouvelles.length}</small></h3>
           ${nouvelles.length ? nouvelles.map(carteNouv).join("") : `<p class="mu petit-t">Aucune nouvelle demande pour ce métier pour l'instant.</p>`}</section>
