@@ -444,3 +444,4 @@ label.ch-carte { cursor: pointer; }
 .obj-vers { font: inherit; font-size: 12px; padding: 2px 4px; border-radius: 6px; }
 .grp-ajout { display: block; width: 100%; margin-top: 4px; }
 .grp-nom { flex-wrap: wrap; }
+.grp-t > b:first-child { flex: 0 0 auto; }

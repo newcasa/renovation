@@ -4,8 +4,8 @@
    Repère du plan (x à droite, y vers l'arrière, z en haut) → repère three (x, z, -y) : une rotation, pas de miroir.
    Rendu seulement quand quelque chose change (économise la batterie du téléphone). */
 const f2 = v => (Math.round(v * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import * as M from "./modele.js?v=202612151000";
-import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151000";
+import * as M from "./modele.js?v=202612151200";
+import { canvasMur, canvasSol, canvasTreillis, TAILLE_SOL } from "./textures.js?v=202612151200";
 
 const V = (x, y, z) => [x, z, -y];
 const LUM = (() => { const l = [0.45, 1, 0.3], n = Math.hypot(...l); return l.map(v => v / n); })();
@@ -161,7 +161,7 @@ export function vue3D(T, canvas, app) {
     return texMat.get(cle);
   }
   /* tris : [[x,y,z, u,v] × 3] en repère three ; c : teinte (ombre, choix) */
-  function ajouterPeau(id, niveau, tris, tex, sol, ajour) {
+  function ajouterPeau(id, niveau, tris, tex, sol, ajour, voile) {
     if (!tris.length) return;
     const pos = [], uv = [], col = [];
     tris.forEach(p => { pos.push(p[0], p[1], p[2]); uv.push(p[3], p[4]); col.push(...p[5]); });
@@ -169,7 +169,7 @@ export function vue3D(T, canvas, app) {
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
-    const k = id != null && opEl.has(id) ? opEl.get(id) : 1;
+    const k = Math.min(id != null && opEl.has(id) ? opEl.get(id) : 1, voile || 1);
     const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, vertexColors: true, side: T.DoubleSide, transparent: k < 1 || !!ajour, alphaTest: ajour ? 0.3 : 0, opacity: k, depthWrite: k >= 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     m.userData = { id, niveau, sol: !!sol };
     scene.add(m); objets.push(m);
@@ -233,6 +233,13 @@ export function vue3D(T, canvas, app) {
           const tt = tr.maille / 1000, cc = terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [];
           T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zs + 0.012), pts[i].x / tt, pts[i].y / tt, cc])));
           ajouterPeau(el.id, N.id, tris, texMatiere(`t|${tr.id}`, canvasTreillis(tr)), true, true);
+        }
+        /* plafond fermé en hourdis par le maçon : posé en haut des murs, un peu transparent pour voir la pièce */
+        if (el.plafondH && mode !== "visite") {
+          const ms2 = M.matSol("hourdis"), tt = TAILLE_SOL.hourdis || 1, cc = terne(el) ? [0.85, 0.85, 0.85] : [1, 1, 1], tris = [], zh = z0 + H + 0.02;
+          const tourne = M.sensHourdis(el, el.plafondH.sens) === "x";
+          T.ShapeUtils.triangulateShape(pts, []).forEach(ijk => ijk.forEach(i => tris.push([...V(pts[i].x, pts[i].y, zh), (tourne ? pts[i].y : pts[i].x) / tt, (tourne ? pts[i].x : pts[i].y) / tt, cc])));
+          ajouterPeau(el.id, N.id, tris, texMatiere(`s|hourdis`, canvasSol("hourdis", ms2.coul)), false, false, 0.6);
         }
         /* plafond : en visite, ou coloré quand il est à refaire */
         const pl = el.faces && el.faces.plafond;

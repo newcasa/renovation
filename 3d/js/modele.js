@@ -1603,18 +1603,20 @@ export const HYPOTHESES = {
 /* le sens des hourdis d'une pièce : « x » = de gauche à droite sur le plan, « y » = de l'avant vers l'arrière ; « auto » = dans la petite portée */
 export const SENS_HOURDIS = [["auto", "Petite portée"], ["x", "↔ Gauche – droite"], ["y", "↕ Avant – arrière"]];
 const etendue = el => { const xs = el.geo.pts.map(p => p[0]), ys = el.geo.pts.map(p => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), ex: Math.max(...xs) - Math.min(...xs), ey: Math.max(...ys) - Math.min(...ys) }; };
-export function sensHourdis(el) {
-  const s = el.sensHourdis || "auto";
+export function sensHourdis(el, choix) {
+  const s = (choix !== undefined ? choix : el.sensHourdis) || "auto";
   if (s === "x" || s === "y") return s;
   const e = etendue(el); return e.ex <= e.ey ? "x" : "y";
 }
 /* combien d'hourdis, et de quelle longueur : la portée dans le sens choisi + l'appui aux deux bouts ; la largeur couverte ÷ 60 cm */
-export function calepinageHourdis(el, H = HYPOTHESES) {
+export function calepinageHourdis(el, H = HYPOTHESES, choix) {
   if (!el.geo || !el.geo.pts || el.geo.pts.length < 3) return null;
-  const e = etendue(el), sens = sensHourdis(el), portee = sens === "x" ? e.ex : e.ey, larg = sens === "x" ? e.ey : e.ex;
+  const e = etendue(el), sens = sensHourdis(el, choix), portee = sens === "x" ? e.ex : e.ey, larg = sens === "x" ? e.ey : e.ex;
   return { sens, portee: r2(portee), lg: Math.ceil((portee + 2 * H.appuiHourdis) * 10 - 1e-6) / 10, n: Math.ceil(larg / H.largeurHourdis - 1e-6) };
 }
 /* épaisseurs proposées d'un coup de doigt, par sol */
+/* fermer le dessus d'une pièce avec un plancher en hourdis : el.plafondH = { ep (dalle de compression, cm), sens } */
+export const PLAFOND_HOURDIS = { id: "plafond-hourdis", groupe: "plafond", nom: "Plafond en hourdis", ep: 5, coul: "#B9BCBF" };
 export const EPS_SOLS = { hourdis: [4, 5, 6, 8], dalle: [10, 12, 15, 20], paillasse: [5, 8, 10, 12], chape: [4, 5, 6, 8] };
 /* treillis soudé posé dans un sol, en plus de son matériau (il ne le remplace pas) */
 export const TREILLIS = [[100, 6], [150, 6], [150, 8], [200, 8]].map(([m, d]) => ({ id: `treillis-${m}-${d}`, groupe: "treillis", maille: m, diam: d, nom: `Treillis ${m} × ${m} mm, Ø ${d} mm`, coul: "#6B5B4E" }));
@@ -1649,7 +1651,7 @@ export function surfaceMaconnerie(P, mur) {
 }
 /* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
 export function listeMateriaux(P, H = HYPOTHESES, seuls = null) {
-  const murs = new Map(), sols = new Map(), liants = new Map(), lint = new Map(), treil = new Map(), sous = new Map(), hourd = new Map(), fond = [], detail = [];
+  const murs = new Map(), sols = new Map(), liants = new Map(), lint = new Map(), treil = new Map(), sous = new Map(), hourd = new Map(), plafH = new Map(), plafC = new Map(), fond = [], detail = [];
   const nomNiv = id => niveauDe(P, id).nom;
   P.elements.forEach(el => {
     if (el.statut === "a_supprimer" || (seuls && !seuls.has(el.id))) return;
@@ -1672,6 +1674,12 @@ export function listeMateriaux(P, H = HYPOTHESES, seuls = null) {
       g.n++; g.ids.push(el.id); lint.set(cle, g);
     }
     if (el.type === "piece" && el.mat === "hourdis") { const c = calepinageHourdis(el, H); if (c) { const g = hourd.get(c.lg) || { lg: c.lg, n: 0, pcs: 0, ids: [] }; g.n += c.n; g.pcs++; g.ids.push(el.id); hourd.set(c.lg, g); } }
+    if (el.type === "piece" && el.plafondH) {
+      const c = calepinageHourdis(el, H, el.plafondH.sens), ep = +el.plafondH.ep > 0 ? +el.plafondH.ep : PLAFOND_HOURDIS.ep, s = surfaceSolMat(P, el);
+      if (c) { const g = plafH.get(c.lg) || { lg: c.lg, n: 0, pcs: 0, ids: [] }; g.n += c.n; g.pcs++; g.ids.push(el.id); plafH.set(c.lg, g); }
+      const g = plafC.get(ep) || { ep, m2: 0, n: 0, ids: [] }; g.m2 += s; g.n++; g.ids.push(el.id); plafC.set(ep, g);
+      detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: `${el.nom || "Pièce"} (plafond)`, mat: `${PLAFOND_HOURDIS.nom} (${ep} cm)`, m2: r2(s) });
+    }
     if (el.type === "piece" && el.sousSol && el.sousSol.sous) {
       const c = el.sousSol, s = surfaceSolMat(P, el), k = `${c.sous}|${c.ep}`, g = sous.get(k) || { c, m2: 0, n: 0, ids: [] };
       g.m2 += s; g.n++; g.ids.push(el.id); sous.set(k, g);
@@ -1701,6 +1709,8 @@ export function listeMateriaux(P, H = HYPOTHESES, seuls = null) {
     const v = g.m2 * g.ep / 100;
     lignes.push({ id: `${g.mat.id}-${g.ep}`, groupe: "sols", retirer, nom: g.mat.id === "hourdis" ? `Béton de compression (${g.ep} cm)` : `${g.mat.nom} (${g.ep} cm)`, q: r2(v), u: "m³", sous: `${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` });
   });
+  [...plafH.values()].sort((a, b) => b.lg - a.lg).forEach(h => lignes.push({ id: `plafond-hourdis-${h.lg}`, groupe: "plafonds", retirer: { champ: "plafondH", ids: h.ids }, nom: `Hourdis ${nb1(h.lg)} m`, q: h.n, u: "hourdis", sous: `${Math.round(H.largeurHourdis * 100)} cm de large · ${h.pcs} pièce${h.pcs > 1 ? "s" : ""}` }));
+  plafC.forEach(g => lignes.push({ id: `plafond-compression-${g.ep}`, groupe: "plafonds", retirer: { champ: "plafondH", ids: g.ids }, nom: `Béton de compression (${g.ep} cm)`, q: r2(g.m2 * g.ep / 100), u: "m³", sous: `${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` }));
   sous.forEach(g => lignes.push({ id: `sousdalle-${g.c.sous}-${g.c.ep}`, groupe: "sols", retirer: { champ: "sousSol", ids: g.ids }, nom: `${(SOUS_COUCHES.find(c => c[0] === g.c.sous) || [, g.c.sous])[1]} (${g.c.ep} cm)`, q: r2(g.m2 * g.c.ep / 100), u: "m³", sous: `sous la dalle · ${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` }));
   treil.forEach(g => {
     const [pl, pw] = H.panneauTreillis, n = Math.ceil(g.m2 * (1 + H.recouvrement) / (pl * pw));

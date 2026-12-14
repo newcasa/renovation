@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612151000";
-import { plan2D } from "./plan2d.js?v=202612151000";
-import { vue3D } from "./vue3d.js?v=202612151000";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151000";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151000";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151000";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151000";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151000";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151000";
+import * as M from "./modele.js?v=202612151200";
+import { plan2D } from "./plan2d.js?v=202612151200";
+import { vue3D } from "./vue3d.js?v=202612151200";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151200";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151200";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151200";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151200";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151200";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151200";
 
-const V = "202612151000";
+const V = "202612151200";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -634,13 +634,15 @@ function boutonBloc(id) {
   return `<button class="btn-2 petit bloc-c" data-action="boite">${m ? `<img src="${vignetteBloc(m)}" alt=""><span>${esc(m.nom)}</span>` : `🧰 <span>Choisir le bloc</span>`} ▾</button>`;
 }
 /* ---------- maçon : la boîte à outils des matériaux (déroulante, avec recherche) et le bandeau des favoris ---------- */
-const matiere = id => M.matMur(id) || M.matSol(id) || M.matAutre(id);
-const imgMatiere = m => (m.type ? vignetteBloc(m) : m.groupe ? vignetteAutre(m) : vignetteSol(m));
+const matiere = id => M.matMur(id) || M.matSol(id) || M.matAutre(id) || (id === M.PLAFOND_HOURDIS.id ? M.PLAFOND_HOURDIS : null);
+const imgMatiere = m => (m.type ? vignetteBloc(m) : m.groupe === "plafond" ? vignetteSol(M.matSol("hourdis")) : m.groupe ? vignetteAutre(m) : vignetteSol(m));
+const plafondNeuf = () => ({ ep: M.PLAFOND_HOURDIS.ep, sens: "auto" });
 function poserMatiere(id) {
   const P = etat.P, el = M.parId(P, id), mm = M.matMur(etat.matActif), ms = M.matSol(etat.matActif);
   if (!el) return;
   if (el.type === "mur" && mm) { if (el.mat !== mm.id) { app.modifier(() => { el.mat = mm.id; delete el.matL; delete el.matH; }); info(["Mur posé :", mm.nom, "✓"]); } return; }
   if (el.type === "piece" && ms) { if (el.mat !== ms.id) { app.modifier(() => { el.mat = ms.id; delete el.matEp; }); info([el.nom || "Pièce", ":", ms.nom, "✓"]); } return; }
+  if (etat.matActif === M.PLAFOND_HOURDIS.id && el.type === "piece") { if (!el.plafondH) { app.modifier(() => { el.plafondH = plafondNeuf(); }); info([el.nom || "Pièce", ":", "plafond fermé en hourdis ✓"]); } return; }
   const au = M.matAutre(etat.matActif), ouv = M.TYPES[el.type] && M.TYPES[el.type].forme === "ouverture";
   if (au && au.groupe === "sousdalle" && el.type === "piece") { if (!(el.sousSol && el.sousSol.sous === au.sous)) { app.modifier(() => { el.sousSol = { sous: au.sous, ep: (el.sousSol && el.sousSol.ep) || au.ep }; }); info([el.nom || "Pièce", ":", au.nom, "✓"]); } return; }
   if (au && au.groupe === "treillis" && el.type === "piece") { if (el.treillis !== au.id) { app.modifier(() => { el.treillis = au.id; }); info([el.nom || "Pièce", ":", au.nom, "✓"]); } return; }
@@ -662,9 +664,10 @@ function recoit(A, el) {
   if (A.groupe === "linteau") return estOuv(el) ? "linteau" : null;
   if (A.groupe === "treillis") return el.type === "piece" ? "treillis" : null;
   if (A.groupe === "sousdalle") return el.type === "piece" ? "sousSol" : null;
+  if (A.groupe === "plafond") return el.type === "piece" ? "plafondH" : null;
   return el.type === "piece" ? "mat" : null;
 }
-const aDeja = (A, el, c) => (c === "fond" ? !!el.fond : c === "sousSol" ? !!(el.sousSol && el.sousSol.sous === A.sous) : el[c] === A.id);
+const aDeja = (A, el, c) => (c === "fond" ? !!el.fond : c === "plafondH" ? !!el.plafondH : c === "sousSol" ? !!(el.sousSol && el.sousSol.sous === A.sous) : el[c] === A.id);
 function appliquerSelection(id) {
   const A = matiere(id), L = cibles().map(el => [el, recoit(A, el)]).filter(([, c]) => c);
   if (!L.length) { info(A.type || A.groupe === "fondation" ? "Ce matériau va sur un mur : choisis un mur." : A.groupe === "linteau" ? "Un linteau va sur une porte ou une fenêtre : choisis-la." : "Ce matériau va sur un sol : choisis une pièce."); return; }
@@ -674,6 +677,7 @@ function appliquerSelection(id) {
     const el = M.parId(Q, e0.id) || e0;
     if (retirer) { delete el[c]; if (c === "mat") { delete el.matEp; delete el.matL; delete el.matH; } return; }
     if (c === "fond") { if (!el.fond) el.fond = { l: Math.max(M.FONDATION.l, Math.round(el.geo.ep * 100) + 20), h: M.FONDATION.h, sous: M.FONDATION.sous, sousEp: M.FONDATION.sousEp }; return; }
+    if (c === "plafondH") { if (!el.plafondH) el.plafondH = plafondNeuf(); return; }
     if (c === "sousSol") { el.sousSol = { sous: A.sous, ep: (el.sousSol && el.sousSol.ep) || A.ep }; return; }
     if (c === "mat" && el.mat !== A.id) { delete el.matL; delete el.matH; delete el.matEp; }
     el[c] = A.id;
@@ -709,14 +713,15 @@ function resumeSelection() {
 function listeBoite() {
   const q = sansAccent(etat.cherche).trim(), F = favoris();
   const C = cibles(), pose = m => { const L = C.map(el => [el, recoit(m, el)]).filter(([, c]) => c); return L.length && L.every(([el, c]) => aDeja(m, el, c)); };
-  const ligne = m => `<div class="bx-l ${etat.matActif === m.id || (C.length && pose(m)) ? "on" : ""}"><button class="bx-c" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span><b>${esc(m.nom)}</b><small>${m.type ? `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm` : m.groupe === "treillis" ? "<span>dans un sol</span>" : m.groupe === "linteau" ? "<span>sur une porte ou une fenêtre</span>" : m.groupe === "fondation" ? "<span>sous un mur</span>" : m.groupe === "sousdalle" ? `<span>sous la dalle d'une pièce</span> · ${m.ep} cm` : `${m.ep} cm`}</small></span></button><button class="mat-fav ${F.includes(m.id) ? "on" : ""}" data-action="mat-fav" data-v="${m.id}" aria-label="Favori">${F.includes(m.id) ? "★" : "☆"}</button></div>`;
-  const tous = [...M.MAT_MURS, ...M.MAT_SOLS, ...M.SOUS_DALLE, ...M.TREILLIS, M.FONDATION, ...M.LINTEAUX];
-  if (q) { const mots = q.split(/\s+/), L = tous.filter(m => { const t = sansAccent(`${m.nom} ${m.type ? M.typeBloc(m.type).nom + " " + Math.round(m.ep * 100) + " " + m.liant : m.groupe === "treillis" ? "armature fer sol dalle" : m.groupe === "linteau" ? "porte fenetre ouverture" : m.groupe === "fondation" ? "semelle gravier beton" : m.groupe === "sousdalle" ? "sous dalle couche sol empierrement" : "sol dalle"} ${m.id}`); return mots.every(w => t.includes(w)); }); return L.length ? L.map(ligne).join("") : `<p class="mu petit"><span>Aucun matériau ne correspond.</span></p>`; }
+  const ligne = m => `<div class="bx-l ${etat.matActif === m.id || (C.length && pose(m)) ? "on" : ""}"><button class="bx-c" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span><b>${esc(m.nom)}</b><small>${m.type ? `${String(m.L).replace(".", ",")} × ${String(m.H).replace(".", ",")} cm` : m.groupe === "treillis" ? "<span>dans un sol</span>" : m.groupe === "linteau" ? "<span>sur une porte ou une fenêtre</span>" : m.groupe === "fondation" ? "<span>sous un mur</span>" : m.groupe === "sousdalle" ? `<span>sous la dalle d'une pièce</span> · ${m.ep} cm` : m.groupe === "plafond" ? "<span>ferme le dessus d'une pièce</span>" : `${m.ep} cm`}</small></span></button><button class="mat-fav ${F.includes(m.id) ? "on" : ""}" data-action="mat-fav" data-v="${m.id}" aria-label="Favori">${F.includes(m.id) ? "★" : "☆"}</button></div>`;
+  const tous = [...M.MAT_MURS, ...M.MAT_SOLS, M.PLAFOND_HOURDIS, ...M.SOUS_DALLE, ...M.TREILLIS, M.FONDATION, ...M.LINTEAUX];
+  if (q) { const mots = q.split(/\s+/), L = tous.filter(m => { const t = sansAccent(`${m.nom} ${m.type ? M.typeBloc(m.type).nom + " " + Math.round(m.ep * 100) + " " + m.liant : m.groupe === "treillis" ? "armature fer sol dalle" : m.groupe === "linteau" ? "porte fenetre ouverture" : m.groupe === "fondation" ? "semelle gravier beton" : m.groupe === "sousdalle" ? "sous dalle couche sol empierrement" : m.groupe === "plafond" ? "plafond fermer dessus plancher etage hourdis" : "sol dalle"} ${m.id}`); return mots.every(w => t.includes(w)); }); return L.length ? L.map(ligne).join("") : `<p class="mu petit"><span>Aucun matériau ne correspond.</span></p>`; }
   const groupe = (cle, t, L) => `<details class="bx-g" ${etat.boiteOuvert === cle ? "open" : ""} data-bx="${cle}"><summary>${t} <small>${L.length}</small></summary>${L.map(ligne).join("")}</details>`;
   const favs = F.map(matiere).filter(Boolean);
   return (favs.length ? groupe("fav", "⭐ <span>Mes favoris</span>", favs) : "")
     + M.TYPES_BLOCS.map(T => groupe(T.id, `<img src="${vignetteBloc(M.matMur(`${T.id}-${T.eps[Math.min(1, T.eps.length - 1)]}`))}" alt=""> <span>${esc(T.nom)}</span>`, M.MAT_MURS.filter(m => m.type === T.id))).join("")
     + groupe("sols", "🟫 <span>Sols</span>", M.MAT_SOLS)
+    + groupe("plafonds", "🔝 <span>Plafonds</span>", [M.PLAFOND_HOURDIS])
     + groupe("sousdalle", `<img src="${vignetteAutre(M.SOUS_DALLE[0])}" alt=""> <span>Sous la dalle</span>`, M.SOUS_DALLE)
     + groupe("treillis", `<img src="${vignetteAutre(M.TREILLIS[1])}" alt=""> <span>Treillis</span>`, M.TREILLIS)
     + groupe("fondations", `<img src="${vignetteAutre(M.FONDATION)}" alt=""> <span>Fondations</span>`, [M.FONDATION])
@@ -740,6 +745,7 @@ function rendreBoite() {
       return `<label class="bx-murs"><input type="checkbox" data-action="sol-murs" ${pcs.every(e => e.solMurs) ? "checked" : ""}> <span>Compter le sol jusqu'au milieu des murs</span></label>`
         + sols.map(ms => { const L = pcs.filter(e => e.mat === ms.id); return `<span class="bx-ep"><b>${esc(ms.nom)}</b> ${M.EPS_SOLS[ms.id].map(v => `<button data-action="ep-sel" data-m="${ms.id}" data-v="${v}" class="${L.every(e => epS(e) === v) ? "on" : ""}">${v} cm</button>`).join("")}</span>`; }).join("")
         + (pcs.some(e => e.mat === "hourdis") ? `<span class="bx-ep"><b>🧭 <span>Sens des hourdis</span></b> ${M.SENS_HOURDIS.map(([v, t]) => `<button data-action="sens-h-sel" data-v="${v}" class="${pcs.filter(e => e.mat === "hourdis").every(e => (e.sensHourdis || "auto") === v) ? "on" : ""}">${esc(t)}</button>`).join("")}</span>` : "")
+        + (pcs.some(e => e.plafondH) ? `<span class="bx-ep"><b>🔝 <span>Sens des hourdis du plafond</span></b> ${M.SENS_HOURDIS.map(([v, t]) => `<button data-action="plaf-sens-sel" data-v="${v}" class="${pcs.filter(e => e.plafondH).every(e => (e.plafondH.sens || "auto") === v) ? "on" : ""}">${esc(t)}</button>`).join("")}</span>` : "")
         + (sd.length ? `<span class="bx-ep"><b><span>Sous la dalle</span></b> ${M.EPS_SOUS.map(v => `<button data-action="sous-ep-sel" data-v="${v}" class="${sd.every(e => e.sousSol.ep === v) ? "on" : ""}">${v} cm</button>`).join("")}</span>` : ""); })()}<small class="mu"><span>Touche un ou plusieurs matériaux : ils se posent tout de suite. Touche-le encore pour le retirer.</span></small></p>` : ""}<input id="mat-cherche" type="search" placeholder="Rechercher : béton 14, brique, hourdis…" value="${esc(etat.cherche || "")}" autocomplete="off"><div id="bx-liste">${listeBoite()}</div><p class="mu petit">${cibles().length ? "" : `<span>Choisis d'abord un objet (Maj + clic ou appui long pour en ajouter d'autres), puis touche les matériaux. Ou choisis un matériau, puis touche un mur ou une pièce.</span> `}☆ <span>= favori.</span></p></div>` : ""}`;
 }
 /* le compteur de la sélection, en avant-plan : Valider, puis nommer le groupe */
@@ -893,6 +899,9 @@ function miniCarte(el, k) {
       + (ms ? `<p class="mat-h"><span>Épaisseur</span> <small class="mu">(<span>${esc(ms.aide)}</span>)</small></p><div class="ep-ch">${(M.EPS_SOLS[ms.id] || []).map(v => `<button data-action="mat-epx" data-v="${v}" class="${(+el.matEp > 0 ? +el.matEp : ms.ep) === v ? "on" : ""}">${v} cm</button>`).join("")}</div><div class="champs">${champ("Autre épaisseur", "matEp", +el.matEp > 0 ? el.matEp : ms.ep, "cm")}</div>` : "")
       + (ms && ms.id === "hourdis" ? (() => { const c = M.calepinageHourdis(el); return `<p class="mat-h">🧭 <span>Sens des hourdis</span></p><div class="ep-ch">${M.SENS_HOURDIS.map(([v, t]) => `<button data-action="sens-h" data-v="${v}" class="${(el.sensHourdis || "auto") === v ? "on" : ""}">${esc(t)}</button>`).join("")}</div>${c ? `<p class="mu petit"><span>Portée</span> ${nb(c.portee)} m → <b>${c.n} <span>hourdis de</span> ${nb(c.lg)} m</b> (${Math.round(M.HYPOTHESES.largeurHourdis * 100)} cm <span>de large</span>, + 2 × ${Math.round(M.HYPOTHESES.appuiHourdis * 100)} cm <span>d'appui</span>)</p>` : ""}`; })() : "")
       + (el.mat ? `<div class="actions"><button data-action="mat" data-v="">✕ <span>Retirer le matériau</span></button></div>` : "")
+      + (f === "piece" ? (() => { const ph = el.plafondH; if (!ph) return `<p class="mat-h">🔝 <span>Plafond</span></p><div class="actions"><button class="btn-2" data-action="plaf-h" data-v="1">🔝 <span>Fermer le plafond en hourdis</span></button></div>`;
+        const c = M.calepinageHourdis(el, M.HYPOTHESES, ph.sens), ep = +ph.ep > 0 ? +ph.ep : M.PLAFOND_HOURDIS.ep;
+        return `<p class="mat-h">🔝 <span>Plafond en hourdis</span> <small class="mu">(<span>épaisseur de la dalle de compression</span>)</small></p><div class="ep-ch">${M.EPS_SOLS.hourdis.map(v => `<button data-action="plaf-ep" data-v="${v}" class="${ep === v ? "on" : ""}">${v} cm</button>`).join("")}</div><p class="mat-h">🧭 <span>Sens des hourdis</span></p><div class="ep-ch">${M.SENS_HOURDIS.map(([v, t]) => `<button data-action="plaf-sens" data-v="${v}" class="${(ph.sens || "auto") === v ? "on" : ""}">${esc(t)}</button>`).join("")}</div>${c ? `<p class="mu petit"><span>Portée</span> ${nb(c.portee)} m → <b>${c.n} <span>hourdis de</span> ${nb(c.lg)} m</b> · ${nb(M.surfaceSolMat(P, el) * ep / 100)} m³ <span>de béton de compression</span></p>` : ""}<div class="actions"><button data-action="plaf-h" data-v="">✕ <span>Laisser le plafond ouvert</span></button></div>`; })() : "")
       + (f === "piece" ? (() => { const c = el.sousSol; return `<p class="mat-h">🪨 <span>Sous la dalle</span></p><div class="ep-ch">${M.SOUS_DALLE.map(x => `<button data-action="sous-sol" data-v="${x.sous}" class="${c && c.sous === x.sous ? "on" : ""}">${esc(x.court)}</button>`).join("")}${c ? `<button data-action="sous-sol" data-v="">✕ <span>Rien</span></button>` : ""}</div>${c ? `<div class="ep-ch">${M.EPS_SOUS.map(v => `<button data-action="sous-ep" data-v="${v}" class="${c.ep === v ? "on" : ""}">${v} cm</button>`).join("")}</div><div class="champs">${champ("Autre épaisseur", "sousEp", c.ep, "cm")}</div><p class="mu petit">${nb(M.surfaceSolMat(P, el) * c.ep / 100)} m³</p>` : ""}`; })() : "")
       + (f === "piece" ? (() => { const tr = M.matAutre(el.treillis); return `<p class="mat-h"><span>Treillis dans le sol</span></p><div class="ep-ch">${M.TREILLIS.map(x => `<button data-action="treillis" data-v="${x.id}" class="${el.treillis === x.id ? "on" : ""}">${x.maille} × ${x.maille} Ø${x.diam}</button>`).join("")}${tr ? `<button data-action="treillis" data-v="">✕ <span>Sans treillis</span></button>` : ""}</div><p class="mu petit"><span>Le treillis s'ajoute au sol, il ne le remplace pas. Mailles en mm.</span></p>`; })() : "")
       + (f === "mur" ? (() => { const fo = M.fondationDe(el); return fo
@@ -1042,7 +1051,7 @@ function feuille(k) {
   if (k === "materiaux") {
     const F = prixFournisseur(), H = M.HYPOTHESES, tout = M.listeMateriaux(P).lignes, GR = groupesVivants(P);
     const tot = tout.reduce((s, l) => s + (F[l.id] > 0 ? F[l.id] * l.q : 0), 0);
-    const tables = (lignes, gk) => [["fondations", "🪨 <span>Fondations</span>"], ["murs", "🧱 <span>Murs</span>"], ["linteaux", "▬ <span>Linteaux</span>"], ["sols", "🟫 <span>Sols</span>"]].map(([g, t]) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td><td class="x">${l.retirer ? `<button class="mat-x" data-action="mat-retirer" data-g="${gk}" data-i="${lignes.indexOf(l)}" aria-label="Retirer de la liste">✕</button>` : ""}</td></tr>`).join("")}</table>` : ""; }).join("");
+    const tables = (lignes, gk) => [["fondations", "🪨 <span>Fondations</span>"], ["murs", "🧱 <span>Murs</span>"], ["linteaux", "▬ <span>Linteaux</span>"], ["sols", "🟫 <span>Sols</span>"], ["plafonds", "🔝 <span>Plafonds</span>"]].map(([g, t]) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td><td class="x">${l.retirer ? `<button class="mat-x" data-action="mat-retirer" data-g="${gk}" data-i="${lignes.indexOf(l)}" aria-label="Retirer de la liste">✕</button>` : ""}</td></tr>`).join("")}</table>` : ""; }).join("");
     const envois = gk => `<div class="actions grp-env"><button class="btn-1" data-action="envoyer" data-g="${gk}" data-a="client">📤 <span>Au client</span></button><button class="btn-2" data-action="envoyer" data-g="${gk}" data-a="negociant">🛒 <span>Commander au négociant</span></button></div>`;
     const blocGroupe = g => { const L = M.listeMateriaux(P, H, new Set(g.ids)).lignes; return `<section class="grp"><div class="grp-t"><b>📁</b><input class="grp-nom-l" data-g="${g.id}" value="${esc(g.nom)}" autocomplete="off" aria-label="Nom du groupe"><button data-action="grp-suppr" data-g="${g.id}" aria-label="Supprimer le groupe">🗑️</button></div><p class="grp-obj">${g.ids.map(id => `<span class="grp-o">${esc(nomObjet(M.parId(P, id)))}<button data-action="grp-oter" data-g="${g.id}" data-id="${id}" aria-label="Retirer du groupe">✕</button></span>`).join("")}<button class="grp-plus" data-action="grp-modif" data-g="${g.id}">➕ <span>Ajouter un objet</span></button></p>${L.length ? tables(L, g.id) + envois(g.id) : `<p class="mu petit"><span>Pas encore de matériau : touche ➕ pour en choisir.</span></p>`}</section>`; };
     const dans = new Set(GR.flatMap(g => g.ids)), seuls = P.elements.filter(e => !dans.has(e.id)).map(e => ({ e, L: M.listeMateriaux(P, H, new Set([e.id])).lignes })).filter(o => o.L.length);
@@ -1369,7 +1378,7 @@ document.addEventListener("click", e => {
     if (mm && etat.traceV) { etat.traceV.mat = mm.id; etat.traceV.ep = mm.ep; }
     rendreBoite(); rendreAide();
     const A = matiere(etat.matActif);
-    info(A ? [A.nom, ":", A.type ? "touche un mur pour le poser, ou trace un mur avec." : A.groupe === "fondation" ? "touche un mur pour la poser dessous." : A.groupe === "linteau" ? "touche une porte ou une fenêtre." : A.groupe === "treillis" ? "touche une pièce : il s'ajoute à son sol." : A.groupe === "sousdalle" ? "touche une pièce : la couche se met sous sa dalle." : "touche une pièce pour le poser."] : "Plus de matériau à poser.");
+    info(A ? [A.nom, ":", A.type ? "touche un mur pour le poser, ou trace un mur avec." : A.groupe === "fondation" ? "touche un mur pour la poser dessous." : A.groupe === "linteau" ? "touche une porte ou une fenêtre." : A.groupe === "treillis" ? "touche une pièce : il s'ajoute à son sol." : A.groupe === "sousdalle" ? "touche une pièce : la couche se met sous sa dalle." : A.groupe === "plafond" ? "touche une pièce : son plafond se ferme." : "touche une pièce pour le poser."] : "Plus de matériau à poser.");
     return;
   }
   if (a === "mat-ep" && el) { const mm = M.matMur(el.mat, el); if (mm) { app.modifier(() => { el.geo.ep = mm.ep; }); rendrePanneau(); } return; }
@@ -1487,6 +1496,10 @@ document.addEventListener("click", e => {
   if (a === "fusion-tous") { let n = 0; app.modifier(Q => { n = M.fusionnerMursDoubles(Q, etat.niv, { seul: "*" }); }); info(`${n} cloison${n > 1 ? "s" : ""} refaite${n > 1 ? "s" : ""} : un seul mur, avec toute l'épaisseur.`); return; }
   if (a === "multi") { etat.matActif = null; etat.grpEdit = null; etat.grpNom = ""; etat.multi = el ? [el.id] : []; etat.multiCopie = false; etat.sel = null; etat.feuille = null; if (plan && plan.outil.nom !== "choisir") plan.choisirOutil("choisir"); redessiner(); rendreChrome(); const ab = $("#ed-aide"); if (etat.vue === "plan" && ab) plan.cadrer({ haut: ab.offsetHeight + 12 }); return; }
   if (a === "sol-murs-1" && el) { const on = b.checked; app.modifier(() => { if (on) el.solMurs = true; else delete el.solMurs; }); rendrePanneau(); return; }
+  if (a === "plaf-h" && el) { const on = !!b.dataset.v; app.modifier(() => { if (on) el.plafondH = plafondNeuf(); else delete el.plafondH; }); info(on ? "Plafond fermé en hourdis ✓" : "Plafond laissé ouvert."); rendrePanneau(); return; }
+  if (a === "plaf-ep" && el && el.plafondH) { app.modifier(() => { el.plafondH = { ...el.plafondH, ep: +b.dataset.v }; }); rendrePanneau(); return; }
+  if (a === "plaf-sens" && el && el.plafondH) { app.modifier(() => { el.plafondH = { ...el.plafondH, sens: b.dataset.v }; }); rendrePanneau(); return; }
+  if (a === "plaf-sens-sel") { const v = b.dataset.v, ids = cibles().filter(e => e.plafondH).map(e => e.id); app.modifier(Q => ids.forEach(id => { const e = M.parId(Q, id); if (e && e.plafondH) e.plafondH = { ...e.plafondH, sens: v }; })); rendreBoite(); return; }
   if (a === "sens-h" && el) { const v = b.dataset.v; app.modifier(() => { if (v === "auto") delete el.sensHourdis; else el.sensHourdis = v; }); rendrePanneau(); return; }
   if (a === "sens-h-sel") { const v = b.dataset.v, ids = cibles().filter(e => e.mat === "hourdis").map(e => e.id); app.modifier(Q => ids.forEach(id => { const e = M.parId(Q, id); if (!e) return; if (v === "auto") delete e.sensHourdis; else e.sensHourdis = v; })); rendreBoite(); return; }
   if (a === "ep-sel") { const ids = cibles().filter(e => e.type === "piece" && e.mat === b.dataset.m).map(e => e.id); app.modifier(Q => ids.forEach(id => { const e = M.parId(Q, id); if (e) e.matEp = +b.dataset.v; })); rendreBoite(); return; }
