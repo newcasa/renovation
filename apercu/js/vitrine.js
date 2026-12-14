@@ -1,9 +1,9 @@
 /* Valou — écrans de présentation : Professionnels, Notre moteur, Feuille de route.
    Les écrans « Professionnels » sont des simulations : ils montrent ce que reçoit chaque professionnel,
    à partir des maisons encodées dans le prototype. */
-import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612121800";
-import { RACINE, img } from "./chemins.js?v=202612121800";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612121800";
+import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141000";
+import { RACINE, img } from "./chemins.js?v=202612141000";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612141000";
 
 /* ---------- métiers : quels postes reçoit chaque artisan ---------- */
 /* une partie du projet : un poste dans une pièce (ou pour toute la maison) */
@@ -184,7 +184,7 @@ export function ecranPro(ctx, onglet, metier) {
   const { R, maisons, entete } = ctx;
   /* 4 profils, chacun avec ses propres onglets */
   const PROFILS = [
-    { id: "artisan", t: "Je suis artisan", ico: "🔨", d: "Recevoir des projets déjà chiffrés, avec les photos des pièces.", tabs: [["artisan", "Demandes reçues"], ["tarifs", "Mes tarifs"]], demo: "#/demo-artisan",
+    { id: "artisan", t: "Je suis artisan", ico: "🔨", d: "Recevoir des projets déjà chiffrés, avec les photos des pièces.", tabs: [["artisan", "Demandes reçues"], ["chantiers", "Mes chantiers"], ["tarifs", "Mes tarifs"], ["artfiche", "Ma fiche"]], demo: "#/demo-artisan",
       av: ["Des projets déjà chiffrés, avec les photos des pièces", "Un client qui connaît son budget : moins de devis refusés", "Vous choisissez : visite, devis ou pas disponible", "Vos tarifs restent confidentiels"] },
     { id: "negociant", t: "Je suis négociant", ico: "🧱", d: "Être vu des particuliers et des artisans de votre zone : vos matériaux, services, coordonnées et horaires.", tabs: [["negociant", "Ma fiche"], ["negprix", "Mes prix"]], demo: "#/demo-negociant",
       av: ["Visible sur les projets des maisons de votre zone", "Vos types de matériaux, services, coordonnées et horaires mis en avant", "Des clients avec un chantier déjà chiffré", "Aucune offre à envoyer : les clients viennent à vous"] },
@@ -209,7 +209,8 @@ export function ecranPro(ctx, onglet, metier) {
   let corps = "";
 
   if (onglet === "retours") corps = ctx.retours ? ctx.retours() : "";
-  else if (onglet === "artisan") {
+  else if (onglet === "artisan" || onglet === "chantiers") {
+    const enCours = ctx.chantiers || new Set(), ici = onglet === "chantiers";
     const M = METIERS.find(x => x.id === metier) || METIERS[0];
     /* si le client n'a envoyé qu'une partie (ex. le séjour mais pas la salle de bain), l'artisan ne reçoit que cette partie */
     const partiesEnvoyees = (x, p) => {
@@ -219,7 +220,7 @@ export function ecranPro(ctx, onglet, metier) {
       const r = p.QL ? q / p.QL : 0;
       return { ...p, QL: q, total: p.total.map(v => v * r) };
     };
-    const demandes = L.map(x => ({ ...x, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length)
+    const demandes = L.map(x => ({ ...x, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length && enCours.has(`${x.m.id}:${M.id}`) === ici)
       .sort((a, b) => (b.m.envoi ? 1 : 0) - (a.m.envoi ? 1 : 0));
     /* photos des pièces concernées par ce métier (toutes si « entreprise générale ») */
     const photosDemande = x => {
@@ -227,17 +228,22 @@ export function ecranPro(ctx, onglet, metier) {
       const pieces = new Set(x.b.lignes.filter(l => l.pieceId && M.f(l.k)).map(l => l.piece.toLowerCase().trim()));
       return M.id === "general" ? P : P.filter(p => pieces.has(String(p.nomPiece).toLowerCase().trim()));
     };
-    corps = `<div class="pro-intro"><h2>Des clients qui savent déjà ce que coûtent leurs travaux</h2>
-      <p class="mu">L'artisan reçoit des projets déjà chiffrés et décrits poste par poste, avec le budget du client. Moins de visites pour rien, des devis plus rapides.</p></div>
+    corps = `${ici ? `<div class="pro-intro"><h2>Mes chantiers</h2>
+      <p class="mu">Les demandes que vous avez acceptées. Touchez 🧊 3D pour travailler le projet sur le plan : matériaux des murs et des sols, liste des quantités.</p></div>` : `<div class="pro-intro"><h2>Des clients qui savent déjà ce que coûtent leurs travaux</h2>
+      <p class="mu">L'artisan reçoit des projets déjà chiffrés et décrits poste par poste, avec le budget du client. Moins de visites pour rien, des devis plus rapides.</p>
+      <p class="mu petit-t">👉 Faites glisser une demande vers la droite pour la passer dans « Mes chantiers ».</p></div>`}
       <label class="metier">Votre métier<select data-metier>${METIERS.map(x => `<option value="${x.id}" ${x.id === M.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
       ${demandes.length ? demandes.map(x => {
         const t = x.lots.reduce((s, p) => [s[0] + p.total[0], s[1] + p.total[1], s[2] + p.total[2]], [0, 0, 0]);
         const deja = (x.m.reponses || []).find(r => r.metier === M.id);
         const cle = `${x.m.id}:${M.id}`;
-        return `<article class="carte demande ${demandesOuvertes.has(cle) ? "ouverte" : ""}" data-maison="${x.m.id}" data-metier="${M.id}">
+        const lien3D = ctx.lien3D ? ctx.lien3D(x.m) : "";
+        return `<article class="carte demande ${ici ? "en-chantier" : "glissable"} ${demandesOuvertes.has(cle) ? "ouverte" : ""}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${cle}">
+          ${ici ? "" : `<span class="glisse-fond" aria-hidden="true">➜ Mes chantiers</span>`}
           <details data-demande="${cle}" ${demandesOuvertes.has(cle) ? "open" : ""}><summary class="d-resume">
             <span class="badge ${deja ? "b-estimation" : "b-reference"}">${deja ? "Répondu" : "Nouvelle demande"}</span>
-            <b class="d-adresse">📍 ${esc(x.m.commune || x.m.nom)}</b>
+            <b class="d-adresse">📍 ${esc([x.m.nom, x.m.commune].filter(Boolean).join(" · "))}</b>
+            ${lien3D ? `<a class="d-3d" href="${lien3D}" title="Travaux avec plan 3D : ouvrir le projet">🧊 3D</a>` : ""}
             <span class="d-voir">Voir le détail <span>▾</span></span></summary>
           <div class="d-tete"><div><b>La maison</b>
             <small class="mu">${esc([x.m.annee && `Maison de ${x.m.annee}`, x.m.surface && `${nombre(x.m.surface)} m²`].filter(Boolean).join(" · "))}</small></div>
@@ -251,10 +257,32 @@ export function ecranPro(ctx, onglet, metier) {
           ${(P => (P.length ? `<div class="d-photos"><small class="mu">📷 ${P.length} photo${P.length > 1 ? "s" : ""} de la visite</small><div class="galerie mini">${P.slice(0, 8).map(p => `<figure class="vignette"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="${esc(p.nomPiece)}"></a><figcaption><small>${esc(p.nomPiece)}</small></figcaption></figure>`).join("")}</div></div>` : `<p class="mu petit-t">Pas encore de photos pour ces pièces.</p>`))(photosDemande(x))}
           <div class="d-pied"><small class="mu">${x.m.fin && x.m.fin.apport ? "✓ Dossier de financement préparé" : "Financement en préparation"} · Coordonnées du client transmises quand vous acceptez</small>
             ${deja ? `<span class="d-act ok">✓ Vous avez répondu : ${deja.type === "visite" ? "visite proposée" : deja.type === "devis" ? `devis de ${euros(deja.montant || 0)} envoyé` : "pas disponible"}.</span>`
-              : `<span class="d-act"><button class="btn sec" data-action="pro-visite">Proposer une visite</button><button class="btn" data-action="pro-ok">Envoyer un devis</button><button class="btn lien" data-action="pro-non">Pas disponible</button></span>`}</div>
+              : `<span class="d-act"><button class="btn sec" data-action="pro-visite">Proposer une visite</button><button class="btn" data-action="pro-ok">Envoyer un devis</button><button class="btn lien" data-action="pro-non">Pas disponible</button></span>`}
+            <span class="d-act">${ici ? `<button class="btn lien" data-action="chantier-retirer">↩ Remettre dans les demandes</button>` : `<button class="btn sec" data-action="chantier-ajouter">➜ Mes chantiers</button>`}</span></div>
           </details>
         </article>`;
-      }).join("") : `<div class="carte vide"><p>Aucune demande pour ce métier dans votre zone pour l'instant.</p></div>`}`;
+      }).join("") : `<div class="carte vide"><p>${ici ? "Aucun chantier pour ce métier pour l'instant. Faites glisser une demande vers la droite pour l'ajouter ici." : "Aucune demande pour ce métier dans votre zone pour l'instant."}</p></div>`}`;
+  }
+
+  if (onglet === "artfiche") {
+    const F = ctx.artFiche || {};
+    const champ = (k, t, ph = "", type = "text") => `<label>${t}<input type="${type}" data-artfiche="${k}" value="${esc(F[k] ?? "")}" placeholder="${esc(ph)}"></label>`;
+    corps = `<div class="pro-intro"><h2>Mes coordonnées</h2>
+      <p class="mu">Ce que voit le client quand vous lui répondez : votre entreprise, comment vous joindre et où vous travaillez.</p></div>
+      <div class="deux">
+        <section class="carte"><h2>Ma fiche</h2><div class="champs">
+          ${champ("nom", "Nom de l'entreprise", "Ex. Maçonnerie Dupont")}
+          ${champ("contact", "Votre nom", "Prénom et nom")}
+          ${champ("adresse", "Adresse", "Rue, numéro, code postal, commune")}
+          ${champ("tel", "Téléphone", "04 000 00 00", "tel")}
+          ${champ("email", "E-mail", "contact@exemple.be", "email")}
+          ${champ("tva", "Numéro d'entreprise (TVA)", "BE 0123.456.789")}
+          ${champ("km", "Je me déplace jusqu'à (km)", "20", "number")}
+          ${champ("assurance", "Assurance (responsabilité, décennale)", "Compagnie et n° de police")}
+          <label class="large">Spécialités (une par ligne)<textarea data-artfiche="specialites" rows="4" placeholder="Gros œuvre&#10;Ouverture de murs porteurs&#10;Dalles et chapes">${esc(F.specialites || "")}</textarea></label>
+        </div></section>
+        <section><h2 class="petit-titre">Ce que voit le client</h2>${ficheArtisan(F, M_ID(metier))}</section>
+      </div>`;
   }
 
   if (onglet === "tarifs") {
@@ -447,6 +475,19 @@ document.addEventListener("toggle", e => {
   d.open ? demandesOuvertes.add(d.dataset.demande) : demandesOuvertes.delete(d.dataset.demande);
   d.closest(".demande")?.classList.toggle("ouverte", d.open);
 }, true);
+
+/* ---------- fiche d'un artisan (onglet « Ma fiche ») ---------- */
+const M_ID = id => METIERS.find(x => x.id === id) || METIERS[0];
+export function ficheArtisan(F, M) {
+  if (!F || !F.nom) return `<div class="carte vide"><p class="mu">Remplissez au moins le nom de l'entreprise pour voir votre fiche.</p></div>`;
+  const spe = String(F.specialites || "").split("\n").map(x => x.trim()).filter(Boolean);
+  return `<article class="carte fiche-neg">
+    <div class="fn-tete"><span class="pf-ico">🔨</span><div><b>${esc(F.nom)}</b><small class="mu">${[F.contact, M && M.id !== "general" ? M.t : ""].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(" · ")}</small>${F.adresse ? `<small class="mu">📍 ${esc(F.adresse)}</small>` : ""}${+F.km > 0 ? `<small class="mu">🚐 Se déplace jusqu'à ${esc(F.km)} km</small>` : ""}</div></div>
+    ${spe.length ? `<ul class="fn-services">${spe.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="fn-contact">${F.tel ? `<span>📞 ${esc(F.tel)}</span>` : ""}${F.email ? `<span>✉️ ${esc(F.email)}</span>` : ""}</div>
+    ${F.tva || F.assurance ? `<p class="mu petit-t">${F.tva ? `🏢 ${esc(F.tva)}` : ""}${F.tva && F.assurance ? " · " : ""}${F.assurance ? `🛡️ ${esc(F.assurance)}` : ""}</p>` : ""}
+  </article>`;
+}
 
 /* ---------- types de matériaux vendus par un négociant (à cocher, obligatoire) ---------- */
 export const RAYONS_NEG = [

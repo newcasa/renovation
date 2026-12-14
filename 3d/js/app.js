@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612121600";
-import { plan2D } from "./plan2d.js?v=202612121600";
-import { vue3D } from "./vue3d.js?v=202612121600";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612121600";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612121600";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612121600";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612121600";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612121600";
+import * as M from "./modele.js?v=202612141000";
+import { plan2D } from "./plan2d.js?v=202612141000";
+import { vue3D } from "./vue3d.js?v=202612141000";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141000";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141000";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141000";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141000";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141000";
 
-const V = "202612121600";
+const V = "202612141000";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -24,6 +24,9 @@ function reporterExterieurs(avant) {
 }
 /* ---------- stockage des projets ---------- */
 const CLE = cle("valou_chantier_projets");
+/* prix du fournisseur du maçon : sur cet appareil seulement, jamais dans le plan ni chez le client */
+const CLE_FOURN = cle("valou_macon_fournisseur");
+const prixFournisseur = () => { try { return JSON.parse(localStorage.getItem(CLE_FOURN) || "{}"); } catch (e) { return {}; } };
 const lireProjets = () => { try { return JSON.parse(localStorage.getItem(CLE) || "[]"); } catch (e) { return []; } };
 function ecrireProjet(P) {
   if (!P) return;
@@ -416,6 +419,13 @@ function route() {
     if (m) { const N = M.depuisMaison(m); ecrireProjet(N); location.replace(`#/p/${N.id}`); return; }
     location.replace("#/"); return;
   }
+  /* venu de l'espace maçon de Valou : le plan du chantier, ouvert pour y mettre les matériaux */
+  const mp = location.hash.match(/^#\/pro\/(\w+)(?:\/(.*))?/);
+  if (mp) {
+    let P = planDeMaison(mp[1]);
+    if (!P) { P = M.exemple(); P.nom = decodeURIComponent(mp[2] || "") || "Chantier"; P.maisonId = mp[1]; P.demoPro = true; }
+    P.pro = "macon"; ecrireProjet(P); location.replace(`#/p/${P.id}`); return;
+  }
   const ms = location.hash.match(/^#\/synchro\/(\w{24,})/);
   if (ms) { fermerEditeur(); ouvrirLienSync(ms[1]); return; }
   const m = location.hash.match(/^#\/p\/(\w+)/);
@@ -558,7 +568,7 @@ function rendreChrome() {
   if (!etat.P) return;
   const P = etat.P, vue = etat.vue;
   $("#ed-top").innerHTML = `
-    <a class="ed-ret" href="#/" aria-label="Retour à mes plans">‹</a>
+    <a class="ed-ret" href="${P.pro ? "../apercu/#/pro/artisan" : "#/"}" aria-label="${P.pro ? "Retour aux demandes" : "Retour à mes plans"}">‹</a>
     <button class="ed-nom" data-action="renommer-projet">${esc(P.nom)}</button>
     <button class="ed-envoi ${P.synchro ? (sync.statut === "absent" || sync.statut === "hors-ligne" ? "sync-ko" : "sync-on") : ""}" data-action="feuille" data-f="synchro" aria-label="Synchroniser avec un autre appareil" title="Synchroniser avec un autre appareil">🔄</button><span class="ed-hist"><button data-action="annuler" ${hist.peutAnnuler || (plan && plan.dernierPoint) ? "" : "disabled"} aria-label="Annuler">↶</button><button data-action="retablir" ${hist.peutRetablir ? "" : "disabled"} aria-label="Rétablir">↷</button></span>
     ${boutonLangue()}`;
@@ -576,7 +586,8 @@ function rendreChrome() {
     ${etat.menu === "metiers" && tr ? `<div class="menu-puces">${[`<button class="${!etat.filtre ? "on" : ""}" data-action="filtre" data-m=""><span>🧰 Tous les métiers</span></button>`, ...M.METIERS.map(m => `<button class="${etat.filtre === m.id ? "on" : ""}" data-action="filtre" data-m="${m.id}"><span>${m.ico} ${esc(m.nom)}</span></button>`)].join("")}</div>` : ""}`;
   const o = plan ? plan.outil.nom : "choisir";
   const bouton = (act, ico, t, on, extra = "") => `<button class="${on ? "on" : ""}" data-action="${act}" ${extra}><span>${ico}</span><small>${t}</small></button>`;
-  const liste = tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "";
+  const liste = (tr ? bouton("feuille", "📋", "Travaux", etat.feuille === "liste", 'data-f="liste"') : "")
+    + (P.pro ? bouton("feuille", "🧾", "Matériaux", etat.feuille === "materiaux", 'data-f="materiaux"') : "");
   /* en Travaux : un bouton bien visible pour créer du neuf (escalier, chaudière, fenêtre…), dans toutes les vues */
   const neuf = `<button class="neuf ${etat.feuille === "biblio" ? "on" : ""}" data-action="feuille" data-f="biblio"><span>＋</span><small>Nouveau</small></button>`;
   $("#ed-outils").innerHTML = vue === "plan"
@@ -692,6 +703,7 @@ function barreCote(el) {
   if (tr && f === "piece" && !mod && !el.verrou) h += B("mini", "✏️", "Nom après", 'data-m="nom"', (etat.mini === "nom" ? "on " : "") + (el.nomApres ? "a" : ""));
   if (tr && f === "ouverture" && !el.travaux) h += B("mini", "🔁", "Remplacer", 'data-m="remplacer"', etat.mini === "remplacer" ? "on" : "");
   if (tr) h += B("mini", "📝", "Note", 'data-m="note"', (etat.mini === "note" ? "on " : "") + (el.note ? "a" : ""));
+  if (P.pro && (f === "mur" || f === "piece")) h += B("mini", "🧱", "Matériau", 'data-m="mat"', (etat.mini === "mat" ? "on " : "") + (el.mat ? "a" : ""));
   h += `<label class="${(el.photos || []).length ? "a" : ""}"><span>📷</span><small>Photo${(el.photos || []).length ? ` (${el.photos.length})` : ""}</small><input type="file" accept="image/*" capture="environment" data-photo-el hidden></label>`;
   h += B("detail", "⋯", "Plus");
   return h;
@@ -709,6 +721,14 @@ function miniCarte(el, k) {
   else if (k === "nom") { t = "Nom de la pièce"; c = `<input id="p-nom" data-champ="nom" class="nom-in" value="${esc(el.nom)}" aria-label="Nom de la pièce"><div class="types-piece">${TYPES_PIECE.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div><p class="mu petit">🌳 <span>Dehors</span></p><div class="types-piece ext">${M.PIECES_EXT.map(n => `<button data-action="nom-piece" data-n="${esc(n)}" class="${el.nom === n ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; }
   else if (k === "marches" && f === "escalier") { t = "Marches et palier"; c = champsMarches(el); }
   else if (k === "remplacer" && f === "ouverture") { t = `Remplacer ${M.nomType(el).toLowerCase()} par…`; c = `<div class="choix-remp">${["porte", "porte_fenetre", "fenetre", "porte_entree", "porte_garage", "baie"].filter(x => x !== el.type).map(x => `<button data-action="remplacer" data-t="${x}"><span>${M.TYPES[x].ico}</span>${esc(M.TYPES[x].nom)}</button>`).join("")}</div>`; }
+  else if (k === "mat" && (f === "mur" || f === "piece")) {
+    const L = f === "mur" ? M.MAT_MURS : M.MAT_SOLS, ms = f === "piece" && M.matSol(el.mat);
+    t = f === "mur" ? "Matériau du mur" : "Sol de la pièce";
+    c = `<div class="mat-choix">${L.map(m => `<button data-action="mat" data-v="${m.id}" class="${el.mat === m.id ? "on" : ""}">${esc(m.nom)}</button>`).join("")}</div>`
+      + (f === "mur" ? `<p class="mu petit">${nb(M.surfaceMaconnerie(P, el))} m² <span>de mur, portes et fenêtres déduites</span></p>` : `<p class="mu petit">${nb(M.surfaceSol(P, el))} m² <span>au sol</span></p>`)
+      + (ms ? `<div class="champs">${champ("Épaisseur", "matEp", +el.matEp > 0 ? el.matEp : ms.ep, "cm")}</div><p class="mu petit"><span>${esc(ms.aide)}</span></p>` : "")
+      + (el.mat ? `<div class="actions"><button data-action="mat" data-v="">✕ <span>Retirer le matériau</span></button></div>` : "");
+  }
   else if (k === "note") { t = "Note pour l'artisan"; c = `<textarea data-champ="note" rows="2" placeholder="Ex. : prise double, à 1,10 m du sol">${esc(el.note)}</textarea>`; }
   else if (k === "mesures") {
     t = "Mesures";
@@ -842,6 +862,24 @@ function feuille(k) {
       ${r.doutes.length ? `<details><summary>Ce que Claude n'a pas pu lire avec certitude (${r.doutes.length})</summary><ul class="doutes">${r.doutes.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}
       <div class="actions"><button class="btn-1" data-action="vue" data-v="3d">Voir en 3D</button><button data-action="echelle">📏 Vérifier l'échelle</button><button data-action="annuler-lecture">↶ Annuler la lecture</button></div>
       <p class="mu petit">Tout reste modifiable : murs, pièces, portes et fenêtres, comme si tu les avais dessinés.</p></div>`;
+  }
+  if (k === "materiaux") {
+    const { lignes } = M.listeMateriaux(P), F = prixFournisseur(), H = M.HYPOTHESES;
+    const tot = lignes.reduce((s, l) => s + (F[l.id] > 0 ? F[l.id] * l.q : 0), 0);
+    const grp = (g, t) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td></tr>`).join("")}</table>` : ""; };
+    return `<div class="pn-t"><b>🧾 Liste des matériaux</b><small class="mu">${esc(P.nom)}</small>${ferme}</div><div class="pn-c">
+      ${lignes.length ? `${grp("murs", "🧱 Murs")}${grp("sols", "🟫 Sols")}
+        <p class="mu petit">📐 <span>Estimation à vérifier</span> : <span>blocs 39 × 19 cm</span> (${nb(H.blocsM2)} <span>par m²</span>, +${Math.round(H.casse * 100)} % <span>de casse</span>), <span>joints de 1 cm</span>, +${Math.round(H.perteMortier * 100)} % <span>de mortier</span>.</p>
+        <div class="actions"><button class="btn-1" data-action="liste-client">📤 <span>Envoyer la liste au client</span></button></div>
+        <p class="mu petit"><span>Le client reçoit les quantités, sans aucun prix.</span></p>
+        <details class="fourn" ${Object.keys(F).length ? "open" : ""}><summary>🔒 <span>Prix de mon fournisseur</span></summary>
+          <p class="mu petit"><span>Visible seulement par toi : jamais montré au client. Tape le prix unitaire hors TVA de ton fournisseur.</span></p>
+          <table class="liste mat-l">${lignes.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${nb(l.q)} ${esc(l.u)}</small></td><td class="r"><label class="fp"><input type="number" min="0" step="any" inputmode="decimal" data-fprix="${esc(l.id)}" value="${F[l.id] ?? ""}" aria-label="Prix unitaire : ${esc(l.nom)}"><i>€/${esc(l.u === "blocs" ? "bloc" : l.u === "litres" ? "litre" : l.u)}</i></label>${F[l.id] > 0 ? `<small>${nb(F[l.id] * l.q)} €</small>` : ""}</td></tr>`).join("")}</table>
+          ${tot > 0 ? `<p class="fp-tot"><span>Total chez mon fournisseur</span> : <b>${nb(tot)} €</b> <small class="mu">HTVA</small></p>` : ""}
+        </details>`
+      : `<p class="mu"><span>Aucun matériau choisi pour l'instant. Touche un mur ou une pièce, puis « 🧱 Matériau ».</span></p>`}
+      <div class="actions"><button class="btn-2" data-action="mat-tout">🪄 <span>Mettre un bloc sur tous les murs (d'après leur épaisseur)</span></button></div>
+    </div>`;
   }
   if (k === "liste") {
     const L = M.listeTravaux(P).filter(l => !etat.filtre || l.metier === etat.filtre);
@@ -1119,6 +1157,18 @@ document.addEventListener("click", e => {
   if (a === "a-lire-x") { const x = etat.aLire.splice(+b.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); rendrePanneau(); return; }
   if (a === "lire-plan") { const L = etat.aLire.map(x => x.f); if (L.length) lireLePlan(L); return; }
   if (a === "mini") { etat.mini = etat.mini === b.dataset.m ? null : b.dataset.m; rendrePanneau(); if (etat.mini) setTimeout(() => { const i = $("#ed-panneau input, #ed-panneau textarea"); if (i && etat.mini !== "mesures") i.focus(); }, 50); return; }
+  if (a === "mat") { app.modifier(() => { if (b.dataset.v) el.mat = b.dataset.v; else { delete el.mat; delete el.matEp; } }); rendrePanneau(); return; }
+  if (a === "mat-tout") {
+    let n = 0;
+    app.modifier(Q => { Q.elements.forEach(w => { if (w.type === "mur" && !w.mat && w.statut !== "a_supprimer") { w.mat = M.matMurDevine(w).id; n++; } }); });
+    rendrePanneau(); info(n ? `${n} mur${n > 1 ? "s" : ""} : bloc choisi d'après l'épaisseur. Touche un mur pour changer.` : "Tous les murs ont déjà un matériau."); return;
+  }
+  if (a === "liste-client") {
+    const L = M.listeMateriaux(etat.P).lignes, t = `Liste des matériaux — ${etat.P.nom}\n` + L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n") + "\n(Estimation du maçon, à vérifier.)";
+    if (navigator.share) navigator.share({ title: "Liste des matériaux", text: t }).catch(() => {});
+    else navigator.clipboard?.writeText(t).then(() => info("Liste copiée : colle-la dans un message au client."), () => info("Copie impossible sur cet appareil."));
+    return;
+  }
   if (a === "remplacer") {
     let nv = null;
     app.modifier(Q => { nv = M.remplacerOuverture(Q, M.parId(Q, el.id), b.dataset.t); });
@@ -1280,6 +1330,7 @@ document.addEventListener("change", async e => {
     app.modifier(() => { el.photos = [...(el.photos || []), ...ids]; });
     return;
   }
+  if (t.dataset.fprix != null) { const v = parseFloat(String(t.value).replace(",", ".")), F = prixFournisseur(); if (v >= 0 && t.value.trim()) F[t.dataset.fprix] = v; else delete F[t.dataset.fprix]; try { localStorage.setItem(CLE_FOURN, JSON.stringify(F)); } catch (e) {} rendrePanneau(); return; }
   const k = t.dataset.champ;
   if (!k) return;
   const num = parseFloat(String(t.value).replace(",", "."));
@@ -1294,6 +1345,7 @@ document.addEventListener("change", async e => {
   if (k === "niv-faite") { app.modifier(Q => { M.niveauDe(Q, etat.niv).faite = t.value; }); return; }
   if (k === "niv-h") { if (!(num >= 1.5 && num < 8)) { info("Hauteur entre 1,50 m et 8 m."); return; } app.modifier(Q => { M.niveauDe(Q, etat.niv).h = num; }); return; }
   if (k === "fond-op") { app.modifier(Q => { Q.fonds[etat.niv].op = +t.value; }); return; }
+  if (k === "matEp" && el) { if (!(num > 0 && num < 100)) { info("Épaisseur entre 1 et 99 cm."); return; } app.modifier(() => { el.matEp = num; }); return; }
   if (!el) return;
   app.modifier(() => {
     const g = el.geo, cm = v => Math.max(0.01, v / 100);

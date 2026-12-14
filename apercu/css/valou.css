@@ -1740,3 +1740,14 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 /* la pastille du nombre de pièces se pose dans le coin de l'onglet : « Les travaux » reste sur une ligne */
 .onglets-m .om-i{position:relative;overflow:visible}
 .onglets-m .om-i small{position:absolute;top:-7px;right:-3px;z-index:1;font-size:10px;padding:0 5px;line-height:1.5}
+
+/* profil artisan : glisser une demande vers « Mes chantiers », icône 3D */
+.demande.glissable { position: relative; touch-action: pan-y; }
+.demande .glisse-fond { display: none; }
+.demande.glisse { z-index: 2; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.demande.glisse-ok { outline: 2px solid var(--vert, #2e9b5a); }
+.demande.glisse-ok .glisse-fond { display: block; position: absolute; top: 8px; right: 12px; font-size: .8rem; font-weight: 700; color: var(--vert, #2e9b5a); }
+.demande .d-3d { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; background: #e8f1ff; color: #1b4fa0; font-weight: 700; font-size: .8rem; text-decoration: none; white-space: nowrap; }
+.demande.en-chantier { border-left: 4px solid var(--orange, #ec8526); }
+.demande.glissable .d-resume { -webkit-user-select: none; user-select: none; }
+@media (max-width: 600px) { .onglets { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; } .onglets .onglet { text-align: center; padding-left: 6px; padding-right: 6px; } }

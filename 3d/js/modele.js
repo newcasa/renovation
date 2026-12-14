@@ -1558,3 +1558,73 @@ export function piecesPourMaison(P) {
   });
   return out;
 }
+
+/* ---------- le maçon : matériaux des murs et des sols, et la liste des quantités ----------
+   Quantités seulement (aucun prix) : ce sont des estimations à vérifier par le maçon.
+   Blocs de béton au format 39 × 19 cm : 12,5 blocs par m² avec les joints de 1 cm. */
+export const MAT_MURS = [
+  { id: "bloc9", nom: "Blocs béton 9 cm", ep: 0.09 },
+  { id: "bloc14", nom: "Blocs béton 14 cm", ep: 0.14 },
+  { id: "bloc19", nom: "Blocs béton 19 cm", ep: 0.19 },
+  { id: "bloc29", nom: "Blocs béton 29 cm (blocs de 30)", ep: 0.29 },
+];
+export const MAT_SOLS = [
+  { id: "hourdis", nom: "Hourdis + dalle de compression", ep: 5, aide: "épaisseur de la dalle de compression" },
+  { id: "dalle", nom: "Dalle béton", ep: 12, aide: "épaisseur de la dalle" },
+  { id: "paillasse", nom: "Paillasse", ep: 8, aide: "épaisseur de la paillasse" },
+  { id: "chape", nom: "Chape", ep: 6, aide: "épaisseur de la chape" },
+];
+export const HYPOTHESES = {
+  blocsM2: 12.5,       // blocs 39 × 19 cm, joints de 1 cm
+  casse: 0.05,         // 5 % de blocs en plus (coupes et casse)
+  jointM: 7.4,         // mètres de joint par m² de mur (5 lits + les joints verticaux)
+  joint: 0.01,         // joint de 1 cm
+  perteMortier: 0.10,  // 10 % de mortier en plus
+};
+export const matMur = id => MAT_MURS.find(m => m.id === id) || null;
+export const matSol = id => MAT_SOLS.find(m => m.id === id) || null;
+/* le matériau proposé d'office pour un mur : le bloc le plus proche de son épaisseur */
+export function matMurDevine(el) {
+  const ep = (el.geo && el.geo.ep) || 0.14;
+  return MAT_MURS.reduce((b, m) => (Math.abs(m.ep - ep) < Math.abs(b.ep - ep) ? m : b), MAT_MURS[0]);
+}
+/* m² de maçonnerie d'un mur : longueur × hauteur, portes et fenêtres déduites */
+export function surfaceMaconnerie(P, mur) {
+  const L = longueur(mur), H = hauteurMur(P, mur);
+  return rectsSansOuvertures(0, L, 0, H, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
+}
+/* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
+export function listeMateriaux(P, H = HYPOTHESES) {
+  const murs = new Map(), sols = new Map(), detail = [];
+  const nomNiv = id => niveauDe(P, id).nom;
+  P.elements.forEach(el => {
+    if (el.type === "mur" && el.mat && matMur(el.mat)) {
+      const m = matMur(el.mat), s = surfaceMaconnerie(P, el);
+      const g = murs.get(m.id) || { mat: m, m2: 0, n: 0 };
+      g.m2 += s; g.n++; murs.set(m.id, g);
+      detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: "Mur", mat: m.nom, m2: r2(s) });
+    }
+    if (el.type === "piece" && el.mat && matSol(el.mat)) {
+      const m = matSol(el.mat), s = surfaceSol(P, el), ep = +el.matEp > 0 ? +el.matEp : m.ep;
+      const cle = `${m.id}|${ep}`, g = sols.get(cle) || { mat: m, ep, m2: 0, n: 0 };
+      g.m2 += s; g.n++; sols.set(cle, g);
+      detail.push({ id: el.id, niveau: nomNiv(el.niveau), quoi: el.nom || "Pièce", mat: `${m.nom} (${ep} cm)`, m2: r2(s) });
+    }
+  });
+  const lignes = [];
+  let mortier = 0;
+  murs.forEach(g => {
+    const blocs = Math.ceil(g.m2 * H.blocsM2 * (1 + H.casse));
+    const L = g.m2 * H.jointM * H.joint * g.mat.ep * (1 + H.perteMortier) * 1000; // litres
+    mortier += L;
+    lignes.push({ id: g.mat.id, groupe: "murs", nom: g.mat.nom, q: blocs, u: "blocs", sous: `${nb1(g.m2)} m² de mur · ${g.n} mur${g.n > 1 ? "s" : ""}` });
+  });
+  if (mortier > 0) lignes.push({ id: "mortier", groupe: "murs", nom: "Mortier de maçonnerie", q: Math.ceil(mortier), u: "litres", sous: `${nb1(mortier / 1000)} m³` });
+  sols.forEach(g => {
+    if (g.mat.id === "hourdis") lignes.push({ id: "hourdis", groupe: "sols", nom: "Hourdis", q: r2(g.m2), u: "m²", sous: `${g.n} pièce${g.n > 1 ? "s" : ""}` });
+    const v = g.m2 * g.ep / 100;
+    lignes.push({ id: `${g.mat.id}-${g.ep}`, groupe: "sols", nom: g.mat.id === "hourdis" ? `Béton de compression (${g.ep} cm)` : `${g.mat.nom} (${g.ep} cm)`, q: r2(v), u: "m³", sous: `${nb1(g.m2)} m² · ${g.n} pièce${g.n > 1 ? "s" : ""}` });
+  });
+  return { lignes, detail };
+}
+const nb1 = v => (Math.round(v * 10) / 10).toLocaleString("fr-BE");
