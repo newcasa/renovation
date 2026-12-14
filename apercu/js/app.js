@@ -1,15 +1,15 @@
 /* Valou — prototype de démonstration. Écrans : accueil, ajouter une maison, le vrai coût d'une maison, comparer, dossier pour la banque. */
-import { chargerReferences, configServeur } from "./donnees.js?v=202612141000";
-import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612141000";
-import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612141000";
-import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612141000";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612141000";
-import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612141000";
-import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612141000";
-import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612141000";
-import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612141000";
-import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612141000";
-import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612141000";
+import { chargerReferences, configServeur } from "./donnees.js?v=202612141100";
+import { VERSION, DEMO_DIR, cle, img } from "./chemins.js?v=202612141100";
+import { mursEspace, preparerEspaces, EXTERIEURS, extDe, calculerBudget, coutTotal, mensualite, HYPOTHESES, FIABILITE, unitePoste, mursPiece, RATIO_MURS, travauxChauffage, CHAUFFAGE_ACTUEL, CHAUFFAGE_SOUHAITE, EMETTEURS, TYPES_PIECE, SOLS, MURS, PLAFONDS, WC, POSTES_PIECES, MARCHES_PAR_ESCALIER, CHASSIS, CHASSIS_TYPES, chassisNombre, LABELS_PEB, COULEURS_PEB, OBLIGATION_PEB, concerneParObligation, travauxEnergie } from "./moteur.js?v=202612141100";
+import { lireMaisons, ecrireMaisons, nouvelId } from "./stockage.js?v=202612141100";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612141100";
+import { ecranPro, ecranMoteur, ecranFeuille, ecranDemoPro, METIERS, ficheNegociant, ARTISANS_EXEMPLE, ARTISANS, RAYONS_NEG, cleLigne, CHANTIERS_TYPES, prixChantierType } from "./vitrine.js?v=202612141100";
+import { ecranQuestionnaire, PIECES_QUESTIONNAIRE, maisonDepuisQuestionnaire, RAPPELS_VISITE, GROS_TRAVAUX } from "./questionnaire.js?v=202612141100";
+import { ajouterPhoto, listerPhotos, renommerPhoto, supprimerPhoto, supprimerPhotosMaison, memeNom, pieceDePhoto } from "./photos.js?v=202612141100";
+import { modeleMaison, vue3D, boiteNiveau, quartDeTour, transformerNiveau, coteRuePhoto } from "./maison3d.js?v=202612141100";
+import { AGENCES, ANNONCES_PHOTOS as ANNONCES, ETATS, DESC, PEBC, house } from "./annonces.js?v=202612141100";
+import { TYPES_DOCS, ajouterDoc, listerDocs, supprimerDoc, supprimerDocsMaison } from "./documents.js?v=202612141100";
 
 let R = null;
 let maisons = lireMaisons();
@@ -1523,7 +1523,7 @@ function corrigerEchelle(m, cleMesure, vrai) {
   return { k, E };
 }
 /* ---------- la maison en 3D : le module Plan & travaux (apercu/chantier/) ---------- */
-const VERSION_CHANTIER = "202612141000";
+const VERSION_CHANTIER = "202612141100";
 function lienPlan3D(id) { return `chantier/?v=${VERSION_CHANTIER}#/maison/${id}`; }
 /* les plans du module (même appareil) : chaque maison a le sien (maisonId) */
 const CLE_PLANS = cle("valou_chantier_projets");
@@ -1998,8 +1998,11 @@ if (negFiche.fictif) negFiche = JSON.parse(JSON.stringify(FICHE_EXEMPLE)); // fi
 /* la fiche n'apparaît sur les projets que si le négociant a précisé ses types de matériaux */
 /* profil artisan : ma fiche, et les demandes passées dans « Mes chantiers » (clé maison:métier) */
 let artFiche = lire("valou_demo_artfiche", {});
-const chantiersPro = new Set(lire("valou_demo_chantiers", []));
-const VERSION_3D = "202612141000";
+/* { "maison:métier": { date: "AAAA-MM-JJ" } } ; l'ancienne forme (liste) est reprise */
+const chantiersPro = (v => (Array.isArray(v) ? Object.fromEntries(v.map(k => [k, {}])) : v))(lire("valou_demo_chantiers", {}));
+const sauverChantiers = () => ecrire("valou_demo_chantiers", chantiersPro);
+let tdbSel = null; // demande ouverte au milieu du tableau de bord
+const VERSION_3D = "202612141100";
 const lien3DPro = m => (lirePlans3D().some(P => P.maisonId === m.id) || /Vignes/i.test(m.nom || "")) ? `../3d/?v=${VERSION_3D}#/pro/${encodeURIComponent(m.id)}/${encodeURIComponent(m.nom || "")}` : "";
 const negVisible = () => negFiche && negFiche.nom && (negFiche.rayons || []).length;
 const metiersDe = b => METIERS.filter(x => x.id !== "general" && b.postes.some(p => x.f(p.k) && p.QL > 0)).map(x => x.id).concat("general");
@@ -3252,7 +3255,7 @@ function afficher() {
   else if (h === "/comparer") html = ecranComparer();
   else if (h === "/contacts" || h.startsWith("/contacts/")) html = ecranContacts((h.split("/")[2] || "").split("#")[0]);
   else if (h === "/questionnaire") html = ecranQuestionnaire({ R, entete });
-  else if (h.startsWith("/pro")) html = ecranPro({ R, maisons, entete, tarifs, prixNeg, negFiche, annonce, artFiche, chantiers: chantiersPro, lien3D: lien3DPro, photos: m => photosDe(m), retours: retoursAgence }, h.split("/")[2] || "", h.includes("/tarifs") && metier === "general" ? "carreleur" : metier);
+  else if (h.startsWith("/pro")) html = ecranPro({ R, maisons, entete, tarifs, prixNeg, negFiche, annonce, artFiche, chantiers: chantiersPro, tdbSel, lien3D: lien3DPro, photos: m => photosDe(m), retours: retoursAgence }, h.split("/")[2] || "", h.includes("/tarifs") && metier === "general" ? "carreleur" : metier);
   else if (h === "/demo-artisan" || h === "/demo-negociant") html = ecranDemoPro({ entete, maisonDemo: maisons.find(m => m.demo) }, h === "/demo-negociant" ? "negociant" : "artisan");
   else if (h === "/moteur") html = ecranMoteur({ R, entete, sim, tarifs });
   else if (h === "/feuille-de-route") html = ecranFeuille({ entete });
@@ -3327,9 +3330,15 @@ document.addEventListener("click", e => {
   if (el.dataset.simN != null) { sim.n = +el.dataset.simN; afficher(); }
   if (a === "chantier-ajouter" || a === "chantier-retirer") {
     const c = el.closest(".demande").dataset.cle;
-    a === "chantier-ajouter" ? chantiersPro.add(c) : chantiersPro.delete(c);
-    ecrire("valou_demo_chantiers", [...chantiersPro]);
+    if (a === "chantier-ajouter") chantiersPro[c] = chantiersPro[c] || {}; else delete chantiersPro[c];
+    tdbSel = c; sauverChantiers();
     afficher(); return;
+  }
+  if (a === "tdb-voir") {
+    tdbSel = el.dataset.cle; afficher();
+    const d = document.getElementById("tdb-detail");
+    if (d && innerWidth < 900) d.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
   }
   if (a === "pro-ok") {
     el.closest(".d-act").outerHTML = `<span class="d-act d-devis"><label>Montant de votre devis, TVA comprise<span class="saisie"><input type="number" min="0" step="any" inputmode="decimal" class="d-devis-m" placeholder="ex. 4800"><i>€</i></span></label>
@@ -3688,6 +3697,7 @@ document.addEventListener("change", e => {
   if (t.dataset.negfiche || t.dataset.negrayon || t.dataset.neghor || t.dataset.annonce || t.dataset.artfiche) { majProFormulaire(t); afficher(); return; }
   if (t.dataset.negprix) { const v = t.value === "" ? null : +t.value; if (v > 0) prixNeg[t.dataset.negprix] = v; else delete prixNeg[t.dataset.negprix]; appliquerPrixNeg(); afficher(); return; }
   if (t.dataset.metier != null) { metier = t.value; afficher(); return; }
+  if (t.dataset.chdate && chantiersPro[t.dataset.chdate]) { chantiersPro[t.dataset.chdate].date = t.value; sauverChantiers(); afficher(); return; }
   if (t.dataset.simK != null) { sim.k = t.value; afficher(); return; }
   if (t.dataset.tarif) { tarifs.p[t.dataset.tarif] = t.value === "" ? null : +t.value; sauverTarifs(); afficher(); return; }
   if (t.dataset.tarifOk != null) { tarifs.ok = t.checked; sauverTarifs(); afficher(); return; }
@@ -3942,7 +3952,7 @@ document.addEventListener("change", e => {
     c.classList.remove("glisse", "glisse-ok");
     if (dx > 110) {
       c.style.transition = "transform .2s, opacity .2s"; c.style.transform = "translateX(110%)"; c.style.opacity = "0";
-      chantiersPro.add(c.dataset.cle); ecrire("valou_demo_chantiers", [...chantiersPro]);
+      chantiersPro[c.dataset.cle] = chantiersPro[c.dataset.cle] || {}; tdbSel = c.dataset.cle; sauverChantiers();
       setTimeout(afficher, 220);
     } else { c.style.transition = "transform .2s"; c.style.transform = ""; setTimeout(() => { c.style.transition = ""; }, 220); }
     /* le glissement ne doit pas ouvrir ni fermer la demande */

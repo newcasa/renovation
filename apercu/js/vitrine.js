@@ -1,9 +1,9 @@
 /* Valou — écrans de présentation : Professionnels, Notre moteur, Feuille de route.
    Les écrans « Professionnels » sont des simulations : ils montrent ce que reçoit chaque professionnel,
    à partir des maisons encodées dans le prototype. */
-import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141000";
-import { RACINE, img } from "./chemins.js?v=202612141000";
-import { euros, euros2, nombre, esc } from "./format.js?v=202612141000";
+import { calculerBudget, coutTotal, mensualite, FIABILITE, prixLocaux, RAYONS, MIN_ARTISANS, unitePoste } from "./moteur.js?v=202612141100";
+import { RACINE, img } from "./chemins.js?v=202612141100";
+import { euros, euros2, nombre, esc } from "./format.js?v=202612141100";
 
 /* ---------- métiers : quels postes reçoit chaque artisan ---------- */
 /* une partie du projet : un poste dans une pièce (ou pour toute la maison) */
@@ -184,7 +184,7 @@ export function ecranPro(ctx, onglet, metier) {
   const { R, maisons, entete } = ctx;
   /* 4 profils, chacun avec ses propres onglets */
   const PROFILS = [
-    { id: "artisan", t: "Je suis artisan", ico: "🔨", d: "Recevoir des projets déjà chiffrés, avec les photos des pièces.", tabs: [["artisan", "Demandes reçues"], ["chantiers", "Mes chantiers"], ["tarifs", "Mes tarifs"], ["artfiche", "Ma fiche"]], demo: "#/demo-artisan",
+    { id: "artisan", t: "Je suis artisan", ico: "🔨", d: "Recevoir des projets déjà chiffrés, avec les photos des pièces.", tabs: [["artfiche", "Ma fiche"], ["artisan", "Tableau de bord"], ["tarifs", "Mes tarifs de réf."]], entree: "artisan", demo: "#/demo-artisan",
       av: ["Des projets déjà chiffrés, avec les photos des pièces", "Un client qui connaît son budget : moins de devis refusés", "Vous choisissez : visite, devis ou pas disponible", "Vos tarifs restent confidentiels"] },
     { id: "negociant", t: "Je suis négociant", ico: "🧱", d: "Être vu des particuliers et des artisans de votre zone : vos matériaux, services, coordonnées et horaires.", tabs: [["negociant", "Ma fiche"], ["negprix", "Mes prix"]], demo: "#/demo-negociant",
       av: ["Visible sur les projets des maisons de votre zone", "Vos types de matériaux, services, coordonnées et horaires mis en avant", "Des clients avec un chantier déjà chiffré", "Aucune offre à envoyer : les clients viennent à vous"] },
@@ -196,7 +196,7 @@ export function ecranPro(ctx, onglet, metier) {
   if (!onglet) {
     return `${entete("pro")}<main><h1>Côté professionnels</h1>${simule}
       <p class="intro">Choisissez votre métier pour voir ce que Valou vous apporte.</p>
-      <div class="profils">${PROFILS.map(P => `<a class="carte profil" href="#/pro/${P.tabs[0][0]}"><span class="pf-ico">${P.ico}</span><b>${esc(P.t)}</b><p class="mu">${esc(P.d)}</p><ul class="av-liste">${P.av.map(a => `<li>${esc(a)}</li>`).join("")}</ul><span class="go">Entrer →</span></a>`).join("")}</div>
+      <div class="profils">${PROFILS.map(P => `<a class="carte profil" href="#/pro/${P.entree || P.tabs[0][0]}"><span class="pf-ico">${P.ico}</span><b>${esc(P.t)}</b><p class="mu">${esc(P.d)}</p><ul class="av-liste">${P.av.map(a => `<li>${esc(a)}</li>`).join("")}</ul><span class="go">Entrer →</span></a>`).join("")}</div>
     </main>`;
   }
   const profil = PROFILS.find(P => P.tabs.some(([id]) => id === onglet)) || PROFILS[0];
@@ -209,8 +209,9 @@ export function ecranPro(ctx, onglet, metier) {
   let corps = "";
 
   if (onglet === "retours") corps = ctx.retours ? ctx.retours() : "";
-  else if (onglet === "artisan" || onglet === "chantiers") {
-    const enCours = ctx.chantiers || new Set(), ici = onglet === "chantiers";
+  else if (onglet === "artisan") {
+    /* tableau de bord : nouvelles demandes | détail de la demande touchée | mes chantiers (avec la date) */
+    const CH = ctx.chantiers || {};
     const M = METIERS.find(x => x.id === metier) || METIERS[0];
     /* si le client n'a envoyé qu'une partie (ex. le séjour mais pas la salle de bain), l'artisan ne reçoit que cette partie */
     const partiesEnvoyees = (x, p) => {
@@ -220,31 +221,28 @@ export function ecranPro(ctx, onglet, metier) {
       const r = p.QL ? q / p.QL : 0;
       return { ...p, QL: q, total: p.total.map(v => v * r) };
     };
-    const demandes = L.map(x => ({ ...x, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length && enCours.has(`${x.m.id}:${M.id}`) === ici)
+    const toutes = L.map(x => ({ ...x, cle: `${x.m.id}:${M.id}`, lots: x.b.postes.filter(p => M.f(p.k) && p.QL > 0).map(p => partiesEnvoyees(x, p)).filter(p => p.QL > 0) })).filter(x => x.lots.length)
       .sort((a, b) => (b.m.envoi ? 1 : 0) - (a.m.envoi ? 1 : 0));
+    const nouvelles = toutes.filter(x => !CH[x.cle]), chantiers = toutes.filter(x => CH[x.cle]);
+    const sel = toutes.find(x => x.cle === ctx.tdbSel) || nouvelles[0] || chantiers[0];
     /* photos des pièces concernées par ce métier (toutes si « entreprise générale ») */
     const photosDemande = x => {
       const P = (ctx.photos ? ctx.photos(x.m) : []);
       const pieces = new Set(x.b.lignes.filter(l => l.pieceId && M.f(l.k)).map(l => l.piece.toLowerCase().trim()));
       return M.id === "general" ? P : P.filter(p => pieces.has(String(p.nomPiece).toLowerCase().trim()));
     };
-    corps = `${ici ? `<div class="pro-intro"><h2>Mes chantiers</h2>
-      <p class="mu">Les demandes que vous avez acceptées. Touchez 🧊 3D pour travailler le projet sur le plan : matériaux des murs et des sols, liste des quantités.</p></div>` : `<div class="pro-intro"><h2>Des clients qui savent déjà ce que coûtent leurs travaux</h2>
-      <p class="mu">L'artisan reçoit des projets déjà chiffrés et décrits poste par poste, avec le budget du client. Moins de visites pour rien, des devis plus rapides.</p>
-      <p class="mu petit-t">👉 Faites glisser une demande vers la droite pour la passer dans « Mes chantiers ».</p></div>`}
-      <label class="metier">Votre métier<select data-metier>${METIERS.map(x => `<option value="${x.id}" ${x.id === M.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
-      ${demandes.length ? demandes.map(x => {
-        const t = x.lots.reduce((s, p) => [s[0] + p.total[0], s[1] + p.total[1], s[2] + p.total[2]], [0, 0, 0]);
-        const deja = (x.m.reponses || []).find(r => r.metier === M.id);
-        const cle = `${x.m.id}:${M.id}`;
-        const lien3D = ctx.lien3D ? ctx.lien3D(x.m) : "";
-        return `<article class="carte demande ${ici ? "en-chantier" : "glissable"} ${demandesOuvertes.has(cle) ? "ouverte" : ""}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${cle}">
+    const adresse = m => esc([m.nom, m.commune].filter(Boolean).join(" · "));
+    const reponse = x => (x.m.reponses || []).find(r => r.metier === M.id);
+    const lien3D = x => (ctx.lien3D ? ctx.lien3D(x.m) : "");
+    const ico3D = (x, grand) => (lien3D(x) ? `<a class="d-3d ${grand ? "grand" : ""}" href="${lien3D(x)}" title="Travaux avec plan 3D : ouvrir le projet">🧊 3D</a>` : "");
+    const dateFr = d => (d ? new Date(d + "T12:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(/^./, c => c.toUpperCase()) : "");
+    const detail = x => {
+      const t = x.lots.reduce((s, p) => [s[0] + p.total[0], s[1] + p.total[1], s[2] + p.total[2]], [0, 0, 0]);
+      const deja = reponse(x), ici = !!CH[x.cle];
+      return `<article class="carte demande tdb-detail ${ici ? "en-chantier" : "glissable"}" data-maison="${x.m.id}" data-metier="${M.id}" data-cle="${x.cle}">
           ${ici ? "" : `<span class="glisse-fond" aria-hidden="true">➜ Mes chantiers</span>`}
-          <details data-demande="${cle}" ${demandesOuvertes.has(cle) ? "open" : ""}><summary class="d-resume">
-            <span class="badge ${deja ? "b-estimation" : "b-reference"}">${deja ? "Répondu" : "Nouvelle demande"}</span>
-            <b class="d-adresse">📍 ${esc([x.m.nom, x.m.commune].filter(Boolean).join(" · "))}</b>
-            ${lien3D ? `<a class="d-3d" href="${lien3D}" title="Travaux avec plan 3D : ouvrir le projet">🧊 3D</a>` : ""}
-            <span class="d-voir">Voir le détail <span>▾</span></span></summary>
+          <div class="d-resume"><span class="badge ${ici || deja ? "b-estimation" : "b-reference"}">${ici ? "Mon chantier" : deja ? "Répondu" : "Nouvelle demande"}</span>
+            <b class="d-adresse">📍 ${adresse(x.m)}</b></div>
           <div class="d-tete"><div><b>La maison</b>
             <small class="mu">${esc([x.m.annee && `Maison de ${x.m.annee}`, x.m.surface && `${nombre(x.m.surface)} m²`].filter(Boolean).join(" · "))}</small></div>
             <div class="d-budget"><small>Budget estimé du client pour ces travaux</small><b>${euros(t[0], 100)} – ${euros(t[2], 100)}</b><small class="mu">TVA ${x.b.rate} % comprise</small></div></div>
@@ -255,13 +253,28 @@ export function ecranPro(ctx, onglet, metier) {
               .map(([c, v]) => { const [k, pid] = c.split("|"), pc = (x.m.pieces || []).find(y => y.id === pid); return [`${pc ? pc.nom : "Toute la maison"} – ${(x.lots.find(p => p.k === k) || {}).n || k}`, v]; }),
             (x.m.notesMetier || {})[M.id])}
           ${(P => (P.length ? `<div class="d-photos"><small class="mu">📷 ${P.length} photo${P.length > 1 ? "s" : ""} de la visite</small><div class="galerie mini">${P.slice(0, 8).map(p => `<figure class="vignette"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="${esc(p.nomPiece)}"></a><figcaption><small>${esc(p.nomPiece)}</small></figcaption></figure>`).join("")}</div></div>` : `<p class="mu petit-t">Pas encore de photos pour ces pièces.</p>`))(photosDemande(x))}
-          <div class="d-pied"><small class="mu">${x.m.fin && x.m.fin.apport ? "✓ Dossier de financement préparé" : "Financement en préparation"} · Coordonnées du client transmises quand vous acceptez</small>
-            ${deja ? `<span class="d-act ok">✓ Vous avez répondu : ${deja.type === "visite" ? "visite proposée" : deja.type === "devis" ? `devis de ${euros(deja.montant || 0)} envoyé` : "pas disponible"}.</span>`
-              : `<span class="d-act"><button class="btn sec" data-action="pro-visite">Proposer une visite</button><button class="btn" data-action="pro-ok">Envoyer un devis</button><button class="btn lien" data-action="pro-non">Pas disponible</button></span>`}
-            <span class="d-act">${ici ? `<button class="btn lien" data-action="chantier-retirer">↩ Remettre dans les demandes</button>` : `<button class="btn sec" data-action="chantier-ajouter">➜ Mes chantiers</button>`}</span></div>
-          </details>
+          <div class="d-pied tdb-pied">
+            <div class="tdb-boutons">${ico3D(x, true)}${deja ? `<span class="d-act ok">✓ Vous avez répondu : ${deja.type === "visite" ? "visite proposée" : deja.type === "devis" ? `devis de ${euros(deja.montant || 0)} envoyé` : "pas disponible"}.</span>`
+              : `<span class="d-act"><button class="btn sec" data-action="pro-visite">Proposer une visite</button><button class="btn" data-action="pro-ok">Envoyer un devis</button><button class="btn lien" data-action="pro-non">Pas disponible</button></span>`}</div>
+            <div class="tdb-ch">${ici ? `<button class="btn lien" data-action="chantier-retirer">↩ Remettre dans les demandes</button>` : `<button class="btn sec" data-action="chantier-ajouter">➜ Mes chantiers</button><small class="mu">ou faites glisser cette demande vers la droite</small>`}</div>
+            <small class="mu">${x.m.fin && x.m.fin.apport ? "✓ Dossier de financement préparé" : "Financement en préparation"} · Coordonnées du client transmises quand vous acceptez</small></div>
         </article>`;
-      }).join("") : `<div class="carte vide"><p>${ici ? "Aucun chantier pour ce métier pour l'instant. Faites glisser une demande vers la droite pour l'ajouter ici." : "Aucune demande pour ce métier dans votre zone pour l'instant."}</p></div>`}`;
+    };
+    const carteNouv = x => `<button class="tdb-carte ${sel && sel.cle === x.cle ? "on" : ""}" data-action="tdb-voir" data-cle="${x.cle}">
+        <b>📍 ${adresse(x.m)}</b><span class="tdb-l">${reponse(x) ? `<span class="badge b-estimation">Répondu</span>` : `<span class="badge b-reference">Nouveau</span>`}${lien3D(x) ? `<span class="d-3d">🧊 3D</span>` : ""}</span></button>`;
+    const carteCh = x => `<div class="tdb-carte ch ${sel && sel.cle === x.cle ? "on" : ""}">
+        <button class="tdb-ouvrir" data-action="tdb-voir" data-cle="${x.cle}"><b>📍 ${adresse(x.m)}</b></button>
+        <span class="tdb-l">${ico3D(x)}<label class="tdb-date"><small>Date du chantier</small><input type="date" data-chdate="${x.cle}" value="${esc(CH[x.cle].date || "")}"></label></span>
+        ${CH[x.cle].date ? `<small class="tdb-quand">📅 ${esc(dateFr(CH[x.cle].date))}</small>` : ""}</div>`;
+    chantiers.sort((a, b) => String(CH[a.cle].date || "9").localeCompare(String(CH[b.cle].date || "9")));
+    corps = `<label class="metier">Votre métier<select data-metier>${METIERS.map(x => `<option value="${x.id}" ${x.id === M.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
+      <div class="tdb">
+        <section class="tdb-col tdb-nouv"><h3>Nouvelles demandes <small>${nouvelles.length}</small></h3>
+          ${nouvelles.length ? nouvelles.map(carteNouv).join("") : `<p class="mu petit-t">Aucune nouvelle demande pour ce métier pour l'instant.</p>`}</section>
+        <section class="tdb-col tdb-mil" id="tdb-detail">${sel ? detail(sel) : `<div class="carte vide"><p class="mu">Aucune demande pour ce métier dans votre zone pour l'instant.</p></div>`}</section>
+        <section class="tdb-col tdb-chs"><h3>Mes chantiers <small>${chantiers.length}</small></h3>
+          ${chantiers.length ? chantiers.map(carteCh).join("") : `<p class="mu petit-t">Aucun chantier pour l'instant. Faites glisser une demande vers la droite pour l'ajouter ici.</p>`}</section>
+      </div>`;
   }
 
   if (onglet === "artfiche") {

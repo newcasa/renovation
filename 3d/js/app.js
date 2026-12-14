@@ -1,16 +1,16 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612141000";
-import { plan2D } from "./plan2d.js?v=202612141000";
-import { vue3D } from "./vue3d.js?v=202612141000";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141000";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141000";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141000";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141000";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141000";
+import * as M from "./modele.js?v=202612141100";
+import { plan2D } from "./plan2d.js?v=202612141100";
+import { vue3D } from "./vue3d.js?v=202612141100";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612141100";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612141100";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612141100";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612141100";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612141100";
 
-const V = "202612141000";
+const V = "202612141100";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);

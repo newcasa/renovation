@@ -1747,7 +1747,32 @@ html.rf-ouvert,html.rf-ouvert body{overflow:hidden}
 .demande.glisse { z-index: 2; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 .demande.glisse-ok { outline: 2px solid var(--vert, #2e9b5a); }
 .demande.glisse-ok .glisse-fond { display: block; position: absolute; top: 8px; right: 12px; font-size: .8rem; font-weight: 700; color: var(--vert, #2e9b5a); }
-.demande .d-3d { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; background: #e8f1ff; color: #1b4fa0; font-weight: 700; font-size: .8rem; text-decoration: none; white-space: nowrap; }
+.d-3d { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; background: #e8f1ff; color: #1b4fa0; font-weight: 700; font-size: .8rem; text-decoration: none; white-space: nowrap; }
 .demande.en-chantier { border-left: 4px solid var(--orange, #ec8526); }
 .demande.glissable .d-resume { -webkit-user-select: none; user-select: none; }
-@media (max-width: 600px) { .onglets { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; } .onglets .onglet { text-align: center; padding-left: 6px; padding-right: 6px; } }
+@media (max-width: 600px) { .onglets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0 4px; } .onglets .onglet { text-align: center; padding-left: 6px; padding-right: 6px; } }
+
+/* tableau de bord de l'artisan : nouvelles demandes | détail | mes chantiers */
+.tdb { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 900px) { .tdb { grid-template-columns: 250px minmax(0, 1fr) 250px; } }
+.tdb-col h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 800 17px Outfit, Manrope, sans-serif; color: var(--bordeaux); }
+.tdb-col h3 small { min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--bord); color: var(--mu); font-size: 13px; text-align: center; }
+.tdb-carte { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-bottom: 8px; padding: 12px 14px; border: 1.5px solid var(--bord); border-radius: 14px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tdb-carte.on { border-color: var(--orange, #ec8526); box-shadow: 0 0 0 3px rgba(236, 133, 38, .18); }
+.tdb-carte b { font: 800 15px Outfit, Manrope, sans-serif; color: var(--bordeaux); }
+.tdb-carte.ch { cursor: default; border-left: 4px solid var(--orange, #ec8526); }
+.tdb-ouvrir { all: unset; cursor: pointer; }
+.tdb-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tdb-date { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--mu); }
+.tdb-date input { padding: 4px 6px; border: 1px solid var(--bord); border-radius: 8px; font: inherit; font-size: 14px; }
+.tdb-quand { color: var(--bordeaux); font-weight: 700; }
+.tdb-detail { margin: 0; padding: 16px 18px; }
+.tdb-detail .d-resume { padding: 0 0 12px; }
+.tdb-detail .d-tete, .tdb-detail .d-pied { padding-left: 0; padding-right: 0; }
+@media (max-width: 899px) { .tdb-nouv { order: 1; } .tdb-chs { order: 2; } .tdb-mil { order: 3; scroll-margin-top: 80px; } }
+.tdb-detail .d-resume { cursor: grab; }
+.tdb-pied { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.tdb-boutons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tdb-boutons .d-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.d-3d.grand { padding: 10px 16px; font-size: 1rem; border: 2px solid #1b4fa0; }
+.tdb-ch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
