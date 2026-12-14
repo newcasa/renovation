@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612151200";
-import { plan2D } from "./plan2d.js?v=202612151200";
-import { vue3D } from "./vue3d.js?v=202612151200";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151200";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151200";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151200";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151200";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151200";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151200";
+import * as M from "./modele.js?v=202612151300";
+import { plan2D } from "./plan2d.js?v=202612151300";
+import { vue3D } from "./vue3d.js?v=202612151300";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612151300";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612151300";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612151300";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612151300";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612151300";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612151300";
 
-const V = "202612151200";
+const V = "202612151300";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -827,7 +827,19 @@ function champsMarches(el) {
   return c;
 }
 /* l'élément choisi : une barre d'icônes fine sur le côté ; les réglages s'ouvrent dans une petite carte, et « ⋯ » ouvre tout */
+/* garder la position de défilement quand le panneau se redessine (ex. après ✕ dans la liste) */
+let clePanneau = null;
 function rendrePanneau() {
+  const h = $("#ed-panneau");
+  const cle = `${etat.feuille || ""}|${etat.sel || ""}|${etat.detail ? 1 : 0}|${etat.mini || ""}`, garde = h && cle === clePanneau;
+  const pos = garde ? [h.scrollTop, ...[...h.querySelectorAll(".pn-c")].map(x => x.scrollTop)] : null;
+  const ouverts = garde ? [...h.querySelectorAll("details")].map(d => d.open) : null;
+  rendrePanneau0();
+  clePanneau = cle;
+  if (ouverts) h.querySelectorAll("details").forEach((d, i) => { if (ouverts[i] != null) d.open = ouverts[i]; });
+  if (pos && h) { h.scrollTop = pos[0]; h.querySelectorAll(".pn-c").forEach((x, i) => { if (pos[i + 1] != null) x.scrollTop = pos[i + 1]; }); }
+}
+function rendrePanneau0() {
   const h = $("#ed-panneau"), cote = $("#ed-cote"), ti = $("#ed-titre");
   if (!h) return;
   const P = etat.P, el = etat.sel && M.parId(P, etat.sel);
