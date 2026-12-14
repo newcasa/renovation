@@ -410,3 +410,15 @@ label.ch-carte { cursor: pointer; }
 .bx-ep b { font-size: 12px; margin-right: 2px; }
 .bx-ep button { padding: 4px 7px; border: 1.5px solid #E7D3BF; border-radius: 8px; background: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; color: #022250; cursor: pointer; }
 .bx-ep button.on { border-color: #EC8224; background: #EC8224; color: #fff; }
+/* groupes d'objets du maçon */
+.grp-nom { display: flex; gap: 6px; margin: 0 0 8px; }
+.grp-nom input { flex: 1; min-width: 0; padding: 9px 10px; border: 2px solid #EC8224; border-radius: 10px; font: inherit; font-size: 14px; }
+.grp { margin: 10px 0 14px; padding: 10px 12px; border: 1.5px solid #D9E1EC; border-radius: 14px; background: #FBFCFE; }
+.grp-t { display: flex; align-items: center; gap: 6px; }
+.grp-t b { flex: 1; font-size: 15px; }
+.grp-t button { border: 1px solid #D9E1EC; background: #fff; border-radius: 8px; padding: 4px 7px; cursor: pointer; }
+.grp-obj { margin: 4px 0 2px; }
+.grp h3 { margin: 10px 0 4px; font-size: 13px; }
+.grp-env { flex-wrap: wrap; }
+.grp-tout { margin: 8px 0; }
+.grp-tout summary { font-weight: 800; cursor: pointer; padding: 6px 0; }

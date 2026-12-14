@@ -1,17 +1,17 @@
 /* Valou — Chantier : l'écran (accueil des plans, éditeur : plan / 3D / visite, panneau de l'élément choisi,
    bibliothèque par métier, liste des travaux). Les données restent sur l'appareil : projets dans localStorage,
    photos (plan et éléments) dans IndexedDB. Aucun prix, aucun mot de passe. */
-import * as M from "./modele.js?v=202612150100";
-import { plan2D } from "./plan2d.js?v=202612150100";
-import { vue3D } from "./vue3d.js?v=202612150100";
-import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612150100";
-import { cle, DEMO_DIR } from "../lib/commun.js?v=202612150100";
-import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612150100";
-import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612150100";
-import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612150100";
-import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612150100";
+import * as M from "./modele.js?v=202612150300";
+import { plan2D } from "./plan2d.js?v=202612150300";
+import { vue3D } from "./vue3d.js?v=202612150300";
+import { vignetteBloc, vignetteSol, vignetteAutre } from "./textures.js?v=202612150300";
+import { cle, DEMO_DIR } from "../lib/commun.js?v=202612150300";
+import { lireMaisons, ecrireMaisons } from "../lib/commun.js?v=202612150300";
+import { pagesDe, lireTout, tournerImage, enJpeg, estPdf } from "./analyse.js?v=202612150300";
+import { activerLangue, boutonLangue, changerLangue } from "./langue.js?v=202612150300";
+import { nouveauCode, lireServeur, ecrireServeur } from "./synchro.js?v=202612150300";
 
-const V = "202612150100";
+const V = "202612150300";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nb = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-BE", { maximumFractionDigits: d });
 const $ = s => document.querySelector(s);
@@ -672,6 +672,20 @@ function appliquerSelection(id) {
   info(retirer ? [A.nom, ":", "retiré"] : [A.nom, ":", `posé sur ${n} ${quoi} ✓`]);
   rendreBoite(); rendrePanneau();
 }
+/* les groupes d'objets du maçon (ex. « Dalle du rez ») : P.groupes = [{ id, nom, ids }] */
+const groupesVivants = P => (P.groupes || []).map(g => ({ ...g, ids: g.ids.filter(id => M.parId(P, id)) })).filter(g => g.ids.length);
+function nomObjet(el) {
+  if (!el) return "";
+  if (el.type === "piece") return `${el.nom || "Pièce"} (${nb(M.surfaceSolMat(etat.P, el))} m²)`;
+  if (el.type === "mur") return `Mur ${nb(M.longueur(el))} m`;
+  return `${M.nomType(el)} ${Math.round((el.geo.l || 0) * 100)} cm`;
+}
+function idsDuGroupe(gk) {
+  const P = etat.P, GR = groupesVivants(P);
+  if (gk === "*") return null;
+  if (gk === "hors") { const d = new Set(GR.flatMap(g => g.ids)); return new Set(P.elements.filter(e => !d.has(e.id)).map(e => e.id)); }
+  const g = GR.find(x => x.id === gk); return g ? new Set(g.ids) : new Set();
+}
 /* le résumé de la sélection : surfaces au sol, murs, ouvertures */
 function resumeSelection() {
   const L = cibles(), pcs = L.filter(e => e.type === "piece"), murs = L.filter(e => e.type === "mur"), ouv = L.filter(estOuv);
@@ -710,7 +724,7 @@ function rendreBoite() {
       ${A ? `<span class="bx-actif"><img src="${imgMatiere(A)}" alt=""><b>${esc(A.nom)}</b><button data-action="mat-actif" data-v="" aria-label="Ne plus poser ce matériau">✕</button></span>` : ""}
       <div class="bx-favs">${favs.length ? favs.map(m => `<button class="${etat.matActif === m.id ? "on" : ""}" data-action="mat-actif" data-v="${m.id}"><img src="${imgMatiere(m)}" alt=""><span>${esc(m.nom)}</span></button>`).join("") : `<small class="mu">⭐ <span>Tes favoris s'afficheront ici.</span></small>`}</div>
     </div>
-    ${etat.boite ? `<div class="bx-boite">${cibles().length ? `<p class="bx-sel">☑️ <span>Pour ta sélection</span> : ${resumeSelection().r.join(" · ")}${(() => { const pcs = resumeSelection().pcs; if (!pcs.length) return "<br>";
+    ${etat.boite ? `<div class="bx-boite">${cibles().length ? `${etat.multi ? `<div class="grp-nom"><input id="grp-nom" placeholder="Nom du groupe : ex. Dalle du rez" value="${esc(etat.grpNom || "")}" autocomplete="off" aria-label="Nom du groupe"><button class="btn-1 petit" data-action="grp-valider">✓ <span>Valider</span></button></div>` : ""}<p class="bx-sel">☑️ <span>Pour ta sélection</span> : ${resumeSelection().r.join(" · ")}${(() => { const pcs = resumeSelection().pcs; if (!pcs.length) return "<br>";
       const sols = [...new Set(pcs.map(e => M.matSol(e.mat)).filter(Boolean))], sd = pcs.filter(e => e.sousSol), epS = e => (+e.matEp > 0 ? +e.matEp : M.matSol(e.mat).ep);
       return `<label class="bx-murs"><input type="checkbox" data-action="sol-murs" ${pcs.every(e => e.solMurs) ? "checked" : ""}> <span>Compter le sol jusqu'au milieu des murs</span></label>`
         + sols.map(ms => { const L = pcs.filter(e => e.mat === ms.id); return `<span class="bx-ep"><b>${esc(ms.nom)}</b> ${M.EPS_SOLS[ms.id].map(v => `<button data-action="ep-sel" data-m="${ms.id}" data-v="${v}" class="${L.every(e => epS(e) === v) ? "on" : ""}">${v} cm</button>`).join("")}</span>`; }).join("")
@@ -994,22 +1008,26 @@ function feuille(k) {
       <p class="mu petit">Tout reste modifiable : murs, pièces, portes et fenêtres, comme si tu les avais dessinés.</p></div>`;
   }
   if (k === "materiaux") {
-    const { lignes } = M.listeMateriaux(P), F = prixFournisseur(), H = M.HYPOTHESES;
-    const tot = lignes.reduce((s, l) => s + (F[l.id] > 0 ? F[l.id] * l.q : 0), 0);
-    const grp = (g, t) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td><td class="x">${l.retirer ? `<button class="mat-x" data-action="mat-retirer" data-i="${lignes.indexOf(l)}" aria-label="Retirer de la liste">✕</button>` : ""}</td></tr>`).join("")}</table>` : ""; };
+    const F = prixFournisseur(), H = M.HYPOTHESES, tout = M.listeMateriaux(P).lignes, GR = groupesVivants(P);
+    const tot = tout.reduce((s, l) => s + (F[l.id] > 0 ? F[l.id] * l.q : 0), 0);
+    const tables = (lignes, gk) => [["fondations", "🪨 <span>Fondations</span>"], ["murs", "🧱 <span>Murs</span>"], ["linteaux", "▬ <span>Linteaux</span>"], ["sols", "🟫 <span>Sols</span>"]].map(([g, t]) => { const L = lignes.filter(l => l.groupe === g); return L.length ? `<h3>${t}</h3><table class="liste mat-l">${L.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${esc(l.sous)}</small></td><td class="r"><b>${nb(l.q)}</b> ${esc(l.u)}</td><td class="x">${l.retirer ? `<button class="mat-x" data-action="mat-retirer" data-g="${gk}" data-i="${lignes.indexOf(l)}" aria-label="Retirer de la liste">✕</button>` : ""}</td></tr>`).join("")}</table>` : ""; }).join("");
+    const envois = gk => `<div class="actions grp-env"><button class="btn-1" data-action="envoyer" data-g="${gk}" data-a="client">📤 <span>Au client</span></button><button class="btn-2" data-action="envoyer" data-g="${gk}" data-a="negociant">🛒 <span>Commander au négociant</span></button></div>`;
+    const blocGroupe = g => { const L = M.listeMateriaux(P, H, new Set(g.ids)).lignes; return `<section class="grp"><div class="grp-t"><b>📁 ${esc(g.nom)}</b><button data-action="grp-modif" data-g="${g.id}" aria-label="Modifier le groupe">✏️</button><button data-action="grp-suppr" data-g="${g.id}" aria-label="Supprimer le groupe">🗑️</button></div><p class="mu petit grp-obj">${g.ids.map(id => esc(nomObjet(M.parId(P, id)))).join(" · ")}</p>${L.length ? tables(L, g.id) + envois(g.id) : `<p class="mu petit"><span>Pas encore de matériau : touche ✏️ pour en choisir.</span></p>`}</section>`; };
+    const dans = new Set(GR.flatMap(g => g.ids)), hors = M.listeMateriaux(P, H, new Set(P.elements.filter(e => !dans.has(e.id)).map(e => e.id))).lignes;
     return `<div class="pn-t"><b>🧾 Liste des matériaux</b><small class="mu">${esc(P.nom)}</small>${ferme}</div><div class="pn-c">
-      ${lignes.length ? `${grp("fondations", "🪨 Fondations")}${grp("murs", "🧱 Murs")}${grp("linteaux", "▬ Linteaux")}${grp("sols", "🟫 Sols")}
+      <p class="mu petit grp-aide">☑️ <span>Choisis des objets, donne un nom au groupe, choisis les matériaux, puis valide : le groupe s'ajoute ici.</span></p>
+      ${GR.map(blocGroupe).join("")}
+      ${GR.length && hors.length ? `<section class="grp"><div class="grp-t"><b>📄 <span>Sans groupe</span></b></div>${tables(hors, "hors")}${envois("hors")}</section>` : ""}
+      ${tout.length ? `${GR.length ? `<details class="grp-tout"><summary>🧾 <span>Tout le chantier</span></summary>${tables(tout, "*")}${envois("*")}</details>` : tables(tout, "*") + envois("*")}
         <p class="mu petit">✕ <span>retire un matériau choisi par erreur (↶ pour annuler).</span></p>
         <p class="mu petit">📐 <span>Estimation à vérifier</span> : <span>blocs comptés d'après leur format</span>, +${Math.round(H.casse * 100)} % <span>de casse</span>, <span>joints de 1 cm (3 mm pour le béton cellulaire)</span>, +${Math.round(H.perteMortier * 100)} % <span>de mortier</span>, <span>linteaux</span> + 2 × ${Math.round(H.appuiLinteau * 100)} cm <span>d'appui</span>, <span>treillis en panneaux de</span> ${String(H.panneauTreillis[0]).replace(".", ",")} × ${String(H.panneauTreillis[1]).replace(".", ",")} m +${Math.round(H.recouvrement * 100)} % <span>de recouvrement</span>. <span>* = format changé à la main.</span></p>
-        <div class="actions"><button class="btn-1" data-action="liste-client">📤 <span>Envoyer la liste au client</span></button></div>
-        <p class="mu petit"><span>Le client reçoit les quantités, sans aucun prix.</span></p>
+        <p class="mu petit"><span>Le client et le négociant reçoivent les quantités, sans aucun prix.</span></p>
         <details class="fourn" ${Object.keys(F).length ? "open" : ""}><summary>🔒 <span>Prix de mon fournisseur</span></summary>
           <p class="mu petit"><span>Visible seulement par toi : jamais montré au client. Tape le prix unitaire hors TVA de ton fournisseur.</span></p>
-          <table class="liste mat-l">${lignes.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${nb(l.q)} ${esc(l.u)}</small></td><td class="r"><label class="fp"><input type="number" min="0" step="any" inputmode="decimal" data-fprix="${esc(l.id)}" value="${F[l.id] ?? ""}" aria-label="Prix unitaire : ${esc(l.nom)}"><i>€/${esc(l.u === "blocs" ? "bloc" : l.u === "briques" ? "brique" : l.u === "litres" ? "litre" : l.u === "panneaux" ? "panneau" : l.u === "pièces" ? "pièce" : l.u)}</i></label>${F[l.id] > 0 ? `<small>${nb(F[l.id] * l.q)} €</small>` : ""}</td></tr>`).join("")}</table>
+          <table class="liste mat-l">${tout.map(l => `<tr><td><b>${esc(l.nom)}</b><small>${nb(l.q)} ${esc(l.u)}</small></td><td class="r"><label class="fp"><input type="number" min="0" step="any" inputmode="decimal" data-fprix="${esc(l.id)}" value="${F[l.id] ?? ""}" aria-label="Prix unitaire : ${esc(l.nom)}"><i>€/${esc(l.u === "blocs" ? "bloc" : l.u === "briques" ? "brique" : l.u === "litres" ? "litre" : l.u === "panneaux" ? "panneau" : l.u === "pièces" ? "pièce" : l.u)}</i></label>${F[l.id] > 0 ? `<small>${nb(F[l.id] * l.q)} €</small>` : ""}</td></tr>`).join("")}</table>
           ${tot > 0 ? `<p class="fp-tot"><span>Total chez mon fournisseur</span> : <b>${nb(tot)} €</b> <small class="mu">HTVA</small></p>` : ""}
         </details>`
       : `<p class="mu"><span>Aucun matériau posé pour l'instant. Ouvre la boîte à outils 🧰 en haut du plan, choisis un matériau, puis touche un mur ou une pièce.</span></p>`}
-      
     </div>`;
   }
   if (k === "liste") {
@@ -1302,7 +1320,7 @@ document.addEventListener("click", e => {
   if (a === "linteau" && el) { app.modifier(() => { if (b.dataset.v) el.linteau = b.dataset.v; else delete el.linteau; }); rendrePanneau(); return; }
   if (a === "fond" && el) { app.modifier(() => { if (b.dataset.v) el.fond = { l: Math.max(M.FONDATION.l, Math.round(el.geo.ep * 100) + 20), h: M.FONDATION.h, sous: M.FONDATION.sous, sousEp: M.FONDATION.sousEp }; else delete el.fond; }); rendrePanneau(); return; }
   if (a === "mat-retirer") {
-    const l = M.listeMateriaux(etat.P).lignes[+b.dataset.i];
+    const l = M.listeMateriaux(etat.P, M.HYPOTHESES, idsDuGroupe(b.dataset.g || "*")).lignes[+b.dataset.i];
     if (!l || !l.retirer) return;
     const { champ: c, ids } = l.retirer;
     app.modifier(Q => ids.forEach(id => { const x = M.parId(Q, id); if (!x) return; delete x[c]; if (c === "mat") { delete x.matEp; delete x.matL; delete x.matH; } }));
@@ -1324,6 +1342,31 @@ document.addEventListener("click", e => {
   if (a === "mat-ep" && el) { const mm = M.matMur(el.mat, el); if (mm) { app.modifier(() => { el.geo.ep = mm.ep; }); rendrePanneau(); } return; }
 
 
+  if (a === "envoyer") {
+    const gk = b.dataset.g, g = groupesVivants(etat.P).find(x => x.id === gk), L = M.listeMateriaux(etat.P, M.HYPOTHESES, idsDuGroupe(gk)).lignes;
+    const titre = `${etat.P.nom}${g ? ` — ${g.nom}` : gk === "hors" ? " — sans groupe" : ""}`, lignes = L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n"), objets = g ? `\n(${g.ids.map(id => nomObjet(M.parId(etat.P, id))).join(", ")})` : "";
+    const t = b.dataset.a === "negociant"
+      ? `Bonjour,\nJe voudrais commander pour le chantier ${titre} :\n${lignes}\nMerci de me confirmer la disponibilité et le délai de livraison.`
+      : `Liste des matériaux — ${titre}${objets}\n${lignes}\n(Estimation du maçon, à vérifier.)`;
+    if (navigator.share) navigator.share({ title: b.dataset.a === "negociant" ? "Commande de matériaux" : "Liste des matériaux", text: t }).catch(() => {});
+    else navigator.clipboard?.writeText(t).then(() => info(b.dataset.a === "negociant" ? "Commande copiée : colle-la dans un message au négociant." : "Liste copiée : colle-la dans un message au client."), () => info("Copie impossible sur cet appareil."));
+    return;
+  }
+  if (a === "grp-valider") {
+    const ids = [...(etat.multi || [])];
+    if (!ids.length) { info("Choisis d'abord des objets sur le plan."); return; }
+    const n = (etat.P.groupes || []).length, nom = (etat.grpNom || "").trim() || `Groupe ${n + 1}`, ed = etat.grpEdit;
+    app.modifier(Q => { Q.groupes = Q.groupes || []; const g = ed && Q.groupes.find(x => x.id === ed); if (g) { g.nom = nom; g.ids = ids; } else Q.groupes.push({ id: "g" + Date.now().toString(36), nom, ids }); });
+    etat.multi = null; etat.boite = false; etat.grpNom = ""; etat.grpEdit = null; etat.sel = null; etat.feuille = "materiaux";
+    redessiner(); rendreChrome(); info(["Groupe enregistré :", nom, "✓"]); return;
+  }
+  if (a === "grp-modif") {
+    const g = groupesVivants(etat.P).find(x => x.id === b.dataset.g); if (!g) return;
+    etat.feuille = null; etat.sel = null; etat.matActif = null; etat.multi = [...g.ids]; etat.grpEdit = g.id; etat.grpNom = g.nom; etat.boite = true;
+    const e0 = M.parId(etat.P, g.ids[0]); if (e0 && e0.niveau) etat.niv = e0.niveau;
+    redessiner(); rendreChrome(); return;
+  }
+  if (a === "grp-suppr") { const id = b.dataset.g; app.modifier(Q => { Q.groupes = (Q.groupes || []).filter(x => x.id !== id); }); info("Groupe supprimé (les matériaux restent posés)."); rendrePanneau(); return; }
   if (a === "liste-client") {
     const L = M.listeMateriaux(etat.P).lignes, t = `Liste des matériaux — ${etat.P.nom}\n` + L.map(l => `• ${l.nom} : ${nb(l.q)} ${l.u}`).join("\n") + "\n(Estimation du maçon, à vérifier.)";
     if (navigator.share) navigator.share({ title: "Liste des matériaux", text: t }).catch(() => {});
@@ -1408,7 +1451,7 @@ document.addEventListener("click", e => {
   if (a === "tourner") { v3d && v3d.tourner(+b.dataset.a * 0.4); return; }
   if (a === "corriger-murs") { let n = 0; app.modifier(Q => { n = M.corrigerMurs(Q, etat.niv); }); info(`${n} raccord${n > 1 ? "s" : ""} fait${n > 1 ? "s" : ""} : les coins sont fermés et les murs se touchent.`); return; }
   if (a === "fusion-tous") { let n = 0; app.modifier(Q => { n = M.fusionnerMursDoubles(Q, etat.niv, { seul: "*" }); }); info(`${n} cloison${n > 1 ? "s" : ""} refaite${n > 1 ? "s" : ""} : un seul mur, avec toute l'épaisseur.`); return; }
-  if (a === "multi") { etat.matActif = null; etat.multi = el ? [el.id] : []; etat.multiCopie = false; etat.sel = null; etat.feuille = null; if (plan && plan.outil.nom !== "choisir") plan.choisirOutil("choisir"); redessiner(); rendreChrome(); const ab = $("#ed-aide"); if (etat.vue === "plan" && ab) plan.cadrer({ haut: ab.offsetHeight + 12 }); return; }
+  if (a === "multi") { etat.matActif = null; etat.grpEdit = null; etat.grpNom = ""; etat.multi = el ? [el.id] : []; etat.multiCopie = false; etat.sel = null; etat.feuille = null; if (plan && plan.outil.nom !== "choisir") plan.choisirOutil("choisir"); redessiner(); rendreChrome(); const ab = $("#ed-aide"); if (etat.vue === "plan" && ab) plan.cadrer({ haut: ab.offsetHeight + 12 }); return; }
   if (a === "sol-murs-1" && el) { const on = b.checked; app.modifier(() => { if (on) el.solMurs = true; else delete el.solMurs; }); rendrePanneau(); return; }
   if (a === "ep-sel") { const ids = cibles().filter(e => e.type === "piece" && e.mat === b.dataset.m).map(e => e.id); app.modifier(Q => ids.forEach(id => { const e = M.parId(Q, id); if (e) e.matEp = +b.dataset.v; })); rendreBoite(); return; }
   if (a === "sous-ep-sel") { const ids = cibles().filter(e => e.type === "piece" && e.sousSol).map(e => e.id); app.modifier(Q => ids.forEach(id => { const e = M.parId(Q, id); if (e && e.sousSol) e.sousSol = { ...e.sousSol, ep: +b.dataset.v }; })); rendreBoite(); return; }
@@ -1561,6 +1604,7 @@ document.addEventListener("toggle", e => {
   else if (etat.boiteOuvert === d.dataset.bx) etat.boiteOuvert = null;
 }, true);
 document.addEventListener("input", e => {
+  if (e.target.id === "grp-nom") { etat.grpNom = e.target.value; return; }
   if (e.target.id === "mat-cherche") { etat.cherche = e.target.value; const l = $("#bx-liste"); if (l) l.innerHTML = listeBoite(); return; }
   if (e.target.id === "ep-mur" && plan) plan.outil.ep = +e.target.value;
   if (e.target.dataset && e.target.dataset.champ === "avant-apres") {

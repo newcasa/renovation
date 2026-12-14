@@ -1632,11 +1632,11 @@ export function surfaceMaconnerie(P, mur) {
   return rectsSansOuvertures(0, L, 0, H, trousDuMur(P, mur)).reduce((s, r) => s + (r.t1 - r.t0) * (r.z1 - r.z0), 0);
 }
 /* la liste des matériaux : pour chaque mur et chaque sol où le maçon a choisi un matériau */
-export function listeMateriaux(P, H = HYPOTHESES) {
+export function listeMateriaux(P, H = HYPOTHESES, seuls = null) {
   const murs = new Map(), sols = new Map(), liants = new Map(), lint = new Map(), treil = new Map(), sous = new Map(), fond = [], detail = [];
   const nomNiv = id => niveauDe(P, id).nom;
   P.elements.forEach(el => {
-    if (el.statut === "a_supprimer") return;
+    if (el.statut === "a_supprimer" || (seuls && !seuls.has(el.id))) return;
     const m = el.type === "mur" ? matMur(el.mat, el) : null;
     if (m) {
       const s = surfaceMaconnerie(P, el), cle = `${m.id}|${m.L}x${m.H}`;
